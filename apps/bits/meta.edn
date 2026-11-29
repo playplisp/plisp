@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "hex, binary and the bits between"
+ :pitch   "A programmer's calculator in Lisp: (and DEAD F0F0) gives D0A0. In hex the right-hand keys type A to F. Turn to walk the bits and click to flip one. C and V light when a word carries or overflows."
+ :color   "cart-2"
+ :lcd     ["HEX 16" "(and DEAD F0F0)  D0A0"]
+ :tags    #{:util}}

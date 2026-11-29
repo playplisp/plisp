@@ -1,0 +1,499 @@
+# Unit CLJ1-T18 (clj-apps-1, WS-RT, lane J8): `clojure.string`. `join` `split` `upper-case`
+# `lower-case` `blank?` `starts-with?` `ends-with?` `includes?` `trim` (CONTRACTS.md §17.7), a
+# native namespace reached through `(require '[clojure.string :as str])`, a full name, or `:refer`.
+# Every expectation was checked against `bb tools/oracle.bb`, except the cases marked
+# `oracle = "divergence: N"`. `split` takes a string separator only (row 100); the oracle rewrites
+# a string separator to a quoted regex, so both sides split the same text. A string is a run of
+# chars (§17.1). `upper-case` and `lower-case` on non-ASCII text are compared with `=` and `count`
+# (the Windows console garbles the printed form). Also here: the `subs` index rule of B7
+# (an `Int` only; row 80).
+# 32-bit width: the `subs` cases past 2^32 are in clj-t17.toml; no index here is wider than 32 bits.
+
+# ---- namespace: alias, full name, :refer ----------------------------------------------------------
+
+[[case]]
+name = "j8-alias-as-str"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join "," [1 2 3])'
+expect = '"1,2,3"'
+
+[[case]]
+name = "j8-full-name-after-require"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(clojure.string/join "," [1 2]) (clojure.string/trim " a ") (clojure.string/blank? "")]'
+expect = '["1,2" "a" true]'
+
+[[case]]
+name = "j8-alias-with-another-name"
+setup = ["(require '[clojure.string :as s])"]
+form = '[(s/upper-case "ab") (s/starts-with? "ab" "a")]'
+expect = '["AB" true]'
+
+[[session]]
+name = "j8-refer"
+
+[[session.case]]
+name = "app-with-refer"
+form = "(ns app.j8 (:require [clojure.string :refer [join blank? trim]]))"
+expect = "nil"
+
+[[session.case]]
+name = "referred-names"
+form = '[(join "-" ["a" "b"]) (blank? " ") (trim "  x ")]'
+expect = '["a-b" true "x"]'
+
+[[session.case]]
+name = "not-referred"
+form = '(upper-case "a")'
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: upper-case"
+
+[[session]]
+name = "j8-as-and-refer"
+
+[[session.case]]
+name = "app"
+form = "(ns app.j8b (:require [clojure.string :as str :refer [includes?]]))"
+expect = "nil"
+
+[[session.case]]
+name = "both-ways"
+form = '[(includes? "hello" "ell") (str/includes? "hello" "ell") (str/ends-with? "hello" "lo")]'
+expect = '[true true true]'
+
+[[case]]
+name = "j8-unreferred-name-without-alias"
+form = '(join "," [1 2])'
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: join"
+
+# The calculator cartridge's own uses (apps/calc/src/plisp/calc/app.clj and editor.clj).
+[[case]]
+name = "j8-cartridge-idioms"
+setup = ["(require '[clojure.string :as str])"]
+form = '''(let [t "eval error: boom"] [(if (str/starts-with? t "eval error: ") (subs t 12) t) (str "a" (str/join (repeat 3 ")"))) (str/includes? (subs "12.5" 1 3) ".") (str/blank? (str "x"))])'''
+expect = '["boom" "a)))" true false]'
+
+# ---- join -----------------------------------------------------------------------------------------
+
+[[case]]
+name = "j8-join-with-and-without-separator"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/join ["a" "b"]) (str/join "," ["a" "b" "c"]) (str/join ", " (map inc [1 2 3]))]'
+expect = '["ab" "a,b,c" "2, 3, 4"]'
+
+[[case]]
+name = "j8-join-empty-and-nil"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/join "," []) (str/join []) (str/join "," nil) (str/join "," [nil nil]) (str/join "" "")]'
+expect = '["" "" "" "," ""]'
+
+[[case]]
+name = "j8-join-items-print-as-str"
+setup = ["(require '[clojure.string :as str])"]
+form = "(str/join [1 nil :a \"x\" 2/3])"
+expect = '"1:ax2/3"'
+
+[[case]]
+name = "j8-join-collection-items"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join "," [[1 2] {:a 1} (list 3)])'
+expect = '"[1 2],{:a 1},(3)"'
+
+[[case]]
+name = "j8-join-separator-goes-through-str"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/join 1 [7 8 9]) (str/join nil ["a" "b"]) (str/join :- ["a" "b"])]'
+expect = '["71819" "ab" "a:-b"]'
+
+[[case]]
+name = "j8-join-string-joins-its-chars"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/join "," "abc") (str/join "-" (range 5)) (str/join "-" #{1})]'
+expect = '["a,b,c" "0-1-2-3-4" "1"]'
+
+[[case]]
+name = "j8-join-non-ascii"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(= "é,→" (str/join "," ["é" "→"])) (count (str/join "," ["é" "→"]))]'
+expect = '[true 3]'
+
+[[case]]
+name = "j8-join-not-seqable"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join "," 5)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-join-arity"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-join-arity-three"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join "," ["a"] ["c"])'
+expect_error = "eval"
+
+# A lazy seq inside a collection: Clojure prints `clojure.lang.LazySeq@...` (row 99).
+[[case]]
+name = "j8-join-lazy-seq-item-prints-its-items"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join "," [(map inc [1 2])])'
+expect = '"(2 3)"'
+oracle = "divergence: 99"
+
+[[case]]
+name = "j8-join-a-long-seq-in-one-pass"
+setup = ["(require '[clojure.string :as str])"]
+form = '(count (str/join "," (range 300)))'
+expect = '1089'
+
+# ---- split ----------------------------------------------------------------------------------------
+
+[[case]]
+name = "j8-split-basic"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "a,b,c" ",") (str/split "a, b" ", ") (str/split "abc" "x") (str/split "aXXb" "X")]'
+expect = '[["a" "b" "c"] ["a" "b"] ["abc"] ["a" "" "b"]]'
+
+[[case]]
+name = "j8-split-drops-trailing-empty-strings"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "a,b,,c,," ",") (str/split ",a" ",") (str/split ",,," ",") (str/split ",,a,," ",")]'
+expect = '[["a" "b" "" "c"] ["" "a"] [] ["" "" "a"]]'
+
+[[case]]
+name = "j8-split-empty-string"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "" ",") (str/split "" "") (str/split "" "," -1)]'
+expect = '[[""] [""] [""]]'
+
+[[case]]
+name = "j8-split-empty-separator-gives-chars"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "abc" "") (count (str/split "é→a" "")) (= ["é" "→" "a"] (str/split "é→a" ""))]'
+expect = '[["a" "b" "c"] 3 true]'
+
+[[case]]
+name = "j8-split-limit"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "a,b,c" "," 2) (str/split "a,b,c" "," 1) (str/split "a,b" "," 5) (str/split "a,b,c" "," 3) (str/split ",,a,," "," 3)]'
+expect = '[["a" "b,c"] ["a,b,c"] ["a" "b"] ["a" "b" "c"] ["" "" "a,,"]]'
+
+[[case]]
+name = "j8-split-negative-limit-keeps-trailing-empties"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "a,b,c,," "," -1) (str/split "a,b,c,," "," 0) (str/split ",,a,," "," -1) (str/split "abc" "" -1)]'
+expect = '[["a" "b" "c" "" ""] ["a" "b" "c"] ["" "" "a" "" ""] ["a" "b" "c" ""]]'
+
+[[case]]
+name = "j8-split-limit-with-empty-separator"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "abc" "" 2)'
+expect = '["a" "bc"]'
+
+[[case]]
+name = "j8-split-separator-is-text-not-a-pattern"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "a.b" ".") (str/split "a|b" "|") (str/split "a1b" "1")]'
+expect = '[["a" "b"] ["a" "b"] ["a" "b"]]'
+
+[[case]]
+name = "j8-split-overlapping-matches-go-left-to-right"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "aaa" "aa") (str/split "abab" "ab") (str/split "abab" "ab" -1)]'
+expect = '[["" "a"] [] ["" "" ""]]'
+
+[[case]]
+name = "j8-split-non-ascii"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "héllo" "é") (str/split "line1\nline2" "\n")]'
+expect = '[["h" "llo"] ["line1" "line2"]]'
+
+[[case]]
+name = "j8-split-nil-string"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split nil ",")'
+expect_error = "eval"
+
+[[case]]
+name = "j8-split-number-string"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split 5 ",")'
+expect_error = "eval"
+
+[[case]]
+name = "j8-split-nil-separator"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a,b" nil)'
+expect_error = "eval"
+
+# Clojure takes a regex here (`#"..."`, refused by the reader, row 8); a number is an error in both.
+[[case]]
+name = "j8-split-number-separator"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a,b" 5)'
+expect_error = "eval"
+error_contains = "cannot be cast to java.util.regex.Pattern"
+
+[[case]]
+name = "j8-split-keyword-separator-is-refused"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a:b" :a)'
+expect_error = "eval"
+error_contains = "cannot be cast to java.util.regex.Pattern"
+oracle = "divergence: 100"
+
+[[case]]
+name = "j8-split-limit-not-an-integer"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a,b" "," "x")'
+expect_error = "eval"
+error_contains = "limit must be an integer"
+oracle = "divergence: 100"
+
+[[case]]
+name = "j8-split-arity"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a,b")'
+expect_error = "eval"
+
+# ---- upper-case and lower-case --------------------------------------------------------------------
+
+[[case]]
+name = "j8-case-ascii"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/upper-case "abc Def 1") (str/lower-case "ABC Def 1") (str/upper-case "") (str/lower-case "")]'
+expect = '["ABC DEF 1" "abc def 1" "" ""]'
+
+[[case]]
+name = "j8-case-non-ascii-by-equality"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(= "É→" (str/upper-case "é→")) (= "é→" (str/lower-case "É→")) (= "ÀÉÎ" (str/upper-case "àéî"))]'
+expect = '[true true true]'
+
+# Lab sends a form to bb as a command-line argument, and Windows makes every non-ASCII char in it
+# a `?`, so the oracle sees a different string. These four results were checked by hand with
+# `bb tools/oracle.bb --file` (UTF-8 file): `[2 true 2 true]` there too (row 101).
+[[case]]
+name = "j8-case-length-changes"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(count (str/upper-case "ß")) (= "SS" (str/upper-case "ß")) (count (str/lower-case "İ")) (= "σ" (str/lower-case "Σ"))]'
+expect = '[2 true 2 true]'
+oracle = "divergence: 101"
+
+[[case]]
+name = "j8-case-of-a-non-string-goes-through-str"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/upper-case 5) (str/upper-case :a)]'
+expect = '["5" ":A"]'
+
+[[case]]
+name = "j8-case-nil"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/upper-case nil)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-lower-case-nil"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/lower-case nil)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-case-arity"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/lower-case)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-upper-case-arity-two"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/upper-case "a" "b")'
+expect_error = "eval"
+
+# ---- blank? and trim ------------------------------------------------------------------------------
+
+[[case]]
+name = "j8-blank"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/blank? nil) (str/blank? "") (str/blank? "  \t\n") (str/blank? " a ") (str/blank? " ") (str/blank? "a")]'
+expect = '[true true true false true false]'
+
+[[case]]
+name = "j8-blank-not-a-string"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/blank? 5)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-blank-a-keyword"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/blank? :a)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-blank-arity"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/blank?)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-trim"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/trim "  a b  ") (str/trim "") (str/trim "   ") (str/trim "\t\n a \t\n") (str/trim "x") (= "é" (str/trim "  é  "))]'
+expect = '["a b" "" "" "a" "x" true]'
+
+[[case]]
+name = "j8-trim-counts"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(count (str/trim " a ")) (count (str/trim "  é→  "))]'
+expect = '[1 2]'
+
+[[case]]
+name = "j8-trim-nil"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/trim nil)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-trim-number"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/trim 5)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-trim-arity"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/trim "a" "b")'
+expect_error = "eval"
+
+# ---- starts-with?, ends-with?, includes? ----------------------------------------------------------
+
+[[case]]
+name = "j8-starts-with"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/starts-with? "hello" "he") (str/starts-with? "hello" "") (str/starts-with? "hello" "hello!") (str/starts-with? "" "") (str/starts-with? "hello" "lo")]'
+expect = '[true true false true false]'
+
+[[case]]
+name = "j8-ends-with"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/ends-with? "hello" "lo") (str/ends-with? "hello" "") (str/ends-with? "lo" "hello") (str/ends-with? "hello" "he")]'
+expect = '[true true false false]'
+
+[[case]]
+name = "j8-includes"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/includes? "hello" "ell") (str/includes? "hello" "") (str/includes? "hello" "z") (str/includes? "" "") (str/includes? "" "a")]'
+expect = '[true true false true false]'
+
+[[case]]
+name = "j8-tests-non-ascii"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/starts-with? "héllo" "hé") (str/ends-with? "héllo" "lló") (str/includes? "→é" "é") (str/includes? "héllo" "he")]'
+expect = '[true false true false]'
+
+[[case]]
+name = "j8-starts-with-nil-string"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/starts-with? nil "a")'
+expect_error = "eval"
+
+[[case]]
+name = "j8-starts-with-nil-prefix"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/starts-with? "a" nil)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-starts-with-number"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/starts-with? "a" 5)]'
+expect_error = "eval"
+
+[[case]]
+name = "j8-starts-with-non-string-first-arg"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/starts-with? 1 "1")'
+expect_error = "eval"
+oracle = "divergence: 105"
+
+[[case]]
+name = "j8-includes-non-string-first-arg"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/includes? 123 "2")'
+expect_error = "eval"
+oracle = "divergence: 105"
+
+[[case]]
+name = "j8-split-limit-outside-int-range"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(str/split "a" "," 2147483647)]'
+expect = '[["a"]]'
+
+[[case]]
+name = "j8-split-limit-past-int-range-overflows"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a" "," 9223372036854775807)'
+expect_error = "eval"
+error_contains = "integer overflow"
+
+[[case]]
+name = "j8-ends-with-nil"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/ends-with? nil "a")'
+expect_error = "eval"
+
+[[case]]
+name = "j8-includes-nil"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/includes? "a" nil)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-includes-arity"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/includes? "a")'
+expect_error = "eval"
+
+# ---- subs takes an Int only (B7 review item; DIVERGENCES row 80) ----------------------------------
+# The oracle reads `1.5` as a BigDecimal and accepts it (its decimal rewrite, row 27), so the
+# calculator-only refusals are marked.
+
+[[case]]
+name = "j8-subs-ratio-index-is-refused"
+form = '(subs "hello" 1/2)'
+expect_error = "eval"
+error_contains = "subs: index must be an integer"
+oracle = "divergence: 80"
+
+[[case]]
+name = "j8-subs-decimal-index-is-refused"
+form = '(subs "hello" 1.5)'
+expect_error = "eval"
+error_contains = "subs: index must be an integer"
+oracle = "divergence: 80"
+
+[[case]]
+name = "j8-subs-decimal-end-is-refused"
+form = '(subs "hello" 1 2.5)'
+expect_error = "eval"
+oracle = "divergence: 80"
+
+[[case]]
+name = "j8-subs-nil-and-keyword-index"
+form = '[(subs "hello" nil)]'
+expect_error = "eval"
+
+[[case]]
+name = "j8-subs-bigint-index-is-refused"
+form = '(subs "hello" 123456789012345678901234567890)'
+expect_error = "eval"
+
+[[case]]
+name = "j8-subs-int-index-still-works"
+form = '[(subs "hello" 1) (subs "hello" 1 3) (= "él" (subs "héllo" 1 3))]'
+expect = '["ello" "el" true]'

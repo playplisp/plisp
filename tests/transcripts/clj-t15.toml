@@ -1,0 +1,310 @@
+# Unit CLJ1-T15 (clj-apps-1, WS-RT): type predicates `nil?` `some?` `true?` `false?` `keyword?`
+# `string?` `symbol?` `map?` `vector?` `set?` `seq?` `coll?` `fn?` `number?` `integer?`, and (moved up
+# from T20 for plisp/calc) `boolean` `boolean?` `fnil` `reduced` `reduced?` (CONTRACTS.md §17.7).
+# Every expectation was checked against `bb tools/oracle.bb`.
+# The predicate grid: one case per predicate over the same 20 values, in this order:
+#   0 nil  1 true  2 false  3 0  4 bigint  5 1/2  6 1.5  7 :a  8 "s"  9 'a  10 {}  11 []  12 #{}
+#   13 '()  14 '(1)  15 a lazy seq (map inc [1])  16 an infinite lazy seq (range)  17 the built-in +
+#   18 a closure (fn [x] x)  19 an atom
+# `reduced` is a private var (DIVERGENCES row 90); `fnil` returns a closure (row 91).
+
+[[case]]
+name = "t15-grid-nil?"
+form = "(vec (map nil? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[true false false false false false false false false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-some?"
+form = "(vec (map some? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false true true true true true true true true true true true true true true true true true true true]"
+
+[[case]]
+name = "t15-grid-true?"
+form = "(vec (map true? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false true false false false false false false false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-false?"
+form = "(vec (map false? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false true false false false false false false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-boolean?"
+form = "(vec (map boolean? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false true true false false false false false false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-keyword?"
+form = "(vec (map keyword? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false true false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-string?"
+form = "(vec (map string? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false true false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-symbol?"
+form = "(vec (map symbol? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false true false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-map?"
+form = "(vec (map map? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false true false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-vector?"
+form = "(vec (map vector? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false false true false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-set?"
+form = "(vec (map set? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false false false true false false false false false false false]"
+
+[[case]]
+name = "t15-grid-seq?"
+form = "(vec (map seq? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false false false false true true true true false false false]"
+
+[[case]]
+name = "t15-grid-coll?"
+form = "(vec (map coll? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false true true true true true true true false false false]"
+
+[[case]]
+name = "t15-grid-fn?"
+form = "(vec (map fn? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false false false false false false false false true true false]"
+
+[[case]]
+name = "t15-grid-number?"
+form = "(vec (map number? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false true true true true false false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-integer?"
+form = "(vec (map integer? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false true true false false false false false false false false false false false false false false false]"
+
+[[case]]
+name = "t15-grid-boolean"
+form = "(vec (map boolean [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false true false true true true true true true true true true true true true true true true true true]"
+
+[[case]]
+name = "t15-grid-reduced?-is-false-for-every-plain-value"
+form = "(vec (map reduced? [nil true false 0 (*' 4611686018427387904 4) 1/2 1.5 :a \"s\" 'a {} [] #{} '() '(1) (map inc [1]) (range) + (fn [x] x) (atom 0)]))"
+expect = "[false false false false false false false false false false false false false false false false false false false false]"
+
+# ---- Edges of the predicates -------------------------------------------------------------------
+
+[[case]]
+name = "t15-big-integers-and-edge-numbers"
+form = "[(integer? 9223372036854775807) (integer? -5) (number? -0.5) (integer? 2.0) (number? 22/7)]"
+expect = "[true true true false true]"
+
+[[case]]
+name = "t15-keyword-and-symbol-are-not-the-same"
+form = "[(keyword? 'a) (symbol? :a) (keyword? :a/b) (symbol? 'a/b)]"
+expect = "[false false true true]"
+
+[[case]]
+name = "t15-empty-string-and-collections"
+form = "[(string? \"\") (coll? []) (coll? {}) (coll? #{}) (coll? '()) (seq? []) (seq? (seq [1 2])) (seq? (seq []))]"
+expect = "[true true true true true false true false]"
+
+[[case]]
+name = "t15-seq-of-a-vector-and-rest"
+form = "[(seq? (rest [1 2])) (seq? (cons 1 nil)) (seq? (next [1])) (coll? (cons 1 [2]))]"
+expect = "[true true false true]"
+
+[[case]]
+name = "t15-some-keeps-false-apart-from-nil"
+form = "[(some? false) (some? nil) (nil? false) (false? nil)]"
+expect = "[true false false false]"
+
+[[case]]
+name = "t15-keyword-map-set-are-callable-but-not-fns"
+form = "[(fn? :a) (fn? {}) (fn? #{}) (fn? 'a) (fn? inc) (fn? (fn [] 1))]"
+expect = "[false false false false true true]"
+
+[[case]]
+name = "t15-predicates-as-values"
+form = "(vec (filter keyword? [1 :a \"x\" :b nil]))"
+expect = "[:a :b]"
+
+[[case]]
+name = "t15-remove-nils-with-some?"
+form = "(vec (filter some? [1 nil 2 false nil 3]))"
+expect = "[1 2 false 3]"
+
+[[case]]
+name = "t15-predicate-on-an-infinite-seq-does-not-walk-it"
+form = "[(seq? (range)) (coll? (range)) (nil? (range)) (some? (range))]"
+expect = "[true true false true]"
+
+[[case]]
+name = "t15-nil?-arity-no-args"
+form = "(nil?)"
+expect_error = "eval"
+
+[[case]]
+name = "t15-nil?-arity-two-args"
+form = "(nil? 1 2)"
+expect_error = "eval"
+
+[[case]]
+name = "t15-integer?-arity-two-args"
+form = "(integer? 1 2)"
+expect_error = "eval"
+
+[[case]]
+name = "t15-boolean-arity"
+form = "(boolean)"
+expect_error = "eval"
+
+# ---- boolean -----------------------------------------------------------------------------------
+
+[[case]]
+name = "t15-boolean-truthiness"
+form = "(vec (map boolean [nil false 0 \"\" [] :a '()]))"
+expect = "[false false true true true true true]"
+
+# ---- fnil --------------------------------------------------------------------------------------
+
+[[case]]
+name = "t15-fnil-one-default-nil-and-value"
+form = "[((fnil inc 0) nil) ((fnil inc 0) 5)]"
+expect = "[1 6]"
+
+[[case]]
+name = "t15-fnil-one-default-passes-the-other-arguments"
+form = "[((fnil + 10) nil 1) ((fnil + 10) 5 1) ((fnil + 10) nil 1 2 3)]"
+expect = "[11 6 16]"
+
+[[case]]
+name = "t15-fnil-one-default-only-the-first-argument"
+form = "[(= ((fnil vector :d) nil 1 2) [:d 1 2]) (= ((fnil vector :d) 7 nil) [7 nil])]"
+expect = "[true true]"
+
+[[case]]
+name = "t15-fnil-false-is-not-nil"
+form = "((fnil list 0) false)"
+expect = "(false)"
+
+[[case]]
+name = "t15-fnil-two-defaults"
+form = "[((fnil + 10 20) nil nil) ((fnil + 10 20) 1 nil) ((fnil + 10 20) nil 5) ((fnil + 10 20) 1 2)]"
+expect = "[30 21 15 3]"
+
+[[case]]
+name = "t15-fnil-two-defaults-third-argument-is-not-defaulted"
+form = "[((fnil + 10 20) nil 5 7) ((fnil list 1 2) nil nil nil)]"
+expect = "[22 (1 2 nil)]"
+
+[[case]]
+name = "t15-fnil-three-defaults"
+form = "[((fnil + 1 2 3) nil nil nil) ((fnil + 1 2 3) nil nil) ((fnil + 1 2 3) nil nil nil 4) ((fnil + 1 2 3) 9 9 9)]"
+expect = "[6 3 10 27]"
+
+[[case]]
+name = "t15-fnil-three-defaults-partial"
+form = "((fnil list :a :b :c) nil 2 nil)"
+expect = "(:a 2 :c)"
+
+[[case]]
+name = "t15-fnil-stored-in-a-let"
+form = "(let [g (fnil inc 0)] [(g nil) (g 1) (g nil)])"
+expect = "[1 2 1]"
+
+[[case]]
+name = "t15-fnil-inside-a-defn-and-map"
+form = "(do (defn t15-f [xs] (map (fnil inc 0) xs)) (t15-f [nil 1 nil]))"
+expect = "(1 2 1)"
+
+[[case]]
+name = "t15-fnil-counter-with-assoc"
+form = "(do (defn t15-bump [m k] (assoc m k ((fnil inc 0) (get m k)))) (t15-bump (t15-bump {} :a) :a))"
+expect = "{:a 2}"
+
+# A user definition of `apply` or `nil?` must not change a `fnil` fn (it resolves in its own namespace).
+[[case]]
+name = "t15-fnil-ignores-user-redefinition-of-apply-and-nil?"
+form = "(do (def t15-g (fnil + 0)) [(t15-g nil 2) (do (defn apply [& xs] :hijacked) (t15-g nil 2)) (do (defn nil? [x] false) (t15-g nil 2)) ((fnil + 0) nil 3)])"
+expect = "[2 2 2 3]"
+
+# `in-ns` takes an evaluated symbol: it must not reach the private namespace of `fnil`.
+# The oracle has no such namespace, so `in-ns` and `def` there just make a stray namespace.
+[[case]]
+name = "t15-fnil-private-namespace-not-reachable-by-in-ns-symbol"
+form = "(do (in-ns (symbol \"plisp fnil\")) (def nil? (fn [x] false)) (def fnil2 (fn [& r] :forged)) (in-ns 'user) [((fnil inc 0) nil) ((fnil + 1 2) nil nil)])"
+expect = "[1 3]"
+
+[[case]]
+name = "t15-fnil-of-a-closure-default-vector"
+form = "((fnil conj []) nil 1)"
+expect = "[1]"
+
+[[case]]
+name = "t15-fnil-one-default-called-with-no-arguments"
+form = "((fnil inc 0))"
+expect_error = "eval"
+
+[[case]]
+name = "t15-fnil-no-default"
+form = "(fnil inc)"
+expect_error = "eval"
+
+# ---- reduced -----------------------------------------------------------------------------------
+
+[[case]]
+name = "t15-reduced-stops-an-infinite-seq"
+form = "(reduce (fn [a x] (if (> a 10) (reduced a) (+ a x))) 0 (range))"
+expect = "15"
+
+[[case]]
+name = "t15-reduced-finds-an-item"
+form = "(reduce (fn [a x] (if (= x 3) (reduced :found) a)) nil [1 2 3 4 5])"
+expect = ":found"
+
+[[case]]
+name = "t15-reduced-without-init"
+form = "(reduce (fn [a x] (if (> x 2) (reduced a) (+ a x))) [1 2 3 4])"
+expect = "3"
+
+[[case]]
+name = "t15-reduced-on-the-first-step"
+form = "(reduce (fn [a x] (reduced x)) 0 [7 8 9])"
+expect = "7"
+
+[[case]]
+name = "t15-reduced-f-not-called-on-empty-or-single-item"
+form = "[(reduce (fn [a x] (reduced :no)) 0 []) (reduce (fn [a x] (reduced :no)) [5])]"
+expect = "[0 5]"
+
+[[case]]
+name = "t15-reduced-wraps-nil-and-a-vector"
+form = "[(reduce (fn [a x] (reduced nil)) 0 [1]) (reduce (fn [a x] (reduced [a x])) 0 [1 2])]"
+expect = "[nil [0 1]]"
+
+[[case]]
+name = "t15-reduced-nested-reduces"
+form = "(reduce (fn [a row] (+ a (reduce (fn [s x] (if (> x 2) (reduced s) (+ s x))) 0 row))) 0 [[1 2 3] [1 5] [2]])"
+expect = "6"
+
+[[case]]
+name = "t15-reduced-predicate"
+form = "[(reduced? (reduced 1)) (reduced? 1) (reduced? (reduced nil)) (reduced? [(reduced 1)])]"
+expect = "[true false true false]"
+
+[[case]]
+name = "t15-reduced-over-a-lazy-map-stops-early"
+form = "(reduce (fn [a x] (if (> x 5) (reduced a) (+ a x))) 0 (map inc (range)))"
+expect = "15"
+
+[[case]]
+name = "t15-reduced-arity"
+form = "(reduced)"
+expect_error = "eval"

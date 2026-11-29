@@ -1,0 +1,17 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §2 ("On a screen under 48 px high (128×32), y = h − 4 (28)") and
+;; CONTRACT.md §5 (the hop peak is clamped so the runner stays on screen); the plan §3 ("One
+;; transcript per app also runs at 128×32").
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :cx    {:screen {:w 128 :h 32 :depth 1 :layout :tiny}}
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 28 fits yes"]]}}
+  {:event [:harness/merge {:gap 100000 :cacti [{:x 1600 :kind :large}]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1100}}
+  {:event [:frame] :cx {:now 1200}}
+  {:event [:frame] :cx {:now 1300}
+   :expect {:view [[:text 0 0 "st running sc 3 best 0 spd 32"] [:text 0 8 "y 336 vy 0 tick 6 next 1350"] [:text 0 16 "cacti l1408"] [:text 0 24 "dist 192 gap 99808 ground 28 fits yes"]]}}]}

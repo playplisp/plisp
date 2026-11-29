@@ -1,0 +1,8 @@
+[package]
+name = "calc-board"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# Board profiles as data (CADR-0010, CADR-0053): no_std, no dependencies, constants only.
+# Owner: WS-FW. Read by calc-fw-rp2350, and by calc-sim when WS-CL chooses.

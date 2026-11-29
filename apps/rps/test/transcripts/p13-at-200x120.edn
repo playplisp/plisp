@@ -1,0 +1,52 @@
+;; SCR1-T5 (docs/plans/screen-160x120.md): Rock Paper Scissors stretches (CADR-0197) at 200 x 120: YOU and CALC at a
+;; quarter and three quarters of the width, the hands in the middle, three boxes across the bottom (CONTRACT.md §5).
+{:app plisp.rps.app/rps,
+ :paths ["apps/rps/src"],
+ :cx {:screen {:w 200, :h 120, :depth 1, :layout :large}},
+ :steps
+ [{:init {},
+   :expect
+   {:effects [],
+    :subs {:frames 0, :timer nil},
+    :view
+    [[:clear]
+     [:text 0 0 "ROUND 1" {:font :lcd5x7}]
+     [:text 199 0 "0-0" {:font :lcd5x7, :align :right}]
+     [:line 0 9 199 9]
+     [:text 50 11 "YOU" {:font :lcd5x7, :align :center}]
+     [:text 150 11 "CALC" {:font :lcd5x7, :align :center}]
+     [:text 150 56 "?" {:font :lcd5x7, :align :center}]
+     [:rect 2 107 64 12]
+     [:text 6 109 "1" {:font :lcd5x7}]
+     [:sprite :rps/rock-s 30 108]
+     [:invert 2 107 64 12]
+     [:rect 68 107 64 12]
+     [:text 72 109 "2" {:font :lcd5x7}]
+     [:sprite :rps/paper-s 96 108]
+     [:rect 134 107 64 12]
+     [:text 138 109 "3" {:font :lcd5x7}]
+     [:sprite :rps/scissors-s 162 108]]}}
+  {:event [:input/digit 1],
+   :cx {:now 100},
+   :expect
+   {:effects [],
+    :subs {:frames 0, :timer 1600},
+    :view
+    [[:clear]
+     [:text 0 0 "ROUND 1" {:font :lcd5x7}]
+     [:text 199 0 "1-0" {:font :lcd5x7, :align :right}]
+     [:line 0 9 199 9]
+     [:text 50 11 "YOU" {:font :lcd5x7, :align :center}]
+     [:text 150 11 "CALC" {:font :lcd5x7, :align :center}]
+     [:sprite :rps/rock 38 48]
+     [:sprite :rps/scissors 138 48]
+     [:text 100 56 "YOU WIN" {:font :lcd5x7, :align :center}]
+     [:rect 2 107 64 12]
+     [:text 6 109 "1" {:font :lcd5x7}]
+     [:sprite :rps/rock-s 30 108]
+     [:rect 68 107 64 12]
+     [:text 72 109 "2" {:font :lcd5x7}]
+     [:sprite :rps/paper-s 96 108]
+     [:rect 134 107 64 12]
+     [:text 138 109 "3" {:font :lcd5x7}]
+     [:sprite :rps/scissors-s 162 108]]}}]}

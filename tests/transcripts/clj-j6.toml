@@ -1,0 +1,300 @@
+# Lane J6 (clj-apps-1): seq functions. CLJ1-T12: `first` `rest` `next` `second` `last` `cons`
+# `reduce` `apply` `some` `every?` (CONTRACTS.md §17.6, §17.7). Every expected value was taken
+# from `bb tools/oracle.bb`; the cases were written before the code, but no red `lab run h1` pass
+# was run before implementing (the first h1 run came after the code).
+# No case walks a string: p'lisp has no character type, so a string's items are one-character
+# strings where Clojure has chars (CONTRACTS.md §17.1). No case compares an infinite seq with `=`
+# (CF1). Lazy producers (`range`, `map`, `take`) are CLJ1-T9's: cases here use `lazy-seq` and `cons`.
+
+# ---- first / second / last -----------------------------------------------------------------------
+
+[[case]]
+name = "j6-first-vector"
+form = "(first [1 2 3])"
+expect = "1"
+
+[[case]]
+name = "j6-first-nil-and-empty"
+form = "[(first nil) (first []) (first ())]"
+expect = "[nil nil nil]"
+
+[[case]]
+name = "j6-first-map-entry"
+form = "(first {:a 1 :b 2})"
+expect = "[:a 1]"
+
+[[case]]
+name = "j6-first-set"
+form = "(first #{7})"
+expect = "7"
+
+[[case]]
+name = "j6-first-not-seqable"
+form = "(first 1)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Long"
+
+[[case]]
+name = "j6-first-arity"
+form = "(first)"
+expect_error = "eval"
+
+[[case]]
+name = "j6-second"
+form = "[(second [1 2 3]) (second [1]) (second nil) (second {:a 1 :b 2})]"
+expect = "[2 nil nil [:b 2]]"
+
+[[case]]
+name = "j6-last"
+form = "[(last [1 2 3]) (last nil) (last []) (last '(4 5)) (last #{9})]"
+expect = "[3 nil nil 5 9]"
+
+# ---- rest / next ---------------------------------------------------------------------------------
+
+[[case]]
+name = "j6-rest-vector"
+form = "(rest [1 2 3])"
+expect = "(2 3)"
+
+[[case]]
+name = "j6-rest-ends-in-empty-list"
+form = "[(rest [1]) (rest nil) (rest []) (rest (rest [1]))]"
+expect = "[() () () ()]"
+
+[[case]]
+name = "j6-next-ends-in-nil"
+form = "[(next [1 2]) (next [1]) (next nil) (next [])]"
+expect = "[(2) nil nil nil]"
+
+[[case]]
+name = "j6-rest-of-map"
+form = "(rest {:a 1 :b 2})"
+expect = "([:b 2])"
+
+# ---- cons ----------------------------------------------------------------------------------------
+
+[[case]]
+name = "j6-cons-vector"
+form = "(cons 1 [2 3])"
+expect = "(1 2 3)"
+
+[[case]]
+name = "j6-cons-nil-and-empty"
+form = "[(cons 1 nil) (cons 1 []) (cons nil nil)]"
+expect = "[(1) (1) (nil)]"
+
+[[case]]
+name = "j6-cons-onto-map"
+form = "(cons 1 {:a 1})"
+expect = "(1 [:a 1])"
+
+[[case]]
+name = "j6-cons-chain"
+form = "(rest (cons 1 (cons 2 (cons 3 nil))))"
+expect = "(2 3)"
+
+[[case]]
+name = "j6-cons-not-seqable"
+form = "(cons 1 2)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Long"
+
+# ---- reduce --------------------------------------------------------------------------------------
+
+[[case]]
+name = "j6-reduce-sum"
+form = "(reduce + [1 2 3 4])"
+expect = "10"
+
+[[case]]
+name = "j6-reduce-init"
+form = "[(reduce + 10 [1 2]) (reduce + 10 []) (reduce + 10 nil)]"
+expect = "[13 10 10]"
+
+[[case]]
+name = "j6-reduce-empty-calls-f-with-no-args"
+form = "[(reduce + []) (reduce * nil)]"
+expect = "[0 1]"
+
+[[case]]
+name = "j6-reduce-one-item-does-not-call-f"
+form = "(reduce (fn [a b] (/ 1 0)) [7])"
+expect = "7"
+
+[[case]]
+name = "j6-reduce-order"
+form = "(reduce (fn [a x] (conj a x)) [] '(1 2 3))"
+expect = "[1 2 3]"
+pending = "blocked by T11 (conj)"
+
+[[case]]
+name = "j6-reduce-order-subtract"
+form = "(reduce - [10 1 2 3])"
+expect = "4"
+
+[[case]]
+name = "j6-reduce-set"
+form = "(reduce + #{1 2 3})"
+expect = "6"
+
+[[case]]
+name = "j6-reduce-map-entries"
+form = "(reduce (fn [a e] (+ a (second e))) 0 {:a 1 :b 2})"
+expect = "3"
+
+[[case]]
+name = "j6-reduce-error-in-f"
+form = "(reduce (fn [a x] (/ a 0)) 1 [1 2])"
+expect_error = "eval"
+
+[[case]]
+name = "j6-reduce-not-seqable"
+form = "(reduce + 1)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Long"
+
+# ---- apply ---------------------------------------------------------------------------------------
+
+[[case]]
+name = "j6-apply-vector"
+form = "(apply + [1 2 3])"
+expect = "6"
+
+[[case]]
+name = "j6-apply-leading-args"
+form = "(apply + 1 2 [3 4])"
+expect = "10"
+
+[[case]]
+name = "j6-apply-nil-and-empty"
+form = "[(apply + nil) (apply * []) (apply + 5 nil)]"
+expect = "[0 1 5]"
+
+[[case]]
+name = "j6-apply-fn"
+form = "(apply (fn [a b] (- a b)) [10 3])"
+expect = "7"
+
+[[case]]
+name = "j6-apply-fn-with-leading-arg"
+form = "(apply (fn [a b c] [c b a]) 1 [2 3])"
+expect = "[3 2 1]"
+
+[[case]]
+name = "j6-apply-last-not-seqable"
+form = "(apply + 1 2)"
+expect_error = "eval"
+
+[[case]]
+name = "j6-apply-arity"
+form = "(apply +)"
+expect_error = "eval"
+
+# ---- some / every? -------------------------------------------------------------------------------
+
+[[case]]
+name = "j6-some-hit"
+form = "(some (fn [x] (if (= x 2) :hit nil)) #{1 2 3})"
+expect = ":hit"
+
+[[case]]
+name = "j6-some-returns-the-truthy-value"
+form = "(some (fn [x] (if (= x 2) [x x] nil)) [1 2 3])"
+expect = "[2 2]"
+
+[[case]]
+name = "j6-some-miss"
+form = "[(some (fn [x] x) [nil false]) (some (fn [x] x) nil) (some (fn [x] x) [])]"
+expect = "[nil nil nil]"
+
+[[case]]
+name = "j6-every-true-and-false"
+form = "[(every? (fn [x] (= x 1)) [1 1]) (every? (fn [x] (= x 1)) [1 2]) (every? (fn [x] x) nil) (every? (fn [x] x) [])]"
+expect = "[true false true true]"
+
+[[case]]
+name = "j6-every-stops-at-the-first-falsey"
+form = "(every? (fn [x] (if (= x 2) false x)) (cons 1 (cons 2 (lazy-seq (/ 1 0)))))"
+expect = "false"
+
+[[case]]
+name = "j6-some-stops-at-the-first-hit"
+form = "(some (fn [x] (if (= x 2) :two nil)) (cons 1 (cons 2 (lazy-seq (/ 1 0)))))"
+expect = ":two"
+
+# ---- lazy seqs (lazy-seq and cons only; producers wait for CLJ1-T9) -------------------------------
+
+[[case]]
+name = "j6-lazy-finite-nat"
+setup = ["(defn nat [n] (lazy-seq (if (= n 4) nil (cons n (nat (inc n))))))"]
+form = "[(first (nat 1)) (second (nat 1)) (last (nat 1)) (reduce + (nat 1)) (apply + (nat 1)) (next (nat 3)) (rest (nat 3))]"
+expect = "[1 2 3 6 6 nil ()]"
+
+[[case]]
+name = "j6-lazy-infinite-first-second-rest"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "[(first (nat 5)) (second (nat 5)) (first (rest (nat 5))) (first (next (nat 5)))]"
+expect = "[5 6 6 6]"
+
+[[case]]
+name = "j6-lazy-some-stops-early"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "(some (fn [x] (if (= x 50) :found nil)) (nat 0))"
+expect = ":found"
+
+[[case]]
+name = "j6-lazy-every-stops-early"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "(every? (fn [x] (if (= x 50) false true)) (nat 0))"
+expect = "false"
+
+[[case]]
+name = "j6-lazy-reduce-long-seq"
+setup = ["(defn upto [n m] (lazy-seq (if (= n m) nil (cons n (upto (inc n) m)))))"]
+form = "(reduce + (upto 0 2000))"
+expect = "1999000"
+
+# ---- the J4 self-referencing `ones` (T-L5): what these functions give it -------------------------
+
+[[case]]
+name = "j6-ones-first-second-rest"
+setup = ["(def ones (lazy-seq (cons 1 ones)))"]
+form = "[(first ones) (second ones) (first (rest ones)) (some (fn [x] (= x 1)) ones) (every? (fn [x] (= x 2)) ones)]"
+expect = "[1 1 1 true false]"
+
+# ---- T9 producers into T12 consumers (head retention across the seam, CONTRACTS.md §17.6) ---------
+# Sizes: all transcripts share one QEMU session with a 20 s wall-clock limit (lab/src/h3a.rs), so
+# no row walks more than 20000 items. That is still far over both heap ceilings (about 48 B per
+# cell on the device) if a walk kept its head. The 100000-item `(reduce + (range 100000))` headline
+# is CLJ1-T19's own QEMU measurement (plan "### T19", "QEMU headline"), so it is not in this
+# shared transcript session.
+
+[[case]]
+name = "j6-seam-reduce-range-headline"
+form = "(reduce + (range 10000))"
+expect = "49995000"
+
+[[case]]
+name = "j6-seam-reduce-filter-range"
+form = "(reduce + (filter (fn [x] (if (= x 7) false true)) (range 20000)))"
+expect = "199989993"
+
+[[case]]
+name = "j6-seam-apply-map-range"
+form = "(apply + (map inc (range 1000)))"
+expect = "500500"
+
+[[case]]
+name = "j6-seam-some-infinite-range"
+form = "(some (fn [x] (if (= x 5000) x nil)) (range))"
+expect = "5000"
+
+[[case]]
+name = "j6-seam-last-map-range"
+form = "(last (map inc (range 20000)))"
+expect = "20000"
+
+[[case]]
+name = "j6-seam-every-take-repeat"
+form = "(every? (fn [x] (= x 1)) (take 20000 (repeat 1)))"
+expect = "true"

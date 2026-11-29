@@ -1,0 +1,64 @@
+# CORE-7 batch B8 part 1 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2, CADR-0166):
+# `^:dynamic`, `binding`, `var` and `#'`, `var?`, `var-get`, `bound?`, `thread-bound?`
+# (`calc-core/src/forms/dynamic.rs`, `calc-core/src/corelib/vars.rs`). Expectations follow
+# Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "binding-seen-by-a-function"
+form = "(do (def ^:dynamic *x* 1) (defn rd [] *x*) [(rd) (binding [*x* 2] (rd)) (rd)])"
+expect = "[1 2 1]"
+
+[[case]]
+name = "binding-nests-and-values-see-outer"
+form = "(do (def ^:dynamic *x* 1) (def ^:dynamic *y* 10) (binding [*x* 2 *y* (+ *x* 1)] (binding [*x* (* *x* 5)] [*x* *y*])))"
+expect = "[10 2]"
+
+[[case]]
+name = "binding-pops-on-an-error"
+form = "(do (def ^:dynamic *x* 1) [(try (binding [*x* 2] (throw (ex-info \"e\" {}))) (catch Exception e *x*)) *x*])"
+expect = "[1 1]"
+
+[[case]]
+name = "binding-map-metadata-and-no-value"
+form = "(do (def ^{:dynamic true} *z*) [(bound? #'*z*) (binding [*z* 3] [*z* (bound? #'*z*)])])"
+expect = "[false [3 true]]"
+
+[[case]]
+name = "binding-a-non-dynamic-var"
+form = "(do (def y 1) (binding [y 2] y))"
+expect_error = "eval"
+
+[[case]]
+name = "var-and-sharp-quote"
+form = "(do (def ^:dynamic *x* 1) [(pr-str #'*x*) (= #'*x* (var *x*)) (var? #'*x*) (var? 1) @#'*x* (var-get #'*x*)])"
+expect = "[\"#'user/*x*\" true true false 1 1]"
+
+[[case]]
+name = "thread-bound-only-inside-binding"
+form = "(do (def ^:dynamic *x* 1) [(thread-bound? #'*x*) (binding [*x* 5] [(thread-bound? #'*x*) (var-get #'*x*)])])"
+expect = "[false [true 5]]"
+
+[[case]]
+name = "var-of-an-unknown-name"
+form = "(var nope)"
+expect_error = "eval"
+
+[[case]]
+name = "sharp-quote-reads-as-var"
+form = "'#'a"
+expect = "(var a)"
+
+[[case]]
+name = "dynamic-through-declare-defonce-and-two-metas"
+form = "(do (declare ^:dynamic *a* b) (defonce ^:dynamic *c* 1) (def ^:private ^:dynamic *d* 1) (binding [*a* 1 *c* 2 *d* 3] [*a* *c* *d*]))"
+expect = "[1 2 3]"
+
+[[case]]
+name = "a-var-is-callable"
+form = "(do (defn f [a] (* a 10)) [(#'f 1) (apply #'f [2]) (map #'f [3])])"
+expect = "[10 20 (30)]"
+
+[[case]]
+name = "binding-makes-values-before-the-dynamic-check"
+form = "(do (def y 1) (try (binding [y (throw (ex-info \"boom\" {}))] y) (catch Exception e (ex-message e))))"
+expect = "\"boom\""

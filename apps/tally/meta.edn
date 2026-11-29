@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "count anything"
+ :pitch   "Turn a wheel or press + and - to count. Click twice to reset, SHIFT then DEL to undo. It remembers the count."
+ :color   "cart-3"
+ :lcd     ["TALLY" "        42"]
+ :tags    #{:util}}

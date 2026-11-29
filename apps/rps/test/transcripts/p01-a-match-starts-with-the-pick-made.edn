@@ -1,0 +1,11 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: rps-design.md §2 ("At the start of each round the app draws the calculator's pick …
+;; and stores it in the model" (ASK-0047)); CONTRACT.md §2, §4.1. The pick itself comes from the
+;; launch digest, so only its presence is checked here (runner CONTRACT §11.2).
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0 :timer nil}}}
+  {:event [:harness/merge {:calc-pick :paper}]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick paper result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}]}

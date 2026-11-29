@@ -1,0 +1,106 @@
+# Contracts lane (clj-apps-1 T0b): the batch 1 syntax the oracle accepts (CONTRACTS.md §17.2,
+# §17.8). Each case was red on the oracle before T0b (it rejected strings, keywords, qualified
+# symbols, maps, sets, quote and comments). CLJ1-T3 un-pended every case that waited only on the
+# reader (T2), the printer (T3) and `=` (T0c); the rest wait on namespaces (T7) and strings (T18).
+# Rules (§17.8): forms with `"` are TOML literal strings; brackets inside strings and comments
+# balance; a `;` comment runs to the end of the form.
+
+[[case]]
+name = "contract-string"
+form = '"a\"b"'
+expect = '"a\"b"'
+
+[[case]]
+name = "contract-string-newline-escape"
+form = '"line\nnext"'
+expect = '"line\nnext"'
+
+[[case]]
+name = "contract-decimal-text-in-string"
+form = '"1.5"'
+expect = '"1.5"'
+
+[[case]]
+name = "contract-keyword-qualified"
+form = ':ns/a'
+expect = ':ns/a'
+
+[[case]]
+name = "contract-quoted-qualified-symbol"
+form = "'a/b"
+expect = "a/b"
+
+[[case]]
+name = "contract-map"
+form = '{:a 1 :b "x"}'
+expect = '{:a 1, :b "x"}'
+
+[[case]]
+name = "contract-map-decimal-value"
+form = '{:x 1.50}'
+expect = '{:x 1.5}'
+
+[[case]]
+name = "contract-set-one"
+form = '#{1}'
+expect = '#{1}'
+
+[[case]]
+name = "contract-quote-skips-rewrite"
+form = "'(+ 1 2)"
+expect = "(+ 1 2)"
+
+[[case]]
+name = "contract-vector-of-new-literals"
+form = '''[:a "b" 'c]'''
+expect = '[:a "b" c]'
+
+[[case]]
+name = "contract-comment"
+form = '(+ 1 2) ; three'
+expect = "3"
+
+[[case]]
+name = "contract-deref-form"
+form = '@(atom 5)'
+expect = "5"
+
+[[case]]
+name = "contract-equiv-set-order-free"
+form = '(= #{1 2} #{2 1})'
+expect = "true"
+
+[[case]]
+name = "contract-equiv-map-order-free"
+form = '(= {:a 1 :b 2} {:b 2 :a 1})'
+expect = "true"
+
+[[case]]
+name = "contract-equiv-vector-list"
+form = "(= [1 2] '(1 2))"
+expect = "true"
+
+# The setup field (§17.8): an alias made in setup reaches the case's form, and the oracle's
+# clojure.string/split rewrite resolves the head through it.
+[[case]]
+name = "contract-setup-split-alias"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a.b" ".")'
+expect = '["a" "b"]'
+pending = "blocked by T7, T18"
+
+# `ns` changes the current namespace for the forms after it, on the oracle as in a REPL.
+[[session]]
+name = "contract-ns"
+
+[[session.case]]
+name = "enter"
+form = "(ns contract.ns)"
+expect = "nil"
+pending = "blocked by T7"
+
+[[session.case]]
+name = "def-in-ns"
+form = "(def x 1)"
+expect = "#'contract.ns/x"
+pending = "blocked by T7"

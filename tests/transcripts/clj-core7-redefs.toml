@@ -1,0 +1,54 @@
+# CORE-7 batch B8 part 2 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2, CADR-0166):
+# `with-redefs` `with-redefs-fn` `alter-var-root` `set!` `var-set`
+# (`calc-core/src/forms/dynamic.rs`, `calc-core/src/corelib/vars.rs`). Expectations follow
+# Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "with-redefs-swaps-and-restores"
+form = "(do (defn g [] 1) (defn h [] (g)) [(h) (with-redefs [g (fn [] 2)] (h)) (h)])"
+expect = "[1 2 1]"
+
+[[case]]
+name = "with-redefs-restores-on-an-error"
+form = "(do (defn g [] 1) [(try (with-redefs [g (fn [] 2)] (throw (ex-info \"x\" {}))) (catch Exception e (g))) (g)])"
+expect = "[1 1]"
+
+[[case]]
+name = "with-redefs-fn-takes-a-map-of-vars"
+form = "(do (def a 1) (def b 2) [(with-redefs-fn {#'a 10 #'b 20} (fn [] (+ a b))) a b])"
+expect = "[30 1 2]"
+
+[[case]]
+name = "alter-var-root-changes-the-root"
+form = "(do (def n 1) [(alter-var-root #'n + 10) n (alter-var-root #'n inc)])"
+expect = "[11 11 12]"
+
+[[case]]
+name = "alter-var-root-under-binding-changes-the-root-only"
+form = "(do (def ^:dynamic *x* 1) [(binding [*x* 2] (alter-var-root #'*x* inc) *x*) *x*])"
+expect = "[2 2]"
+
+[[case]]
+name = "set-bang-changes-the-frame"
+form = "(do (def ^:dynamic *x* 1) [(binding [*x* 2] (set! *x* 3) *x*) *x*])"
+expect = "[3 1]"
+
+[[case]]
+name = "var-set-changes-the-frame"
+form = "(do (def ^:dynamic *x* 1) [(binding [*x* 2] [(var-set #'*x* 5) *x*]) *x*])"
+expect = "[[5 5] 1]"
+
+[[case]]
+name = "set-bang-with-no-binding"
+form = "(do (def ^:dynamic *x* 1) (set! *x* 3))"
+expect_error = "eval"
+
+[[case]]
+name = "var-set-with-no-binding"
+form = "(do (def ^:dynamic *x* 1) (var-set #'*x* 3))"
+expect_error = "eval"
+
+[[case]]
+name = "set-bang-on-a-local"
+form = "(do (def ^:dynamic *d* 1) (let [*d* 5] (binding [*d* 2] (set! *d* 3))))"
+expect_error = "eval"

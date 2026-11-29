@@ -1,0 +1,27 @@
+;; CRT1-T0 red for CRT1-T2 (apps/runner/CONTRACT.md §10.4, §10.6, §10.7).
+;; Source: CADR-0058 Decision 6, rows Call A, Call B′, Eviction after B′, Relaunch, New run C;
+;; Decision 4 "The carried writes end with the model".
+{:app   plisp.saver.app/saver
+ :paths ["apps/runner/test-apps/saver/src"]
+ :store {:k1 :a0 :k2 :b0}
+ :steps
+ [{:init {}}
+  {:event [:put2 :a1 :b1] :store {:refuse :full}
+   :expect {:refused [[:k1 :k2] :full]}}
+  ;; B′: refused too. The merged set is the new carry: k1 replaced in place, k2 kept.
+  {:event [:put :k1 :a2] :store {:refuse :full}
+   :expect {:store {:k1 :a0 :k2 :b0}
+            :carried [[:store/put :k1 :a2] [:store/put :k2 :b1]]
+            :refused [[:k1 :k2] :full]
+            :notices [[:sys/store-refused :plisp/saver [:k1 :k2] :full]]}
+   :expect-store {:events [[:store/refused [:k1 :k2] :full]]}}
+  ;; Eviction: the last retry is refused, so the carried writes are dropped with a notice.
+  {:evict {} :store {:refuse :full}
+   :expect {:store {:k1 :a0 :k2 :b0} :carried []
+            :notices [[:sys/store-refused :plisp/saver [:k1 :k2] :full]]}}
+  ;; Relaunch: init reads the stored state.
+  {:init {}
+   :expect {:model {:k1 :a0 :k2 :b0} :store {:k1 :a0 :k2 :b0} :carried [] :notices []}}
+  ;; New run, call C: the store holds a state this run saw.
+  {:event [:put :k1 :a3]
+   :expect {:store {:k1 :a3 :k2 :b0} :carried [] :notices []}}]}

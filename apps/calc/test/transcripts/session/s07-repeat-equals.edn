@@ -1,0 +1,30 @@
+;; APR2-T0 red for APR2-T4, then APR2-T3 (harness: plisp.calc.harness/session-app; events are
+;; key-level intents and eval answers fed by hand; view = text, shown and history-pos, history,
+;; ans). apps/calc/CONTRACT.md §6.
+;; Source: §14.5 repeat "=" (R§3.3: "=" on an empty entry right after a result re-evaluates the
+;; previous input, a new history entry); rev5.toml "each-repeat-is-a-history-entry";
+;; editor_rev6.rs repeat_equals_is_reset_by_c_and_by_ac.
+{:app plisp.calc.harness/session-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "text |"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 0 last -"] [:text 0 30 "ans -"]] :effects [] :subs {}}}
+  {:event [:insert "("]}
+  {:event [:op "*"]}
+  {:event [:insert "2"]}
+  {:event [:spc]}
+  {:event [:insert "3"]}
+  {:event [:eval]
+   :expect {:effects [[:eval/start 1 "(* 2 3)" {}]]}}
+  {:event [:eval/done 1 {:printed "6", :vars {:ans "6"}}]
+   :expect {:view [[:text 0 0 "text |"] [:text 0 10 "shown result pos -"] [:text 0 20 "history 1 last 6"] [:text 0 30 "ans 6 continue"]]}}
+  {:event [:eval]
+   :expect {:view [[:text 0 0 "text (* 2 3)|"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 1 last 6"] [:text 0 30 "ans 6"]]
+            :effects [[:eval/start 2 "(* 2 3)" {}]]}}
+  {:event [:eval/done 2 {:printed "6", :vars {:ans "6"}}]
+   :expect {:view [[:text 0 0 "text |"] [:text 0 10 "shown result pos -"] [:text 0 20 "history 2 last 6"] [:text 0 30 "ans 6 continue"]]}}
+  {:event [:ac]
+   :expect {:view [[:text 0 0 "text |"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 6"] [:text 0 30 "ans 6"]]
+            :effects []}}
+  {:event [:eval]
+   :expect {:view [[:text 0 0 "text |"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 6"] [:text 0 30 "ans 6"]]
+            :effects []}}]}

@@ -1,0 +1,10 @@
+;; APR2-T0 red for APR2-T1. Source: calc-core/src/keys.rs primary(): Digit(d) -> Insert("d"),
+;; Dot -> Insert("."). Key names: apps/calc/CONTRACT.md §4.1.
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:model {:keys/shift? false :harness/intents []}}}
+  {:event [:key :k/d7] :expect {:model {:keys/shift? false :harness/intents [[:insert "7"]]}}}
+  {:event [:key :k/d0] :expect {:model {:keys/shift? false :harness/intents [[:insert "0"]]}}}
+  {:event [:key :k/dot] :expect {:model {:keys/shift? false :harness/intents [[:insert "."]]}}}
+  {:event [:key :k/d9] :expect {:model {:keys/shift? false :harness/intents [[:insert "9"]]}}}]}

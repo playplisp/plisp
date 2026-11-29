@@ -1,0 +1,58 @@
+# Calls into medley and what Clojure (bb) gives for each. One per line: form, a tab, the result.
+# `!!` = an error. `*` = any value. `GAP` = a host-only function (CADR-0170): not checked, its :clj and :cljs branches call Java or JavaScript.
+(medley.core/find-first even? [1 3 4 5 6])	4
+(medley.core/dissoc-in {:a {:b 1 :c 2}} [:a :b])	{:a {:c 2}}
+(medley.core/assoc-some {:a 1} :b nil :c 3)	{:a 1, :c 3}
+(medley.core/update-existing {:a 1} :a inc)	{:a 2}
+(medley.core/update-existing {:a 1} :b inc)	{:a 1}
+(medley.core/update-existing-in {:a {:b 1}} [:a :b] + 10)	{:a {:b 11}}
+(medley.core/map-entry :k :v)	[:k :v]
+(medley.core/map-kv (fn [k v] [(name k) (inc v)]) {:a 1 :b 2})	{"a" 2, "b" 3}
+(medley.core/map-keys name {:a 1 :b 2})	{"a" 1, "b" 2}
+(medley.core/map-vals inc {:a 1 :b 2})	{:a 2, :b 3}
+(medley.core/map-kv-keys (fn [k v] (str (name k) v)) {:a 1})	{"a1" 1}
+(medley.core/map-kv-vals (fn [k v] [k v]) {:a 1})	{:a [:a 1]}
+(medley.core/filter-kv (fn [k v] (odd? v)) {:a 1 :b 2 :c 3})	{:a 1, :c 3}
+(medley.core/filter-keys #{:a :c} {:a 1 :b 2 :c 3})	{:a 1, :c 3}
+(medley.core/filter-vals even? {:a 1 :b 2})	{:b 2}
+(medley.core/remove-kv (fn [k v] (odd? v)) {:a 1 :b 2})	{:b 2}
+(medley.core/remove-keys #{:a} {:a 1 :b 2})	{:b 2}
+(medley.core/remove-vals odd? {:a 1 :b 2})	{:b 2}
+(medley.core/queue? [])	GAP
+(medley.core/boolean? false)	GAP
+(medley.core/least 3 1 2)	1
+(medley.core/greatest 3 1 2)	3
+(medley.core/least-by count "abc" "a" "ab")	"a"
+(medley.core/greatest-by count "abc" "a" "ab")	"abc"
+(medley.core/join [[1 2] [3] [4 5]])	(1 2 3 4 5)
+(medley.core/deep-merge {:a {:b 1 :c 2}} {:a {:b 3}} {:d 4})	{:a {:b 3, :c 2}, :d 4}
+(medley.core/mapply (fn [a & {:keys [b]}] [a b]) 1 {:b 2})	[1 2]
+(medley.core/collate-by :k :v + [{:k :a :v 1} {:k :a :v 2} {:k :b :v 3}])	!!
+(medley.core/index-by :id [{:id 1 :x :a} {:id 2 :x :b}])	{1 {:id 1, :x :a}, 2 {:id 2, :x :b}}
+(medley.core/interleave-all [1 2 3] [:a] [:x :y])	(1 :a :x 2 :y 3)
+(medley.core/distinct-by :k [{:k 1 :v :a} {:k 1 :v :b} {:k 2 :v :c}])	({:k 1, :v :a} {:k 2, :v :c})
+(medley.core/dedupe-by odd? [1 3 2 4 5])	(1 2 5)
+(medley.core/take-upto even? [1 3 4 5 6])	(1 3 4)
+(medley.core/drop-upto even? [1 3 4 5 6])	(5 6)
+(medley.core/partition-between (fn [a b] (> b (inc a))) [1 2 4 5 7])	((1 2) (4 5) (7))
+(medley.core/partition-after even? [1 2 3 4 5])	((1 2) (3 4) (5))
+(medley.core/partition-before even? [1 2 3 4 5])	((1) (2 3) (4 5))
+(medley.core/window 2 [1 2 3 4])	((1) (1 2) (2 3) (3 4))
+(medley.core/indexed [:a :b :c])	([0 :a] [1 :b] [2 :c])
+(medley.core/insert-nth 1 :x [:a :b :c])	(:a :x :b :c)
+(medley.core/remove-nth 1 [:a :b :c])	(:a :c)
+(medley.core/replace-nth 1 :x [:a :b :c])	(:a :x :c)
+(medley.core/abs -5)	5
+(medley.core/deref-swap! (atom 1) inc)	1
+(medley.core/deref-reset! (atom 1) 5)	1
+(medley.core/ex-message (ex-info "boom" {}))	GAP
+(medley.core/regexp? #"a")	GAP
+(medley.core/index-of [:a :b :c] :b)	GAP
+(medley.core/find-first even?)	*
+(into [] (medley.core/find-first even?) [1 2 4])	[2]
+(into [] (medley.core/take-upto even?) [1 3 4 5])	[1 3 4]
+(into [] (medley.core/dedupe-by odd?) [1 3 2 4 5])	[1 2 5]
+(medley.core/map-entry? (first {:a 1}))	!!
+(medley.core/assoc-in-some {:a 1} [:b :c] nil)	!!
+(medley.core/update-existing-in {:a 1} [:x :y] inc)	{:a 1}
+(medley.core/collate-by :k [{:k :a :v 1} {:k :b :v 3}])	!!

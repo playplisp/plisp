@@ -1,0 +1,265 @@
+# Unit CLJ1-CLR1 (the B7 batch review's BLOCKER B1 and MAJOR M1; CADR-0065 Decision 5, "binding
+# order"). Every expectation was taken from `bb tools/oracle.bb` first.
+#
+# B1: the locals-clearing pass visited an `if-let` / `when-let` test before the pattern's own
+# forms (key expressions, `:or` defaults). The pass is backward, so the test took the clear mark,
+# but at run time the pattern binds after the test and read `nil`.
+#
+# M1: an `fn` parameter pattern saw only the parameters to its left. Clojure's `fn` binds every
+# plain-symbol parameter first, then destructures the patterns in order (a `let` over gensyms),
+# and `loop` does the same for its `recur` target (plus one `let`-order pass on entry).
+
+# ---- B1: if-let / when-let ------------------------------------------------------------------
+
+[[case]]
+name = "clr1-if-let-or-default-reads-the-test-local"
+setup = ["(defn clr1-g1 [x] (if-let [{:keys [a] :or {a (count x)}} x] a 0))"]
+form = "(clr1-g1 {:b 1 :c 2})"
+expect = "2"
+
+[[case]]
+name = "clr1-if-let-key-expression-reads-the-test-local"
+setup = ["(defn clr1-h1 [x] (if-let [{v (first (keys x))} x] v 0))"]
+form = "(clr1-h1 {:k 5})"
+expect = "5"
+
+[[case]]
+name = "clr1-if-let-rest-pattern-default-reads-the-test-local"
+setup = ["(defn clr1-h4 [x] (if-let [[a & {:keys [b] :or {b x}}] x] b 0))"]
+form = "(clr1-h4 [1])"
+expect = "[1]"
+
+[[case]]
+name = "clr1-when-let-rest-pattern-default-reads-the-test-local"
+setup = ["(defn clr1-g2 [x] (when-let [[p & {:keys [a] :or {a (count x)}}] x] [p a]))"]
+form = "(clr1-g2 [1 :b 2])"
+expect = "[1 3]"
+
+[[case]]
+name = "clr1-qualified-if-let-default-reads-the-test-local"
+setup = ["(defn clr1-g3 [x] (clojure.core/if-let [{:keys [a] :or {a (count x)}} x] a 0))"]
+form = "(clr1-g3 {:b 1 :c 2})"
+expect = "2"
+
+[[case]]
+name = "clr1-if-let-inside-when-let"
+setup = ["(defn clr1-n1 [x] (when-let [v x] (if-let [{:keys [a] :or {a (count v)}} v] a 0)))"]
+form = "(clr1-n1 {:b 1})"
+expect = "1"
+
+[[case]]
+name = "clr1-if-let-inside-let-key-expression"
+setup = ["(defn clr1-n2 [x] (let [y x] (if-let [{k (first (first y))} y] k 0)))"]
+form = "(clr1-n2 {:q 4})"
+expect = "4"
+
+[[case]]
+name = "clr1-if-let-inside-a-loop"
+setup = ["(defn clr1-n3 [x] (loop [i 2 acc []] (if (pos? i) (recur (dec i) (conj acc (if-let [{:keys [a] :or {a (count x)}} x] a 0))) acc)))"]
+form = "(clr1-n3 {:z 1})"
+expect = "[1 1]"
+
+[[case]]
+name = "clr1-if-let-nested-pattern-default"
+setup = ["(defn clr1-n4 [x] (if-let [[a {:keys [b] :or {b (count x)}}] x] [a b] 0))"]
+form = "(clr1-n4 [1 {}])"
+expect = "[1 2]"
+
+[[case]]
+name = "clr1-when-let-default-and-as"
+setup = ["(defn clr1-n5 [x] (when-let [{:keys [a] :or {a (count x)} :as m} x] [a (count m)]))"]
+form = "(clr1-n5 {:p 1})"
+expect = "[1 1]"
+
+[[case]]
+name = "clr1-if-let-default-reads-another-param"
+setup = ["(defn clr1-n6 [x y] (if-let [{:keys [a] :or {a y}} x] [a] y))"]
+form = "[(clr1-n6 {} 3) (clr1-n6 nil 3)]"
+expect = "[[3] 3]"
+
+[[case]]
+name = "clr1-if-let-symbol-key-default"
+setup = ["(defn clr1-n7 [x] (if-let [{a :a :or {a x}} x] a 0))"]
+form = "(clr1-n7 {:b 2})"
+expect = "{:b 2}"
+
+[[case]]
+name = "clr1-if-let-keyword-args-default"
+setup = ["(defn clr1-n8 [xs] (if-let [[a & {:keys [b] :or {b (count xs)}}] xs] [a b] 0))"]
+form = "(clr1-n8 [1 :c 2 :d 3])"
+expect = "[1 5]"
+
+[[case]]
+name = "clr1-if-let-symbol-pattern-still-clears"
+setup = ["(defn clr1-n9 [x] (if-let [s x] (count s) 0))"]
+form = "(clr1-n9 [1 2])"
+expect = "2"
+
+# ---- M1: fn parameters ---------------------------------------------------------------------
+
+[[case]]
+name = "clr1-fn-pattern-default-sees-a-later-param"
+setup = ["(def clr1-b 99)"]
+form = "((fn [{:keys [a] :or {a clr1-b}} clr1-b] a) {} 5)"
+expect = "5"
+
+[[case]]
+name = "clr1-fn-pattern-shadows-a-later-plain-param"
+form = "((fn [[x] x] x) [1] 2)"
+expect = "1"
+
+[[case]]
+name = "clr1-fn-pattern-shadows-an-earlier-plain-param"
+form = "((fn [x [x]] x) 2 [1])"
+expect = "1"
+
+[[case]]
+name = "clr1-fn-map-pattern-shadows-a-later-plain-param"
+form = "[((fn [{y :k} y] y) {:k 1} 2) ((fn [y {y :k}] y) 2 {:k 1})]"
+expect = "[1 1]"
+
+[[case]]
+name = "clr1-fn-pattern-default-sees-a-later-pattern-param-name"
+form = "((fn [{:keys [a] :or {a c}} c] [a c]) {} 3)"
+expect = "[3 3]"
+
+[[case]]
+name = "clr1-fn-rest-pattern-default-sees-an-earlier-param"
+form = "((fn [a & {:keys [z] :or {z a}}] z) 4)"
+expect = "4"
+
+[[case]]
+name = "clr1-fn-pattern-default-sees-the-rest-param"
+form = "((fn [{:keys [a] :or {a r}} & r] a) {} 1 2)"
+expect = "(1 2)"
+
+[[case]]
+name = "clr1-fn-two-patterns-and-a-rest-pattern"
+form = "((fn [[p] & [q :as r]] [p q r]) [1] 2 3)"
+expect = "[1 2 (2 3)]"
+
+[[case]]
+name = "clr1-fn-multi-arity-pattern-default-sees-a-later-param"
+form = "((fn ([x] x) ([{:keys [a] :or {a y}} y] a)) {} 6)"
+expect = "6"
+
+[[case]]
+name = "clr1-fn-recur-rebinds-plain-params-first"
+form = "((fn [{:keys [a] :or {a y}} y] (if (pos? y) (recur {} (dec y)) a)) {} 3)"
+expect = "0"
+
+[[case]]
+name = "clr1-defn-default-reads-the-earlier-param-it-clears"
+setup = ["(defn clr1-m1 [x {:keys [a] :or {a (count x)}}] [a (count x)])"]
+form = "(clr1-m1 [1 2] {})"
+expect = "[2 2]"
+
+[[case]]
+name = "clr1-defn-default-reads-a-later-param"
+setup = ["(defn clr1-m2 [{:keys [a] :or {a (count x)}} x] [a (count x)])"]
+form = "(clr1-m2 {} [1 2 3])"
+expect = "[3 3]"
+
+[[case]]
+name = "clr1-defn-default-reads-a-later-param-cleared-in-the-body"
+setup = ["(defn clr1-m3 [{:keys [a] :or {a (count x)}} x] (last x) a)"]
+form = "(clr1-m3 {} [1 2 3])"
+expect = "3"
+
+[[case]]
+name = "clr1-defn-multi-arity-and-variadic-patterns"
+setup = ["(defn clr1-m4 ([a] a) ([{:keys [p] :or {p q}} q] [p q]) ([{:keys [p] :or {p r}} q & r] [p q r]))"]
+form = "[(clr1-m4 1) (clr1-m4 {} 2) (clr1-m4 {} 2 3 4)]"
+expect = "[1 [2 2] [(3 4) 2 (3 4)]]"
+
+[[case]]
+name = "clr1-defn-rest-in-pattern-default-sees-a-later-param"
+setup = ["(defn clr1-m5 [[a & {:keys [b] :or {b c}}] c] [a b c])"]
+form = "(clr1-m5 [1] 9)"
+expect = "[1 9 9]"
+
+[[case]]
+name = "clr1-defn-recur-default-sees-the-new-value"
+setup = ["(defn clr1-m6 [{:keys [n] :or {n k}} k] (if (pos? k) (recur {} (dec k)) n))"]
+form = "(clr1-m6 {} 3)"
+expect = "0"
+
+[[case]]
+name = "clr1-defn-pattern-wins-over-a-plain-param"
+setup = ["(defn clr1-m8 [[x] x] x)", "(defn clr1-m9 [x [x]] x)", "(defn clr1-m10 [{x :x} & x] x)"]
+form = "[(clr1-m8 [1] 2) (clr1-m9 2 [1]) (clr1-m10 {:x 1} 2 3)]"
+expect = "[1 1 1]"
+
+[[case]]
+name = "clr1-fn-pattern-default-runs-once-per-call"
+form = "(let [c (atom 0)] ((fn [{:keys [a] :or {a (swap! c inc)}}] [a @c]) {}))"
+expect = "[1 1]"
+
+# ---- loop: entry in let order, then the recur target's order --------------------------------
+
+[[case]]
+name = "clr1-loop-pattern-default-sees-a-later-loop-local"
+form = "(let [y 1] (loop [{:keys [a] :or {a y}} {} y 5] a))"
+expect = "5"
+
+[[case]]
+name = "clr1-loop-recur-pattern-default-sees-the-new-loop-local"
+form = "(let [y 1] (loop [{:keys [a] :or {a y}} {} y 5] (if (pos? y) (recur {} (dec y)) a)))"
+expect = "0"
+
+[[case]]
+name = "clr1-loop-pattern-default-reads-an-outer-local-each-pass"
+form = "(let [x 10] (loop [{:keys [a] :or {a x}} {} y (inc x)] (if (pos? y) (recur {} (dec y)) a)))"
+expect = "10"
+
+[[case]]
+name = "clr1-loop-pattern-default-reads-a-param-a-later-init-uses"
+setup = ["(defn clr1-f5 [x] (loop [{:keys [a] :or {a (count x)}} {} n (count x)] (if (pos? n) (recur {} (dec n)) a)))"]
+form = "(clr1-f5 [1 2 3])"
+expect = "3"
+
+[[case]]
+name = "clr1-loop-pattern-default-runs-twice-on-entry"
+form = "(let [c (atom 0)] (loop [{:keys [a] :or {a (swap! c inc)}} {}] [a @c]))"
+expect = "[2 2]"
+
+[[case]]
+name = "clr1-loop-pattern-default-runs-once-per-recur"
+form = "(let [c (atom 0)] (loop [{:keys [a] :or {a (swap! c inc)}} {} n 2] (if (pos? n) (recur {} (dec n)) [a @c])))"
+expect = "[4 4]"
+
+[[case]]
+name = "clr1-loop-pattern-and-plain-local-of-one-name"
+form = "[(loop [[y] [1] y 2] y) (loop [y 2 [y] [1]] y) (loop [[y] [1] y 2 {:keys [a] :or {a y}} {}] a)]"
+expect = "[1 1 1]"
+
+[[case]]
+name = "clr1-loop-pattern-shadow-then-default"
+form = "(let [y 1] (loop [[y] [7] {:keys [a] :or {a y}} {} y 2] [y a]))"
+expect = "[7 7]"
+
+# ---- let, doseq, for: already in the right order; kept as guards ------------------------------
+
+[[case]]
+name = "clr1-let-pattern-default-reads-a-param-a-later-init-uses"
+setup = ["(defn clr1-f6 [x] (let [{:keys [a] :or {a (count x)}} {} y (count x)] [a y]))"]
+form = "(clr1-f6 [1 2])"
+expect = "[2 2]"
+
+[[case]]
+name = "clr1-doseq-pattern-default-reads-a-param"
+setup = ["(defn clr1-f7 [x] (let [v (atom [])] (doseq [{:keys [a] :or {a (count x)}} [{} {}]] (swap! v conj a)) @v))"]
+form = "(clr1-f7 [1 2])"
+expect = "[2 2]"
+
+[[case]]
+name = "clr1-for-pattern-default-reads-a-param"
+setup = ["(defn clr1-f8 [x] (vec (for [{:keys [a] :or {a (count x)}} [{} {}]] a)))"]
+form = "(clr1-f8 [1 2])"
+expect = "[2 2]"
+
+[[case]]
+name = "clr1-lazy-for-pattern-default-reads-a-param-used-later"
+setup = ["(defn clr1-f9 [x] (let [r (for [{:keys [a] :or {a (count x)}} [{} {}]] a)] (count x) (vec r)))"]
+form = "(clr1-f9 [1 2])"
+expect = "[2 2]"

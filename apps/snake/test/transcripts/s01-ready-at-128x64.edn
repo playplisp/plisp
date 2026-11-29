@@ -1,0 +1,10 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: docs/design/clojure-apps.md §10 "Board: cells of 4 px … Size comes from :screen" and
+;; the plan §3 (128x64: 32x15 under a 4 px score line); CONTRACT.md §4.1 (the start snake).
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

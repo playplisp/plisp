@@ -1,0 +1,17 @@
+# Real `.cljc` libraries (CADR-0170): `::k` keywords, `record?`, and `find` on a transient.
+# Expectations follow Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "auto-keyword-in-user"
+form = "[::a (namespace ::b) (= ::c :user/c)]"
+expect = "[:user/a \"user\" true]"
+
+[[case]]
+name = "record-p-is-false"
+form = "[(record? {}) (record? nil) (record? [1])]"
+expect = "[false false false]"
+
+[[case]]
+name = "find-and-get-on-a-transient"
+form = "(let [t (transient {:a 1})] [(find t :a) (find t :z) (get t :a) (get t :z 0)])"
+expect = "[[:a 1] nil 1 0]"

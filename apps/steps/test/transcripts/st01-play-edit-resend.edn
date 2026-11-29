@@ -1,0 +1,14 @@
+{:app plisp.steps/steps
+ :paths ["apps/steps/src"]
+ :steps [{:init {}}
+         {:event [:wheel/click :right]
+          :expect {:effects []}}
+         {:event [:key :k/eq] :cx {:now 1000}}
+         {:event [:key :k/d5] :cx {:now 1200}
+          :expect {:effects [] :subs {:frames 10}}}
+         {:event [:wheel/turn 1 :left] :cx {:now 1210}
+          :expect {:effects [] :subs {:frames 10 :timer 1267}}}
+         {:event [:key/up :k/d5] :cx {:now 1220}}
+         {:event [:timer] :cx {:now 1267}}
+         {:event [:key :k/eq] :cx {:now 1300}
+          :expect {:effects [[:chip/off]] :subs {:frames 0 :timer 3210}}}]}

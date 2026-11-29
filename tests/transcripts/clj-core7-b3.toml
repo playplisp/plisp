@@ -1,0 +1,90 @@
+# CORE-7 batch B3 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): maps, sets and
+# predicates (`calc-core/src/corelib/collmore.rs`). Expectations follow Clojure 1.12; `lab run h1`
+# compares each with Babashka.
+
+[[case]]
+name = "b3-reduce-kv"
+form = "[(reduce-kv (fn [a k v] (+ a v)) 0 {:a 1 :b 2}) (reduce-kv (fn [a i v] (conj a [i v])) [] [:x :y]) (reduce-kv (fn [a k v] (reduced k)) 0 {:a 1}) (reduce-kv + 5 nil)]"
+expect = "[3 [[0 :x] [1 :y]] :a 5]"
+
+[[case]]
+name = "b3-merge-with"
+form = "[(merge-with + {:a 1 :b 2} {:a 10 :c 3} {:a 100}) (merge-with +) (merge-with + nil nil) (merge-with + nil {:a 1})]"
+expect = "[{:a 111, :b 2, :c 3} nil nil {:a 1}]"
+
+[[case]]
+name = "b3-update-keys-vals"
+form = "[(update-keys {:a 1 :b 2} name) (update-vals {:a 1 :b 2} inc) (update-keys nil name) (update-vals nil inc) (update-vals [1 2] inc)]"
+expect = "[{\"a\" 1, \"b\" 2} {:a 2, :b 3} {} {} [2 3]]"
+
+[[case]]
+name = "b3-empty"
+form = "[(empty [1 2]) (empty '(1)) (empty {:a 1}) (empty #{1}) (empty (map inc [1])) (empty \"ab\") (empty nil) (empty 5)]"
+expect = "[[] () {} #{} () nil nil nil]"
+
+[[case]]
+name = "b3-distinct"
+form = "[(distinct? 1) (distinct? 1 2 3) (distinct? 1 2 1) (distinct? [1] '(1))]"
+expect = "[true true false false]"
+
+[[case]]
+name = "b3-not-any-not-every-any"
+form = "[(not-any? odd? [2 4]) (not-any? odd? [1]) (not-every? odd? [1 2]) (not-every? odd? [1 3]) (any? nil) (any? false)]"
+expect = "[true false true false true true]"
+
+[[case]]
+name = "b3-some-fn"
+form = "[((some-fn even?) 1) ((some-fn even?) 1 2) ((some-fn :a :b) {:b 5}) ((some-fn nil?)) ((some-fn even? neg?) 1 3) ((some-fn :a) {:a nil})]"
+expect = "[false true 5 nil false nil]"
+
+[[case]]
+name = "b3-every-pred"
+form = "[((every-pred odd?) 1 3) ((every-pred odd? pos?) 1 -3) ((every-pred odd?)) ((every-pred :a :b) {:a 1 :b 2})]"
+expect = "[true false true true]"
+
+[[case]]
+name = "b3-max-min-key"
+form = "[(max-key count \"a\" \"abc\" \"ab\") (min-key count \"a\" \"abc\" \"b\") (max-key - 1 2) (max-key identity 3) (max-key count [1] [2]) (max-key count [1] [2] [3])]"
+expect = "[\"abc\" \"b\" 1 3 [2] [3]]"
+
+[[case]]
+name = "b3-memoize"
+setup = ["(def calls (atom 0))", "(def f (memoize (fn [x] (swap! calls inc) (* x x))))"]
+form = "[(f 3) (f 3) (f 4) @calls]"
+expect = "[9 9 16 2]"
+
+[[case]]
+name = "b3-memoize-nil-result"
+setup = ["(def calls (atom 0))", "(def g (memoize (fn [] (swap! calls inc) nil)))"]
+form = "[(g) (g) @calls]"
+expect = "[nil nil 1]"
+
+[[case]]
+name = "b3-comparator"
+form = "[((comparator <) 1 2) ((comparator <) 2 1) ((comparator <) 1 1) (sort (comparator >) [1 3 2])]"
+expect = "[-1 1 0 (3 2 1)]"
+
+[[case]]
+name = "b3-type-predicates"
+form = "(mapv (fn [x] [(list? x) (seqable? x) (indexed? x) (associative? x) (reversible? x)]) ['(1) [1] {:a 1} #{1} \"s\" nil 1])"
+expect = "[[true true false false false] [false true true true true] [false true false true false] [false true false false false] [false true false false false] [false true false false false] [false false false false false]]"
+
+[[case]]
+name = "b3-map-entry"
+form = "[(map-entry? (first {:a 1})) (map-entry? nil) (map-entry? {:a 1})]"
+expect = "[true false false]"
+
+[[case]]
+name = "b3-ifn"
+form = "(mapv ifn? [inc :a 'a {} #{} [] (fn []) \"s\" 1 nil])"
+expect = "[true true true true true true true false false false]"
+
+[[case]]
+name = "b3-idents"
+form = "(mapv (fn [x] [(ident? x) (simple-ident? x) (qualified-ident? x) (simple-keyword? x) (qualified-keyword? x) (simple-symbol? x) (qualified-symbol? x)]) [:a :n/a 'a 'n/a \"a\"])"
+expect = "[[true true false true false false false] [true false true false true false false] [true true false false false true false] [true false true false false false true] [false false false false false false false]]"
+
+[[case]]
+name = "b3-int-predicates"
+form = "(mapv (fn [x] [(int? x) (pos-int? x) (neg-int? x) (nat-int? x)]) [1 0 -1 1.5 1/2 nil])"
+expect = "[[true true false true] [true false false true] [true false true false] [false false false false] [false false false false] [false false false false]]"

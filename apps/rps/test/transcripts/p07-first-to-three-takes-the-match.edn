@@ -1,0 +1,27 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: the pitch "Best of five"; rps-design.md §1 (first to three), §5 (save the record when
+;; a match ends); CONTRACT.md §4.3, §6. DEPENDS ON THE rand DOUBLE: seed 12345 draws paper,
+;; scissors, rock, paper.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :rock :seed 12345}]}
+  {:event [:input/digit 3] :cx {:now 1000}}
+  {:event [:input/select] :cx {:now 1100}}
+  {:event [:input/digit 1] :cx {:now 1200}}
+  {:event [:input/select] :cx {:now 1300}}
+  {:event [:input/digit 1] :cx {:now 1400}}
+  {:event [:input/select] :cx {:now 1500}
+   :expect {:view [[:text 0 0 "st choose round 4 you 1 calc 2"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/digit 3] :cx {:now 1600}
+   :expect {:effects []
+            :view [[:text 0 0 "st reveal round 4 you 1 calc 3"] [:text 0 8 "pick scissors calc-pick rock result lose"] [:text 0 16 "cursor 0 until 3100"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/select] :cx {:now 1700}
+   :expect {:effects [[:store/put :rps/save {:v 1 :won 0 :lost 1}]] :subs {:frames 0 :timer nil}
+            :view [[:text 0 0 "st over round 4 you 1 calc 3"] [:text 0 8 "pick scissors calc-pick rock result lose"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-1 fits yes"]]}}
+  ;; Digits do nothing when the match is over; select starts a new one on the same seed.
+  {:event [:input/digit 1] :cx {:now 1800} :expect {:effects []}}
+  {:event [:input/select] :cx {:now 1900}
+   :expect {:effects []
+            :view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick paper result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-1 fits yes"]]}}]}

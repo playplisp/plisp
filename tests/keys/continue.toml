@@ -1,0 +1,234 @@
+# Key transcripts: R§3.2 Continue from answer (docs/CONTRACTS.md §12.3 rule 3, lead rulings).
+# Fires only: empty entry AND the last action produced a result AND first key since AND the key
+# is an operator key (+ − × ÷). `42` is produced by `( + 40 SPC 2 =` throughout.
+
+# --- fires, once per operator key ---
+[[session]]
+name = "continue-add"
+
+[[session.case]]
+name = "setup"
+keys = "( + 40 SPC 2 ="
+screen = "(+ 40 2)"
+result = "42"
+
+[[session.case]]
+name = "operator"
+keys = "+"
+screen = "(+ ans "
+
+[[session.case]]
+name = "finish"
+keys = "5 ="
+screen = "(+ ans 5)"
+result = "47"
+
+[[session]]
+name = "continue-sub"
+
+[[session.case]]
+name = "setup"
+keys = "( + 40 SPC 2 ="
+result = "42"
+
+[[session.case]]
+name = "operator"
+keys = "−"
+screen = "(- ans "
+
+[[session.case]]
+name = "finish"
+keys = "5 ="
+screen = "(- ans 5)"
+result = "37"
+
+[[session]]
+name = "continue-mul"
+
+[[session.case]]
+name = "setup"
+keys = "( + 40 SPC 2 ="
+result = "42"
+
+[[session.case]]
+name = "operator"
+keys = "×"
+screen = "(* ans "
+
+[[session.case]]
+name = "finish"
+keys = "5 ="
+screen = "(* ans 5)"
+result = "210"
+
+[[session]]
+name = "continue-div"
+
+[[session.case]]
+name = "setup"
+keys = "( + 40 SPC 2 ="
+result = "42"
+
+[[session.case]]
+name = "operator"
+keys = "÷"
+screen = "(/ ans "
+
+[[session.case]]
+name = "finish"
+keys = "5 ="
+screen = "(/ ans 5)"
+result = "42/5"
+
+# --- chained: each result re-arms it ---
+[[case]]
+name = "continue-chain"
+keys = "( + 40 SPC 2 = + 5 = + 1 ="
+screen = "(+ ans 1)"
+result = "48"
+
+# --- still fires: the latch, the view and the scroll are not "another key" ---
+[[case]]
+name = "continue-after-cancelled-shift"
+keys = "( + 40 SPC 2 = SHIFT SHIFT +"
+screen = "(+ ans "
+
+[[case]]
+name = "continue-after-cycle-view"
+keys = "( + 40 SPC 2 = SHIFT = +"
+screen = "(+ ans "
+
+[[case]]
+name = "continue-after-scrolling-a-long-result"
+keys = "( × 99999999999 SPC 99999999999 SPC 99999999999 = CW +"
+screen = "(+ ans "
+
+[[case]]
+name = "continue-after-off-and-wake"
+keys = "( + 40 SPC 2 = HOLD-C C +"
+screen = "(+ ans "
+
+# --- DEL right after Continue restores the exact previous state, once ---
+[[session]]
+name = "continue-del-backs-out"
+
+[[session.case]]
+name = "setup"
+keys = "( + 40 SPC 2 ="
+screen = "(+ 40 2)"
+result = "42"
+
+[[session.case]]
+name = "operator"
+keys = "×"
+screen = "(* ans "
+
+[[session.case]]
+name = "one-del-restores-the-result"
+keys = "DEL"
+screen = "(+ 40 2)"
+result = "42"
+
+[[session.case]]
+name = "and-it-is-armed-again"
+keys = "−"
+screen = "(- ans "
+
+# Typed text after Continue makes DEL ordinary again.
+[[case]]
+name = "continue-then-typed-del-is-one-char"
+keys = "( + 40 SPC 2 = + 5 DEL"
+screen = "(+ ans "
+
+# --- does NOT fire: the shifted keys are not operator keys ---
+[[case]]
+name = "no-continue-shift-minus-types-a-sign"
+keys = "( + 40 SPC 2 = SHIFT −"
+screen = "-"
+
+[[case]]
+name = "no-continue-shift-mul-is-pow"
+keys = "( + 40 SPC 2 = SHIFT ×"
+screen = "pow "
+
+[[case]]
+name = "no-continue-shift-div-is-percent"
+keys = "( + 40 SPC 2 = SHIFT ÷"
+screen = "% "
+
+# --- does NOT fire: anything else came first ---
+[[case]]
+name = "no-continue-on-fresh-device"
+keys = "+"
+screen = "+ "
+
+[[case]]
+name = "no-continue-after-a-digit"
+keys = "( + 40 SPC 2 = 5 +"
+screen = "5+ "
+
+[[case]]
+name = "no-continue-after-ans"
+keys = "( + 40 SPC 2 = ANS +"
+screen = "ans+ "
+
+[[case]]
+name = "no-continue-after-mr"
+keys = "( + 40 SPC 2 = MR +"
+screen = "@m+ "
+
+[[case]]
+name = "no-continue-after-an-open-paren"
+keys = "( + 40 SPC 2 = ( +"
+screen = "(+ "
+
+[[case]]
+name = "no-continue-after-ac"
+keys = "( + 40 SPC 2 = AC +"
+screen = "+ "
+
+[[case]]
+name = "no-continue-after-history-browsing"
+keys = "( + 40 SPC 2 = CCW +"
+screen = "+ "
+
+# A buffer can only be emptied again with DEL or AC, so for REPLAY and an error the
+# case is: that condition, the fewest DELs, then the operator. They test that the condition
+# does not re-arm the feature.
+[[case]]
+name = "no-continue-after-replay"
+keys = "( + 1 SPC 1 = SHIFT ANS DEL DEL DEL DEL DEL DEL DEL +"
+screen = "+ "
+
+[[case]]
+name = "no-continue-after-error-with-an-earlier-result"
+keys = "( + 1 SPC 1 = ( 1 = DEL DEL DEL +"
+screen = "+ "
+
+[[case]]
+name = "no-continue-after-error-on-a-fresh-device"
+keys = "( 1 = DEL DEL DEL +"
+screen = "+ "
+
+# --- the same for every operator, after AC ---
+[[case]]
+name = "no-continue-after-ac-sub"
+keys = "( + 40 SPC 2 = AC −"
+screen = "- "
+
+[[case]]
+name = "no-continue-after-ac-mul"
+keys = "( + 40 SPC 2 = AC ×"
+screen = "* "
+
+[[case]]
+name = "no-continue-after-ac-div"
+keys = "( + 40 SPC 2 = AC ÷"
+screen = "/ "
+
+# --- cost table row (R§3.3): `+ 5 =` after a result is 3 presses ---
+[[case]]
+name = "continue-is-three-presses"
+keys = "( + 40 SPC 2 = + 5 ="
+screen = "(+ ans 5)"
+result = "47"

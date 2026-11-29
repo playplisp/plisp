@@ -1,0 +1,26 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "Save: {:v 1 :best n} under :snake/save, written on a new best and on
+;; [:app/suspend]"; CONTRACT.md §4.6, §7.
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :cx    {:saved {:snake/save {:v 1 :best 7}}}
+ :steps
+ [{:init {}
+   :expect {:effects []
+            :view [[:text 0 0 "st ready sc 0 best 7 len 3"] [:text 0 8 "head 16,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:harness/merge {:food [0 0]}]}
+  {:event [:app/suspend] :expect {:effects [[:store/put :snake/save {:v 1 :best 7}]]}}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:power/sleeping] :cx {:now 1100}
+   :expect {:effects [[:store/put :snake/save {:v 1 :best 7}]] :subs {:frames 0}
+            :view [[:text 0 0 "st paused sc 0 best 7 len 3"] [:text 0 8 "head 16,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; Death below the best saves nothing.
+  {:event [:harness/merge {:score 3 :dir :s :body [[10 7] [11 7] [11 8] [10 8] [9 8] [8 8]]
+                           :occupied #{[10 7] [11 7] [11 8] [10 8] [9 8] [8 8]}}]}
+  {:event [:wheel/click] :cx {:now 2000}}
+  {:event [:frame] :cx {:now 2200}
+   :expect {:effects []
+            :view [[:text 0 0 "st dead sc 3 best 7 len 6"] [:text 0 8 "head 10,7 dir s turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 4 fits yes"]]}}]}

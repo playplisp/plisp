@@ -1,0 +1,14 @@
+[package]
+name = "calc-device"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+calc-board = { workspace = true }
+calc-core = { workspace = true }
+embedded-hal = { workspace = true }
+embedded-graphics = { workspace = true }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "gif"] }

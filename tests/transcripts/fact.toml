@@ -1,0 +1,371 @@
+# Tracer bullet 2: (fact 30). Sessions share one environment, in order (docs/CONTRACTS.md §11.5).
+# Every expectation is confirmed against babashka with + - * inc dec -> +' -' *' inc' dec'.
+# expect_error compares only the kind; error_contains is checked against calc-core output only.
+
+[[session]]
+name = "truthiness"
+
+[[session.case]]
+name = "if-true"
+form = "(if true 1 2)"
+expect = "1"
+
+[[session.case]]
+name = "if-nil"
+form = "(if nil 1 2)"
+expect = "2"
+
+[[session.case]]
+name = "if-false"
+form = "(if false 1 2)"
+expect = "2"
+
+[[session.case]]
+name = "if-zero-truthy"
+form = "(if 0 1 2)"
+expect = "1"
+
+[[session.case]]
+name = "if-no-else"
+form = "(if false 1)"
+expect = "nil"
+
+[[session]]
+name = "literals"
+
+[[session.case]]
+name = "nil"
+form = "nil"
+expect = "nil"
+
+[[session.case]]
+name = "true"
+form = "true"
+expect = "true"
+
+[[session.case]]
+name = "vector"
+form = "[1 (+ 1 1) 3]"
+expect = "[1 2 3]"
+
+[[session]]
+name = "def-and-vars"
+
+[[session.case]]
+name = "def-x"
+form = "(def x 42)"
+expect = "#'user/x"
+
+[[session.case]]
+name = "x"
+form = "x"
+expect = "42"
+
+[[session.case]]
+name = "redef-x"
+form = "(def x (+ x 1))"
+expect = "#'user/x"
+
+[[session.case]]
+name = "x-again"
+form = "x"
+expect = "43"
+
+[[session]]
+name = "fn-and-closures"
+
+[[session.case]]
+name = "square"
+form = "((fn [x] (*' x x)) 7)"
+expect = "49"
+
+[[session.case]]
+name = "def-adder"
+form = "(def adder (fn [a] (fn [b] (+ a b))))"
+expect = "#'user/adder"
+
+[[session.case]]
+name = "adder"
+form = "((adder 2) 3)"
+expect = "5"
+
+[[session.case]]
+name = "empty-body"
+form = "((fn []))"
+expect = "nil"
+
+[[session.case]]
+name = "body-is-do"
+form = "((fn [a] 1 2 a) 3)"
+expect = "3"
+
+[[session.case]]
+name = "arity-fn"
+form = "((fn [a] a))"
+expect_error = "eval"
+error_contains = "Wrong number of args (0)"
+
+[[session]]
+name = "numeric-tower"
+
+[[session.case]]
+name = "zero-0"
+form = "(zero? 0)"
+expect = "true"
+
+[[session.case]]
+name = "zero-1"
+form = "(zero? 1)"
+expect = "false"
+
+[[session.case]]
+name = "zero-big"
+form = "(zero? (- 9223372036854775808 9223372036854775808))"
+expect = "true"
+
+[[session.case]]
+name = "dec-1"
+form = "(dec 1)"
+expect = "0"
+
+[[session.case]]
+name = "inc-1"
+form = "(inc 1)"
+expect = "2"
+
+[[session.case]]
+name = "times"
+form = "(*' 2 3)"
+expect = "6"
+
+[[session.case]]
+name = "times-none"
+form = "(*')"
+expect = "1"
+
+[[session.case]]
+name = "times-overflow"
+form = "(*' 9223372036854775807 2)"
+expect = "18446744073709551614N"
+
+[[session.case]]
+name = "minus"
+form = "(- 10 3 2)"
+expect = "5"
+
+[[session.case]]
+name = "negate"
+form = "(- 5)"
+expect = "-5"
+
+[[session.case]]
+name = "minus-underflow"
+form = "(- -9223372036854775808 1)"
+expect = "-9223372036854775809N"
+
+[[session.case]]
+name = "inc-overflow"
+form = "(inc 9223372036854775807)"
+expect = "9223372036854775808N"
+
+[[session.case]]
+name = "dec-bigint-contagion"
+form = "(dec 9223372036854775808)"
+expect = "9223372036854775807N"
+
+[[session.case]]
+name = "minus-no-args"
+form = "(-)"
+expect_error = "eval"
+error_contains = "Wrong number of args (0)"
+
+[[session.case]]
+name = "inc-not-number"
+form = "(inc nil)"
+expect_error = "eval"
+
+[[session]]
+name = "fact"
+
+[[session.case]]
+name = "defn"
+form = "(defn fact [n] (if (zero? n) 1 (*' n (fact (dec n)))))"
+expect = "#'user/fact"
+
+[[session.case]]
+name = "fact-0"
+form = "(fact 0)"
+expect = "1"
+
+[[session.case]]
+name = "fact-20"
+form = "(fact 20)"
+expect = "2432902008176640000"
+
+[[session.case]]
+name = "fact-21"
+form = "(fact 21)"
+expect = "51090942171709440000N"
+
+[[session.case]]
+name = "fact-30"
+form = "(fact 30)"
+expect = "265252859812191058636308480000000N"
+
+[[session.case]]
+name = "fact-no-args"
+form = "(fact)"
+expect_error = "eval"
+error_contains = "Wrong number of args (0)"
+
+[[session.case]]
+name = "unresolved"
+form = "(nope 1)"
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: nope"
+
+[[session]]
+name = "calculator-safe-star"
+
+# Divergence (docs/DIVERGENCES.md): plain * promotes on the calculator; Clojure's * throws.
+[[session.case]]
+name = "defn-star"
+form = "(defn fact2 [n] (if (zero? n) 1 (* n (fact2 (dec n)))))"
+expect = "#'user/fact2"
+
+[[session.case]]
+name = "fact2-30"
+form = "(fact2 30)"
+expect = "265252859812191058636308480000000N"
+
+[[session]]
+name = "named-fn-self-call"
+
+[[session.case]]
+name = "local-name"
+form = "((fn f [n] (if (zero? n) 0 (f (dec n)))) 5)"
+expect = "0"
+
+[[session]]
+name = "depth-limit"
+
+# A runaway recursion is an error value, never a crash (host or device).
+[[session.case]]
+name = "defn-loop"
+form = "(defn spin [n] (spin n))"
+expect = "#'user/spin"
+
+[[session.case]]
+name = "spin"
+form = "(spin 1)"
+expect_error = "stack"
+
+[[session.case]]
+name = "still-alive"
+form = "(+ 1 1)"
+expect = "2"
+
+# The heaviest stack path per level (def inside the recursion), for H3a's MEM line.
+[[session.case]]
+name = "defn-def-loop"
+form = "(defn hog [] (def z (hog)))"
+expect = "#'user/hog"
+
+[[session.case]]
+name = "hog"
+form = "(hog)"
+expect_error = "stack"
+
+[[session.case]]
+name = "alive-again"
+form = "(+ 2 2)"
+expect = "4"
+
+# Many parameters: each frame is heap, so the limit must trip before the 256 KB heap does.
+[[session.case]]
+name = "defn-wide-loop"
+form = "(defn w [a b c d e f g h i j k l m n o p q r s t u v x y z] (w a b c d e f g h i j k l m n o p q r s t u v x y z))"
+expect = "#'user/w"
+
+[[session.case]]
+name = "wide"
+form = "(w 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25)"
+expect_error = "stack"
+
+[[session.case]]
+name = "alive-wide"
+form = "(+ 3 3)"
+expect = "6"
+
+[[session]]
+name = "redefinition"
+
+# defn recurses through the var (no self-name), so an old value sees the new definition.
+[[session.case]]
+name = "defn-fact3"
+form = "(defn fact3 [n] (if (zero? n) 1 (* n (fact3 (dec n)))))"
+expect = "#'user/fact3"
+
+[[session.case]]
+name = "keep-old"
+form = "(def old fact3)"
+expect = "#'user/old"
+
+[[session.case]]
+name = "redefine"
+form = "(defn fact3 [n] 0)"
+expect = "#'user/fact3"
+
+[[session.case]]
+name = "old-sees-new"
+form = "(old 3)"
+expect = "0"
+
+[[session.case]]
+name = "local-shadows-macro"
+form = "((fn [defn] (defn 1 2)) +)"
+expect = "3"
+
+[[session.case]]
+name = "local-shadows-fn"
+form = "((fn [fn] (fn 1 2)) +)"
+expect = "3"
+
+[[session.case]]
+name = "var-shadows-macro"
+form = "(def defn +)"
+expect = "#'user/defn"
+
+[[session.case]]
+name = "call-var-defn"
+form = "(defn 1 2)"
+expect = "3"
+
+# defn is hygienic: a user var named fn does not capture its expansion. (Own session: the
+# `(def fn +)` below would break every later fn literal in a shared one.)
+[[session]]
+name = "defn-hygiene-var"
+
+[[session.case]]
+name = "def-fn"
+form = "(def fn +)"
+expect = "#'user/fn"
+
+[[session.case]]
+name = "defn-sq"
+form = "(defn sq [x] (* x x))"
+expect = "#'user/sq"
+
+[[session.case]]
+name = "sq-3"
+form = "(sq 3)"
+expect = "9"
+
+# ... nor does a local named fn.
+[[session]]
+name = "defn-hygiene-local"
+
+[[session.case]]
+name = "local-fn-defn"
+form = "((fn [fn] (defn h [y] y)) 1)"
+expect = "#'user/h"

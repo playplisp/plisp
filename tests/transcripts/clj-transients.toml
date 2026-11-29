@@ -1,0 +1,319 @@
+# Transients (CADR-0101). Every expected value was taken from `bb`.
+
+[[case]]
+name = "transient-01"
+form = '''(let [t (transient [])] (dotimes [i 5] (conj! t i)) (persistent! t))'''
+expect = '[0 1 2 3 4]'
+
+[[case]]
+name = "transient-02"
+form = '''(let [v [1 2] t (transient v)] (conj! t 3) [v (persistent! t)])'''
+expect = '[[1 2] [1 2 3]]'
+
+[[case]]
+name = "transient-03"
+form = '''(persistent! (reduce conj! (transient #{}) [1 1 1]))'''
+expect = '#{1}'
+
+[[case]]
+name = "transient-04"
+form = '''(persistent! (conj! (transient {}) {:a 1, :b 2}))'''
+expect = '{:a 1, :b 2}'
+
+[[case]]
+name = "transient-05"
+form = '''(persistent! (conj! (transient {}) nil))'''
+expect = '{}'
+
+[[case]]
+name = "transient-06"
+form = '''(persistent! (conj! (transient {:a 1}) [:a 2]))'''
+expect = '{:a 2}'
+
+[[case]]
+name = "transient-07"
+form = '''(persistent! (conj! (transient [1]) (map inc [1 2])))'''
+expect = '[1 (2 3)]'
+
+[[case]]
+name = "transient-08"
+form = '''(persistent! (conj!))'''
+expect = '[]'
+
+[[case]]
+name = "transient-09"
+form = '''(persistent! (conj! (transient [1])))'''
+expect = '[1]'
+
+[[case]]
+name = "transient-10"
+form = '''(persistent! (assoc! (transient {}) :a 1 :b 2))'''
+expect = '{:a 1, :b 2}'
+
+[[case]]
+name = "transient-11"
+form = '''(persistent! (assoc! (transient {}) :a 1 :b))'''
+expect = '{:a 1, :b nil}'
+
+[[case]]
+name = "transient-12"
+form = '''(persistent! (assoc! (transient [1]) 0 5 1 2))'''
+expect = '[5 2]'
+
+[[case]]
+name = "transient-13"
+form = '''(persistent! (dissoc! (transient {:a 1, :b 2, :c 3}) :a :b))'''
+expect = '{:c 3}'
+
+[[case]]
+name = "transient-14"
+form = '''(persistent! (dissoc! (transient {:a 1}) :z))'''
+expect = '{:a 1}'
+
+[[case]]
+name = "transient-15"
+form = '''(persistent! (disj! (transient #{1 2 3}) 1 2))'''
+expect = '#{3}'
+
+[[case]]
+name = "transient-16"
+form = '''(count (disj! (transient #{1 2})))'''
+expect = '2'
+
+[[case]]
+name = "transient-17"
+form = '''(persistent! (pop! (transient [1 2])))'''
+expect = '[1]'
+
+[[case]]
+name = "transient-18"
+form = '''(get (transient [1 2]) 1)'''
+expect = '2'
+
+[[case]]
+name = "transient-19"
+form = '''(get (transient [1 2]) 9 :no)'''
+expect = ':no'
+
+[[case]]
+name = "transient-20"
+form = '''(:a (transient {:a 1}))'''
+expect = '1'
+
+[[case]]
+name = "transient-21"
+form = '''((transient #{:a}) :a)'''
+expect = ':a'
+
+[[case]]
+name = "transient-22"
+form = '''((transient {:a 1}) :b 2)'''
+expect = '2'
+
+[[case]]
+name = "transient-23"
+form = '''((transient [7]) 0)'''
+expect = '7'
+
+[[case]]
+name = "transient-24"
+form = '''(nth (transient [1]) 4 :d)'''
+expect = ':d'
+
+[[case]]
+name = "transient-25"
+form = '''(contains? (transient [5]) 0)'''
+expect = 'true'
+
+[[case]]
+name = "transient-26"
+form = '''(contains? (transient {:a 1}) :a)'''
+expect = 'true'
+
+[[case]]
+name = "transient-27"
+form = '''(count (transient {:a 1}))'''
+expect = '1'
+
+[[case]]
+name = "transient-28"
+form = '''(empty? (transient []))'''
+expect = 'true'
+
+[[case]]
+name = "transient-29"
+form = '''(= (transient []) (transient []))'''
+expect = 'false'
+
+[[case]]
+name = "transient-30"
+form = '''[(vector? (transient [])) (map? (transient {})) (coll? (transient [])) (fn? (transient {}))]'''
+expect = '[false false false false]'
+
+[[case]]
+name = "transient-31"
+form = '''(let [t (transient {})] (get {t 1} t))'''
+expect = '1'
+
+[[case]]
+name = "transient-32"
+form = '''(let [m {:a [1]} t (transient m)] (assoc! t :a 2) (dissoc! t :b) [m (persistent! t)])'''
+expect = '[{:a [1]} {:a 2}]'
+
+[[case]]
+name = "transient-33"
+form = '''(let [t (transient []) f (fn [x] (conj! t x))] (doseq [x [1 2]] (f x)) (count t))'''
+expect = '2'
+
+[[case]]
+name = "transient-34"
+form = '''(conj! [1] 2)'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentVector cannot be cast to clojure.lang.ITransientCollection"
+
+[[case]]
+name = "transient-35"
+form = '''(conj! nil 1)'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-36"
+form = '''(conj! (transient []) 1 2)'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-37"
+form = '''(assoc! (transient {}) :a)'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-38"
+form = '''(dissoc! (transient {}))'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-39"
+form = '''(transient '(1))'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentList cannot be cast to clojure.lang.IEditableCollection"
+
+[[case]]
+name = "transient-40"
+form = '''(transient nil)'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-41"
+form = '''(persistent! [1])'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentVector cannot be cast to clojure.lang.ITransientCollection"
+
+[[case]]
+name = "transient-42"
+form = '''(let [t (transient [])] (persistent! t) (conj! t 1))'''
+expect_error = "eval"
+error_contains = "Transient used after persistent! call"
+
+[[case]]
+name = "transient-43"
+form = '''(let [t (transient {:a 1})] (persistent! t) (get t :a))'''
+expect_error = "eval"
+error_contains = "Transient used after persistent! call"
+
+[[case]]
+name = "transient-44"
+form = '''(let [t (transient [1])] (persistent! t) (count t))'''
+expect_error = "eval"
+error_contains = "Transient used after persistent! call"
+
+[[case]]
+name = "transient-45"
+form = '''(let [t (transient [1])] (persistent! t) (persistent! t))'''
+expect_error = "eval"
+error_contains = "Transient used after persistent! call"
+
+[[case]]
+name = "transient-46"
+form = '''(persistent! (conj! (transient {}) [1]))'''
+expect_error = "eval"
+error_contains = "Vector arg to map conj must be a pair"
+
+[[case]]
+name = "transient-47"
+form = '''(dissoc! (transient [1]) 0)'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentVector$TransientVector cannot be cast to clojure.lang.ITransientMap"
+
+[[case]]
+name = "transient-48"
+form = '''(pop! (transient {}))'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentArrayMap$TransientArrayMap cannot be cast to clojure.lang.ITransientVector"
+
+[[case]]
+name = "transient-49"
+form = '''(disj! (transient [1]) 1)'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentVector$TransientVector cannot be cast to clojure.lang.ITransientSet"
+
+[[case]]
+name = "transient-50"
+form = '''(assoc! (transient #{}) 1 2)'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentHashSet$TransientHashSet cannot be cast to clojure.lang.ITransientAssociative"
+
+[[case]]
+name = "transient-51"
+form = '''(assoc! (transient [1]) :a 2)'''
+expect_error = "eval"
+error_contains = "Key must be integer"
+
+[[case]]
+name = "transient-52"
+form = '''(assoc! (transient [1]) 5 2)'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-53"
+form = '''(pop! (transient []))'''
+expect_error = "eval"
+error_contains = "Can't pop empty vector"
+
+[[case]]
+name = "transient-54"
+form = '''(first (transient [1]))'''
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: clojure.lang.PersistentVector$TransientVector"
+
+[[case]]
+name = "transient-55"
+form = '''(reduce + (transient [1]))'''
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: clojure.lang.PersistentVector$TransientVector"
+
+[[case]]
+name = "transient-56"
+form = '''(conj (transient [1]) 2)'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentVector$TransientVector cannot be cast to clojure.lang.IPersistentCollection"
+
+[[case]]
+name = "transient-57"
+form = '''(peek (transient [1]))'''
+expect_error = "eval"
+error_contains = "clojure.lang.PersistentVector$TransientVector cannot be cast to clojure.lang.IPersistentStack"
+
+[[case]]
+name = "transient-58"
+form = '''(deref (transient [1]))'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-59"
+form = '''(nth (transient [1]) 4)'''
+expect_error = "eval"
+
+[[case]]
+name = "transient-identical"
+form = '''(let [t (transient [])] [(identical? t t) (identical? t (conj! t 1)) (identical? t (transient []))])'''
+expect = '[true true false]'

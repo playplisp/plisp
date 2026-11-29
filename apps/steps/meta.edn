@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "a chiptune step sequencer"
+ :pitch   "Four voices, 16 steps each. The keys are the steps and the wheels are knobs: hold a step and turn to change its note, or turn with nothing held to change the whole voice while it plays. Each voice loops at its own length."
+ :color   "cart-2"
+ :lcd     ["STEPS" "  C . E G"]
+ :tags    #{:util}}

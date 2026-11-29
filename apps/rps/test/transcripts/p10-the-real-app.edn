@@ -1,0 +1,29 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). The REAL app: every step's view goes through
+;; the runner's draw checks (apps/runner/CONTRACT.md §4) in :choose, :reveal and :over.
+;; Source: CONTRACT.md §5, §6.
+{:app   plisp.rps.app/rps
+ :paths ["apps/rps/src"]
+ :steps
+ [{:init {} :expect {:effects [] :subs {:frames 0 :timer nil}}}
+  {:event [:input/digit 1] :cx {:now 100} :expect {:subs {:frames 0 :timer 1600}}}
+  {:event [:input/select] :cx {:now 200}}
+  {:event [:input/digit 2] :cx {:now 300}}
+  {:event [:input/select] :cx {:now 400}}
+  {:event [:input/digit 3] :cx {:now 500}}
+  {:event [:input/select] :cx {:now 600}}
+  {:event [:input/digit 1] :cx {:now 700}}
+  {:event [:input/select] :cx {:now 800}}
+  {:event [:input/digit 2] :cx {:now 900}}
+  {:event [:input/select] :cx {:now 1000}}
+  {:event [:input/digit 3] :cx {:now 1100}}
+  {:event [:input/select] :cx {:now 1200}}
+  {:event [:input/digit 1] :cx {:now 1300}}
+  {:event [:input/select] :cx {:now 1400}}
+  {:event [:input/digit 2] :cx {:now 1500}}
+  {:event [:input/select] :cx {:now 1600}}
+  {:event [:input/digit 3] :cx {:now 1700}}
+  {:event [:input/select] :cx {:now 1800}}
+  {:event [:input/digit 1] :cx {:now 1900}}
+  {:event [:input/select] :cx {:now 2000}}
+  {:event [:input/digit 2] :cx {:now 2100}}
+  {:event [:input/select] :cx {:now 2200}}]}

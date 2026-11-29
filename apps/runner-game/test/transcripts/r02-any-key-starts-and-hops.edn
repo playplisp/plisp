@@ -1,0 +1,19 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: the pitch "Press any key to hop"; runner-design.md §3 ("the first key starts the run
+;; and hops at once"), §4 (ticks of 50 ms, the score = distance / 64 sub); CONTRACT.md §3, §4.3.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/d5] :cx {:now 1000}
+   :expect {:effects [] :subs {:frames 20}
+            :view [[:text 0 0 "st running sc 0 best 0 spd 32"] [:text 0 8 "y 0 vy 96 tick 0 next 1050"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1050}
+   :expect {:effects []
+            :view [[:text 0 0 "st running sc 0 best 0 spd 32"] [:text 0 8 "y 96 vy 80 tick 1 next 1100"] [:text 0 16 "cacti -"] [:text 0 24 "dist 32 gap 480 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1100}
+   :expect {:view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next 1150"] [:text 0 16 "cacti -"] [:text 0 24 "dist 64 gap 448 ground 52 fits yes"]]}}
+  ;; The wheel turn is not a hop key.
+  {:event [:wheel/turn 3] :cx {:now 1110}
+   :expect {:effects []
+            :view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next 1150"] [:text 0 16 "cacti -"] [:text 0 24 "dist 64 gap 448 ground 52 fits yes"]]}}]}

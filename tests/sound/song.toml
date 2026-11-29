@@ -1,0 +1,15 @@
+# A short song (§19.10): C4 E4 G4 C5 on pulse 1, six ticks a row, 81 bytes in song memory.
+name = "song"
+script = '''
+reg 0x26 0x80
+reg 0x24 0x77
+reg 0x25 0xFF
+cmd songdata 0 534e47310106040101ff010080f10300
+cmd songdata 16 00190100000000000000000000000000
+cmd songdata 32 001d0100000000000000000000000000
+cmd songdata 48 00200100000000000000000000000000
+cmd songdata 64 00250100000000000000000000000000
+cmd songdata 80 00
+cmd songplay 81
+render 33075
+'''

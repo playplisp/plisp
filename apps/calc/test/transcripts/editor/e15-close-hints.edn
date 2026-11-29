@@ -1,0 +1,19 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: §12.3 rule 2 and §12.8 #5 (several forms: "start with ("; a stray ")": "extra )" at
+;; that char, live while typing too, editor.rs View::hint); §14.5 ("=" with a dangling "/" shows
+;; "fraction needs a denominator" and does not evaluate: editor.rs eval_key -> ignore).
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:set-text "1 2"]}
+  {:event [:close]
+   :expect {:view [[:text 0 0 "1 2|"] [:text 0 10 "start-with-paren"] [:text 0 20 "edited"]]}}
+  {:event [:set-text "(+ 1))"]
+   :expect {:view [[:text 0 0 "(+ 1))|"] [:text 0 10 "extra-close 5"] [:text 0 20 "edited"]]}}
+  {:event [:close]
+   :expect {:view [[:text 0 0 "(+ 1))|"] [:text 0 10 "extra-close 5"] [:text 0 20 "edited"]]}}
+  {:event [:set-text "(+ 3/"]}
+  {:event [:close]
+   :expect {:view [[:text 0 0 "(+ 3/|"] [:text 0 10 "fraction-needs-denominator"] [:text 0 20 "cue"]]}}]}

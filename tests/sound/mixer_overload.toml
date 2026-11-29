@@ -1,0 +1,32 @@
+# Mixer overload: all four voices, both PCM slots and a click at full volume, master at 1.0,
+# so the sum is far past full scale and the soft limiter must hold the output inside i16.
+name = "mixer_overload"
+script = '''
+output speaker   # first second on the speaker path, then headphones below
+reg 0x26 0x80
+reg 0x24 0x77
+reg 0x25 0xFF
+reg 0x11 0x80
+reg 0x12 0xF0
+reg 0x13 0xD6
+reg 0x14 0x86
+reg 0x16 0x80
+reg 0x17 0xF0
+reg 0x18 0x3A
+reg 0x19 0x87
+reg 0x1A 0x80
+reg 0x1C 0x20
+reg 0x1D 0xD6
+reg 0x1E 0x86
+reg 0x21 0xF0
+reg 0x22 0x33
+reg 0x23 0x80
+cmd pcmdata 0 7f7f7f7f7f7f7f7f8181818181818181
+cmd pcmplay 0 0 16 8000 1 0x8000
+cmd pcmplay 1 0 16 6000 1 0x8000
+cmd system click
+master 0x8000
+render 22050
+output headphones
+render 22050
+'''

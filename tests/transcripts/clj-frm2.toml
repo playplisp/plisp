@@ -1,0 +1,74 @@
+# Unit CLJ1-FRM2 (clj-apps-1 hand-over, "B7 items from the maintainer's B6 merge review", FRM2).
+# `forms::form_name` reads `clojure.core/x` as the row `x`, except the names in
+# `forms::UNQUALIFIED_ONLY` (`quote`, `recur`). Every expectation was taken from
+# `bb tools/oracle.bb` first: bb accepts `clojure.core/if`, `def`, `do` and `fn*` (JVM Clojure
+# gives `No such var` for these special forms: DIVERGENCES row 102) and refuses `quote` and
+# `recur` with `Unable to resolve symbol: clojure.core/…`. A refused name is an ordinary symbol
+# head here: a call that fails at run time, and the locals-clearing pass keeps its locals (it is
+# not a known row, so it is opaque).
+
+[[case]]
+name = "frm2-qualified-if"
+form = "[(clojure.core/if true 1 2) (clojure.core/if nil 1 2) (clojure.core/if false 1)]"
+expect = "[1 2 nil]"
+
+[[case]]
+name = "frm2-qualified-do"
+form = "(clojure.core/do 1 2 3)"
+expect = "3"
+
+[[case]]
+name = "frm2-qualified-def"
+form = "(do (clojure.core/def frm2-x 5) frm2-x)"
+expect = "5"
+
+[[case]]
+name = "frm2-qualified-fn-star"
+form = "((clojure.core/fn* [x] (inc x)) 3)"
+expect = "4"
+
+# The soundness traps: a local used after a qualified special form keeps its value.
+[[case]]
+name = "frm2-trap-qualified-if-then-count"
+setup = ["(defn f [xs] [(clojure.core/if true xs xs) (count xs)])"]
+form = "(f [1 2])"
+expect = "[[1 2] 2]"
+
+[[case]]
+name = "frm2-trap-qualified-do-then-count"
+setup = ["(defn g [xs] [(clojure.core/do xs) (count xs)])"]
+form = "(g [1 2])"
+expect = "[[1 2] 2]"
+
+[[case]]
+name = "frm2-trap-qualified-fn-star-reads-it-later"
+setup = ["(defn k [xs] (let [h (clojure.core/fn* [] xs)] [(last xs) (count (h))]))"]
+form = "(k [1 2 3])"
+expect = "[3 3]"
+
+# The refused names: an error, never a wrong value.
+[[case]]
+name = "frm2-qualified-quote-is-an-error"
+form = "((fn [xs] [(clojure.core/quote xs) (count xs)]) [1 2])"
+expect_error = "eval"
+
+[[case]]
+name = "frm2-qualified-recur-is-an-error"
+form = "((fn [xs] [(clojure.core/recur xs) (count xs)]) [1 2])"
+expect_error = "eval"
+
+[[case]]
+name = "frm2-qualified-quote-in-a-used-local-position"
+form = "(let [xs [1 2]] [(count xs) (clojure.core/quote xs)])"
+expect_error = "eval"
+
+# `reduced` still works through `reduce` (the namespace name is shared now).
+[[case]]
+name = "frm2-reduced-stops-reduce"
+form = "(reduce (fn [a x] (if (> x 2) (reduced a) (+ a x))) 0 [1 2 3 4])"
+expect = "3"
+
+[[case]]
+name = "frm2-reduced-pred"
+form = "[(reduced? (reduced 1)) (reduced? 1) (reduced? (reduced nil))]"
+expect = "[true false true]"

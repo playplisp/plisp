@@ -1,0 +1,15 @@
+;; CRT1-T0 red for CRT1-T7 (apps/pet/CONTRACT.md). Harness: plisp.pet.harness/probe-app (§8).
+;; Source: pet-app-mvp.md "Life stages" ("Egg: wobbles for 2 minutes, then hatches"), "The save"
+;; (one versioned map under one key); CONTRACT.md §6.1 (init saves a new egg and always sends the
+;; alarm and the badge). The species and the name come from the launch digest and are not shown.
+{:app   plisp.pet.harness/probe-app
+ :paths ["apps/pet/src" "apps/pet/test"]
+ :steps
+ [{:init {}
+   :expect {:subs {:frames 2 :timer nil}
+            :view [[:text 0 0 "st egg h 4 j 4 p 0 sick n m 0"] [:text 0 8 "menu root @- scr -"] [:text 0 16 "alarm 10920000 badge - idle -"] [:text 0 24 "fx save alarm 10920000 badge-clear"] [:text 0 32 "t 0 gen 1 bed 1260 sleep n lights y fits yes"]]}}
+  {:event [:frame] :cx {:now 119999}
+   :expect {:view [[:text 0 0 "st egg h 4 j 4 p 0 sick n m 0"] [:text 0 8 "menu root @- scr -"] [:text 0 16 "alarm 10920000 badge - idle -"] [:text 0 24 "fx -"] [:text 0 32 "t 119999 gen 1 bed 1260 sleep n lights y fits yes"]]}}
+  ;; It hatches while you watch: the stage changed, so the app saves.
+  {:event [:frame] :cx {:now 120000}
+   :expect {:view [[:text 0 0 "st baby h 4 j 4 p 0 sick n m 0"] [:text 0 8 "menu root @Feed scr -"] [:text 0 16 "alarm 10920000 badge - idle -"] [:text 0 24 "fx save"] [:text 0 32 "t 120000 gen 1 bed 1260 sleep n lights y fits yes"]]}}]}

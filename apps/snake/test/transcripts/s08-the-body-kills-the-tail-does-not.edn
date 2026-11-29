@@ -1,0 +1,22 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 ":occupied keeps collision checks O(1)"; CONTRACT.md §4.4 step 3 (the tail cell is
+;; free on the move that leaves it); §10 "Save: … written on a new best".
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  ;; A square of four: the head moves onto the tail's cell, which moves away.
+  {:event [:harness/merge {:food [0 0] :score 1 :dir :s
+                           :body [[10 7] [11 7] [11 8] [10 8]] :occupied #{[10 7] [11 7] [11 8] [10 8]}}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1200}
+   :expect {:effects []
+            :view [[:text 0 0 "st playing sc 1 best 0 len 4"] [:text 0 8 "head 10,8 dir s turns -"]
+                   [:text 0 16 "board 32x15 next 1400"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; A hook of five: the head moves into the body (not the tail): death, and a new best is saved.
+  {:event [:harness/merge {:score 2 :dir :s
+                           :body [[10 7] [11 7] [11 8] [10 8] [9 8]] :occupied #{[10 7] [11 7] [11 8] [10 8] [9 8]}}]}
+  {:event [:frame] :cx {:now 1400}
+   :expect {:effects [[:store/put :snake/save {:v 1 :best 2}]]
+            :view [[:text 0 0 "st dead sc 2 best 2 len 5"] [:text 0 8 "head 10,7 dir s turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 4 fits yes"]]}}]}

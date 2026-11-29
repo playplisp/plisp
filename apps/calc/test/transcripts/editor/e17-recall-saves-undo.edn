@@ -1,0 +1,18 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: editor_rulings.rs replay_over_a_non_empty_entry_is_undoable (§12.8 #11: REPLAY over a
+;; non-empty entry saves the UNDO snapshot); editor.rs `set_buffer` (history recall, repeat "=")
+;; saves none.
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:insert "1"]}
+  {:event [:set-text "(* 2 3)"]
+   :expect {:view [[:text 0 0 "(* 2 3)|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:undo]
+   :expect {:view [[:text 0 0 "(* 2 3)|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:recall "(+ 1 1)"]
+   :expect {:view [[:text 0 0 "(+ 1 1)|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:undo]
+   :expect {:view [[:text 0 0 "(* 2 3)|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}]}

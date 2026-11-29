@@ -1,0 +1,22 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §3 "Pause" (the menu, suspend and sleep pause a run; the next key
+;; resumes it without a hop); CONTRACT.md §3.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:gap 100000}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1100}}
+  {:event [:app/resume] :cx {:now 1120}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st paused sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 64 gap 99936 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1200}
+   :expect {:view [[:text 0 0 "st paused sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 64 gap 99936 ground 52 fits yes"]]}}
+  {:event [:key :k/d3] :cx {:now 1300}
+   :expect {:effects [] :subs {:frames 20}
+            :view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next 1350"] [:text 0 16 "cacti -"] [:text 0 24 "dist 64 gap 99936 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1350}
+   :expect {:view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 240 vy 48 tick 3 next 1400"] [:text 0 16 "cacti -"] [:text 0 24 "dist 96 gap 99904 ground 52 fits yes"]]}}
+  {:event [:app/suspend] :cx {:now 1360}
+   :expect {:effects [[:store/put :runner/save {:v 1 :best 0}]] :subs {:frames 0}}}]}

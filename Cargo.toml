@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-audio-web", "calc-sim", "calc-wasm", "calc-host", "calc-bench", "plisp-cli"]
+default-members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-host", "plisp-cli"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+calc-core = { path = "calc-core" }
+calc-device = { path = "calc-device" }
+calc-audio = { path = "calc-audio" }
+calc-board = { path = "calc-board" }
+num-bigint = { version = "0.4", default-features = false }
+num-traits = { version = "0.2", default-features = false }
+num-integer = { version = "0.1", default-features = false }
+embedded-hal = "1"
+embedded-graphics = "0.8"
+embedded-alloc = "0.7"
+cortex-m = { version = "0.7", features = ["inline-asm"] }
+cortex-m-rt = "0.7"
+
+[profile.release]
+debug = 2
+opt-level = "s"
+lto = true
+codegen-units = 1

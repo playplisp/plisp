@@ -1,0 +1,244 @@
+# Wheel gestures and the app menu (docs/CONTRACTS.md §15, §15.7, §15.9).
+# Tokens: CLICK, DCLICK, LONG (long press: opens or closes the menu), TURN+n / TURN-n (positive =
+# toward the top of the device = focus up), RELEASE / RELEASE+n / RELEASE-n (rim let go after LONG;
+# n = net detents turned while held: the fast path). CW, CCW, PRESS still work (PRESS = CLICK).
+# Menu screen: line 1 "> <name>", line 2 "<focus>/<count>". About shows its two text lines (default
+# device info); Preferences shows the focused setting over "<n>/<count>" (see shell_text.rs).
+
+[[case]]
+name = "menu-opens-on-the-calculator"
+keys = "LONG"
+screen = "> Calculator"
+result = "1/3"
+
+[[case]]
+name = "menu-order-preferences-second"
+keys = "LONG TURN-1"
+screen = "> Preferences"
+result = "2/3"
+
+[[case]]
+name = "menu-order-about-last"
+keys = "LONG TURN-2"
+screen = "> About"
+result = "3/3"
+
+[[case]]
+name = "menu-bumper-at-the-bottom-keeps-focus"
+keys = "LONG TURN-5"
+screen = "> About"
+result = "3/3"
+
+[[case]]
+name = "menu-bumper-at-the-top-keeps-focus"
+keys = "LONG TURN+3"
+screen = "> Calculator"
+result = "1/3"
+
+[[case]]
+name = "menu-turn-up-moves-focus-up"
+keys = "LONG TURN-2 TURN+1"
+screen = "> Preferences"
+
+[[case]]
+name = "menu-click-launches-about"
+keys = "LONG TURN-2 CLICK"
+screen = "Model Pocket"
+result = "Serial -"
+
+[[case]]
+name = "menu-click-launches-preferences"
+keys = "LONG TURN-1 CLICK"
+screen = "Menu Line Style"
+result = "1/7"
+
+[[case]]
+name = "menu-equals-launches"
+keys = "LONG TURN-1 ="
+screen = "Menu Line Style"
+
+[[case]]
+name = "menu-press-alias-launches"
+keys = "LONG TURN-1 PRESS"
+screen = "Menu Line Style"
+
+[[case]]
+name = "menu-double-click-does-nothing"
+keys = "LONG TURN-1 DCLICK"
+screen = "> Preferences"
+
+[[case]]
+name = "menu-long-press-returns-to-the-app-you-came-from"
+keys = "5 LONG TURN-1 LONG"
+screen = "5"
+
+[[case]]
+name = "menu-opens-on-the-app-you-came-from"
+keys = "LONG TURN-2 CLICK LONG"
+screen = "> About"
+result = "3/3"
+
+[[case]]
+name = "menu-fast-path-launches-on-release"
+keys = "LONG TURN-2 RELEASE-2"
+screen = "Model Pocket"
+result = "Serial -"
+
+[[case]]
+name = "menu-release-without-turning-keeps-the-menu"
+keys = "LONG RELEASE"
+screen = "> Calculator"
+
+[[case]]
+name = "menu-c-goes-to-the-calculator-and-keeps-the-entry"
+keys = "5 LONG TURN-2 CLICK LONG C"
+screen = "5"
+
+[[case]]
+name = "about-c-at-the-root-returns-to-the-calculator"
+keys = "7 LONG TURN-2 CLICK C"
+screen = "7"
+
+[[case]]
+name = "menu-keys-do-nothing"
+keys = "5 LONG 6 DEL"
+screen = "> Calculator"
+
+[[case]]
+name = "menu-off-then-a-key-wakes-the-calculator-and-is-consumed"
+keys = "5 LONG HOLD-C 7"
+screen = "5"
+
+[[case]]
+name = "about-off-then-a-key-wakes-where-you-were"
+keys = "LONG TURN-2 CLICK HOLD-C 7"
+screen = "Model Pocket"
+result = "Serial -"
+
+[[case]]
+name = "menu-round-trips-leave-the-entry-alone"
+keys = "1 2 3 LONG TURN-2 CLICK LONG TURN+2 CLICK 9"
+screen = "1239"
+
+[[case]]
+name = "menu-calculator-resume-keeps-cursor"
+keys = "1 2 3 CCW LONG CLICK 9"
+screen = "1293"
+
+# --- A7: the Calculator's wheel share ---
+
+[[case]]
+name = "a7-click-jumps-to-the-start"
+keys = "1 2 3 CLICK 9"
+screen = "9123"
+
+[[case]]
+name = "a7-click-again-jumps-to-the-end"
+keys = "1 2 3 CLICK CLICK 9"
+screen = "1239"
+
+[[case]]
+name = "a7-turn-moves-the-cursor"
+keys = "1 2 3 TURN+2 9"
+screen = "1923"
+
+[[case]]
+name = "a7-click-recalls-history"
+keys = "( + SPC 1 SPC 2 = CCW CLICK"
+screen = "(+ 1 2)"
+
+# --- About and Preferences (real apps) ---
+
+[[case]]
+name = "about-click-goes-to-the-next-page"
+keys = "LONG TURN-2 CLICK CLICK"
+screen = "Firmware 0.1.0"
+result = "#unknown rt 0.1.0"
+
+[[case]]
+name = "about-turn-toward-the-top-goes-back-a-page"
+keys = "LONG TURN-2 CLICK CLICK TURN+1"
+screen = "Model Pocket"
+
+[[case]]
+name = "prefs-click-opens-the-options"
+keys = "LONG TURN-1 CLICK CLICK"
+screen = "Menu Line Style"
+result = "1/4"
+
+[[case]]
+name = "prefs-turn-moves-through-the-options"
+keys = "LONG TURN-1 CLICK CLICK TURN-2"
+result = "3/4"
+
+[[case]]
+name = "prefs-c-below-the-root-backs-out-one-level"
+keys = "LONG TURN-1 CLICK CLICK C"
+screen = "Menu Line Style"
+result = "1/7"
+
+[[case]]
+name = "prefs-c-at-the-root-returns-to-the-calculator"
+keys = "5 LONG TURN-1 CLICK C"
+screen = "5"
+
+[[case]]
+name = "prefs-a-kept-style-is-in-focus-when-reopened"
+keys = "LONG TURN-1 CLICK CLICK TURN-2 CLICK CLICK"
+screen = "Menu Line Style"
+result = "3/4"
+
+[[case]]
+name = "prefs-auto-off-is-the-second-setting"
+keys = "LONG TURN-1 CLICK TURN-1"
+screen = "Auto Off"
+result = "2/7"
+
+[[case]]
+name = "prefs-auto-off-options-open-on-two-minutes"
+keys = "LONG TURN-1 CLICK TURN-1 CLICK"
+screen = "2 min"
+result = "1/5"
+
+[[case]]
+name = "prefs-a-kept-auto-off-time-is-in-focus-when-reopened"
+keys = "LONG TURN-1 CLICK TURN-1 CLICK TURN-3 CLICK CLICK"
+screen = "10 min"
+result = "4/5"
+
+[[case]]
+name = "prefs-text-size-is-the-sixth-setting"
+keys = "LONG TURN-1 CLICK TURN-5"
+screen = "Text Size"
+result = "6/7"
+
+[[case]]
+name = "prefs-a-kept-text-size-is-in-focus-when-reopened"
+keys = "LONG TURN-1 CLICK TURN-5 CLICK TURN-3 CLICK CLICK"
+screen = "Mixed"
+result = "4/4"
+
+# Two wheels (CADR-0106): either wheel turns, clicks and closes the menu; a bare token is the right one.
+[[case]]
+name = "two-wheels-left-opens-right-launches"
+keys = "L:LONG R:TURN-1 R:CLICK"
+screen = "Menu Line Style"
+result = "1/7"
+
+[[case]]
+name = "two-wheels-left-fast-path"
+keys = "L:LONG L:TURN-1 L:RELEASE-1"
+screen = "Menu Line Style"
+result = "1/7"
+
+[[case]]
+name = "two-wheels-left-closes-what-right-opened"
+keys = "( + 1 R:LONG L:LONG"
+screen = "(+ 1"
+result = ""
+
+[[case]]
+name = "two-wheels-left-turn-moves-the-cursor"
+keys = "( + 1 2 L:TURN+1 DEL"
+screen = "(+ 2"
+result = ""

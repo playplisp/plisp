@@ -1,0 +1,64 @@
+[package]
+name = "calc-sim"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[build-dependencies]
+# The package build expands the game macros of the baked Clojure apps (CADR-0074): the device
+# side never expands.
+calc-core = { workspace = true }
+
+[dependencies]
+calc-core = { workspace = true }
+calc-device = { workspace = true }
+embedded-graphics = { workspace = true }
+# The sound engine (CONTRACTS §19.1). Desktop runs it in the cpal callback (SND1-T9); the web
+# worklet runs it through calc-audio-web (SND1-T10), the main wasm only encodes wire batches.
+calc-audio = { workspace = true }
+
+# Desktop audio output (SND1-T0c adds it, SND1-T9 uses it), on Windows and macOS. Not on Linux: cpal
+# there needs the ALSA headers at build time, which the CI runners do not have; a Linux desktop sim
+# runs silent (`audio::desktop`).
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "linux")))'.dependencies]
+cpal = "0.18"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts"] }
+
+# Linux: winit needs a window system (the CI runners build the budget test there). x11 loads its
+# libraries at run time, so the build needs no headers.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["x11"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The web build ships one font, not egui's five (GRW1 embed size, 2026-11-22: the emoji, icon and
+# mono fonts were ~1 MB of the wasm). `calc_sim::fonts::web` installs Ubuntu Light for both families.
+eframe = { version = "0.37", default-features = false, features = ["glow"] }
+epaint_default_fonts = "0.37"
+wasm-bindgen-futures = "0.4"
+# wasm-bindgen, js-sys and the audio features of web-sys: the AudioWorklet backend (SND1-T10,
+# S-203, S-204). All three are already in Cargo.lock through eframe. `Response` lets the page fetch
+# the worklet's calc-audio-web wasm and post it to the worklet (a worklet scope has no fetch).
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "HtmlCanvasElement", "Element", "Node", "Storage",
+    "AudioContext", "AudioContextOptions", "AudioContextState", "BaseAudioContext", "AudioDestinationNode", "AudioNode",
+    "AudioWorklet", "AudioWorkletNode", "AudioWorkletNodeOptions", "MessagePort", "Worklet", "WorkletOptions",
+    "Event", "EventTarget", "MessageEvent", "Response",
+    # The embed glue (EMB1-T2): the query string and `window.parent.postMessage`.
+    "Location", "UrlSearchParams",
+] }
+
+# Native modules' wasm builds (CADR-0203): an interpreter on every target, with fuel.
+[dependencies.wasmi]
+version = "2"
+
+[dev-dependencies.wat]
+version = "1"
+
+[features]
+default = ["clojure-calc"]
+# The Clojure Calculator in place of the Rust one (CLC1-T8, CADR-0117).
+clojure-calc = []

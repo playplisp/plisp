@@ -1,0 +1,237 @@
+# CORE-7 batch B1 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): `as->`, `cond->>`,
+# `condp`, `when-some`, `if-some`, `when-first`, `comment`, `while`, `assert`, `lazy-cat`, `doto`,
+# `defonce` (`calc-core/src/forms/compat.rs`). Expectations follow Clojure 1.12; `lab run h1`
+# compares each with Babashka. `calc-core/tests/compat_forms.rs` runs the same macros in the VM.
+
+[[case]]
+name = "b1-as-thread"
+form = "(as-> 1 x (inc x) (* x 10) [x x])"
+expect = "[20 20]"
+
+[[case]]
+name = "b1-as-recur-in-last-step"
+form = "(loop [i 0] (as-> i x (if (< x 3) (recur (inc x)) x)))"
+expect = "3"
+
+[[case]]
+name = "b1-as-pattern-name"
+form = "(as-> [1 2] [a b] (+ a b))"
+expect = "3"
+
+[[case]]
+name = "b1-as-no-steps"
+form = "(as-> 5 x)"
+expect = "5"
+
+[[case]]
+name = "b1-as-destructures-nothing-shadows"
+form = "(let [x 100] (as-> 1 x (+ x 1)))"
+expect = "2"
+
+[[case]]
+name = "b1-cond-thread-last"
+form = "(cond->> [1 2 3] true (map inc) false (map dec) (odd? 1) (filter even?) true (into []))"
+expect = "[2 4]"
+
+[[case]]
+name = "b1-cond-thread-last-recur-in-last-step"
+form = "(loop [i 0] (cond->> i true (+ 1) (< i 3) (recur)))"
+expect = "4"
+
+[[case]]
+name = "b1-cond-thread-last-into-if-some"
+form = "[(cond->> 5 true (if-some [a nil] a)) (cond->> 5 true (when-some [a 1] (+ a))) (cond->> inc true (doto 5 str))]"
+expect = "[5 5 5]"
+
+[[case]]
+name = "b1-cond-thread-last-none"
+form = "(cond->> 1 false inc)"
+expect = "1"
+
+[[case]]
+name = "b1-cond-thread-last-symbol-step"
+form = "(cond->> 4 true inc true (- 10))"
+expect = "5"
+
+[[case]]
+name = "b1-condp-equal"
+form = "(condp = 2 1 :one 2 :two :many)"
+expect = ":two"
+
+[[case]]
+name = "b1-condp-default"
+form = "(condp = 9 1 :one 2 :two :many)"
+expect = ":many"
+
+[[case]]
+name = "b1-condp-pred-order"
+form = "(condp < 5 10 :a 3 :b :c)"
+expect = ":b"
+
+[[case]]
+name = "b1-condp-arrow"
+form = "(condp some [1 2 3 4] #{0 6 7} :>> inc #{4 5 9} :>> dec #{1 2 3} :>> (fn [x] (+ x 3)))"
+expect = "3"
+
+[[case]]
+name = "b1-condp-no-match"
+form = "(try (condp = 7 1 :one) (catch IllegalArgumentException e (ex-message e)))"
+expect = '"No matching clause: 7"'
+
+[[case]]
+name = "b1-condp-evaluates-expr-once"
+setup = ["(def n (atom 0))"]
+form = "[(condp = (swap! n inc) 5 :a 6 :b :c) @n]"
+expect = "[:c 1]"
+
+[[case]]
+name = "b1-if-some-false-is-some"
+form = "(if-some [x false] [x] :none)"
+expect = "[false]"
+
+[[case]]
+name = "b1-if-some-nil"
+form = "(if-some [x nil] [x] :none)"
+expect = ":none"
+
+[[case]]
+name = "b1-if-some-no-else"
+form = "(if-some [x nil] x)"
+expect = "nil"
+
+[[case]]
+name = "b1-if-some-destructures"
+form = "(if-some [[a b] [1 2]] (+ a b) 0)"
+expect = "3"
+
+[[case]]
+name = "b1-when-some-body"
+form = "(when-some [x 0] (inc x) (dec x))"
+expect = "-1"
+
+[[case]]
+name = "b1-when-some-nil"
+form = "(when-some [x nil] :never)"
+expect = "nil"
+
+[[case]]
+name = "b1-when-first"
+form = "(when-first [x [7 8 9]] (* x 2))"
+expect = "14"
+
+[[case]]
+name = "b1-when-first-empty"
+form = "[(when-first [x []] :never) (when-first [x nil] :never)]"
+expect = "[nil nil]"
+
+[[case]]
+name = "b1-when-first-nil-first"
+form = "(when-first [x [nil 1]] [x])"
+expect = "[nil]"
+
+[[case]]
+name = "b1-when-first-lazy"
+form = "(when-first [x (filter odd? (range))] x)"
+expect = "1"
+
+[[case]]
+name = "b1-comment"
+form = "(comment (this would fail) 1 2)"
+expect = "nil"
+
+[[case]]
+name = "b1-while"
+setup = ["(def a (atom 0))", "(while (< @a 5) (swap! a inc))"]
+form = "@a"
+expect = "5"
+
+[[case]]
+name = "b1-while-returns-nil"
+form = "(while false 1)"
+expect = "nil"
+
+[[case]]
+name = "b1-assert-true"
+form = "(assert (= 1 1))"
+expect = "nil"
+
+[[case]]
+name = "b1-assert-message"
+form = '(try (assert (= 1 2)) (catch AssertionError e (ex-message e)))'
+expect = '"Assert failed: (= 1 2)"'
+
+[[case]]
+name = "b1-assert-own-message"
+form = '(try (assert false "nope") (catch AssertionError e (ex-message e)))'
+expect = '"Assert failed: nope\nfalse"'
+
+[[case]]
+name = "b1-assert-uncaught"
+form = "(assert nil)"
+expect_error = "eval"
+
+[[case]]
+name = "b1-lazy-cat"
+form = "(take 5 (lazy-cat [1 2] (range)))"
+expect = "(1 2 0 1 2)"
+
+[[case]]
+name = "b1-lazy-cat-is-lazy"
+setup = ["(def hits (atom 0))"]
+form = "(do (first (lazy-cat [1] (do (swap! hits inc) [2]))) @hits)"
+expect = "0"
+
+[[case]]
+name = "b1-lazy-cat-empty"
+form = "(lazy-cat)"
+expect = "()"
+
+[[case]]
+name = "b1-doto"
+form = "@(doto (atom 1) (swap! inc) (swap! * 10))"
+expect = "20"
+
+[[case]]
+name = "b1-doto-symbol-step"
+setup = ["(def seen (atom []))", "(defn note [x] (swap! seen conj x))"]
+form = "[(doto 3 note (note)) @seen]"
+expect = "[3 [3 3]]"
+
+[[case]]
+name = "b1-defonce-first"
+form = "(defonce q 1)"
+expect = "#'user/q"
+
+[[case]]
+name = "b1-defonce-again-is-nil"
+setup = ["(defonce q 1)"]
+form = "(defonce q 2)"
+expect = "nil"
+
+[[case]]
+name = "b1-defonce-keeps"
+setup = ["(defonce q 1)", "(defonce q (throw (Exception. \"never\")))"]
+form = "q"
+expect = "1"
+
+[[case]]
+name = "b1-defonce-qualified"
+setup = ["(defonce user/zz 1)", "(defonce user/zz 2)"]
+form = "zz"
+expect = "1"
+
+[[case]]
+name = "b1-defonce-after-declare"
+setup = ["(declare r)", "(defonce r 2)"]
+form = "r"
+expect = "2"
+
+[[case]]
+name = "b1-shadowed-core-names"
+form = "(let [first 1 nil? 2 seq 3 str 4] [(if-some [x 0] x) (when-first [y [5]] y) (condp = 1 2 :a :b)])"
+expect = "[0 5 :b]"
+
+[[case]]
+name = "b1-shadowed-core-macros"
+form = "(let [if-let 1 when-let 2 lazy-seq 3 when 4 when-not 5 throw 6] [(condp some [1] #{1} :>> inc) (when-first [x [1]] x) (lazy-cat [1]) (while false 1) (try (assert nil) (catch AssertionError e :caught))])"
+expect = "[2 1 (1) nil :caught]"

@@ -1,0 +1,127 @@
+;; SCR1-T5 (docs/plans/screen-160x120.md): Pocket Pet stretches (CADR-0197) at 160 x 120. The room is the screen
+;; less the 56 px menu panel at the right; the floor sits 6 px over the bottom edge, and on a screen 96 px or taller
+;; the pet and its poops are drawn at :scale 2. The saved pet is pt15's "Scoot".
+{:app plisp.pet.app/pet,
+ :paths ["apps/pet/src"],
+ :cx
+ {:now 7200000,
+  :screen {:w 160, :h 120, :depth 1, :layout :large},
+  :saved
+  #:pet{:save
+        {:v 1,
+         :pet
+         {:happy-noted? false,
+          :mistakes 0,
+          :bedtime 1260,
+          :cause nil,
+          :generation 1,
+          :died-at nil,
+          :stage :child,
+          :snacks [0 0],
+          :hunger-zero nil,
+          :happy 2,
+          :poops-noted 0,
+          :name "Scoot",
+          :sick? false,
+          :species :mote,
+          :laid-at 0,
+          :sick-for nil,
+          :seed 1006696762,
+          :hunger-drain 2820000,
+          :night-noted? false,
+          :happy-drain 120000,
+          :born 120000,
+          :happy-zero nil,
+          :t 7200000,
+          :form nil,
+          :waketime 420,
+          :young-mistakes 0,
+          :lights? true,
+          :memorial [],
+          :asleep? false,
+          :poops [],
+          :hunger 2,
+          :poop-due [],
+          :hunger-noted? false,
+          :wall-offset nil},
+         :alarm-at 10920000,
+         :badge nil}}},
+ :steps
+ [{:init {},
+   :expect
+   {:effects [[:alarm/set 10920000] [:badge/clear]],
+    :subs {:frames 2, :timer nil},
+    :view
+    [[:clear]
+     [:sprite :pet/heart 0 1]
+     [:sprite :pet/heart 7 1]
+     [:sprite :pet/heart-empty 14 1]
+     [:sprite :pet/heart-empty 21 1]
+     [:sprite :pet/heart 32 1]
+     [:sprite :pet/heart 39 1]
+     [:sprite :pet/heart-empty 46 1]
+     [:sprite :pet/heart-empty 53 1]
+     [:line 0 9 159 9]
+     [:line 0 114 103 114]
+     [:sprite :pet/mote-child-0 36 82 {:scale 2}]
+     [:line 104 10 104 119]
+     [:text 106 11 "Pet" {:font :lcd5x7}]
+     [:text 106 20 "Feed" {:font :lcd5x7}]
+     [:invert 104 19 56 9]
+     [:text 106 29 "Play" {:font :lcd5x7}]
+     [:text 106 38 "Clean" {:font :lcd5x7}]
+     [:dither 104 37 56 9 8]
+     [:text 106 47 "Care" {:font :lcd5x7}]
+     [:text 106 56 "Friends" {:font :lcd5x7}]
+     [:dither 104 55 56 9 8]]}}
+  {:event [:frame],
+   :cx {:now 7300000},
+   :expect
+   {:effects [],
+    :subs {:frames 2, :timer nil},
+    :view
+    [[:clear]
+     [:sprite :pet/heart 0 1]
+     [:sprite :pet/heart 7 1]
+     [:sprite :pet/heart-empty 14 1]
+     [:sprite :pet/heart-empty 21 1]
+     [:sprite :pet/heart 32 1]
+     [:sprite :pet/heart 39 1]
+     [:sprite :pet/heart-empty 46 1]
+     [:sprite :pet/heart-empty 53 1]
+     [:line 0 9 159 9]
+     [:line 0 114 103 114]
+     [:sprite :pet/mote-child-1 36 82 {:scale 2}]
+     [:line 104 10 104 119]
+     [:text 106 11 "Pet" {:font :lcd5x7}]
+     [:text 106 20 "Feed" {:font :lcd5x7}]
+     [:invert 104 19 56 9]
+     [:text 106 29 "Play" {:font :lcd5x7}]
+     [:text 106 38 "Clean" {:font :lcd5x7}]
+     [:dither 104 37 56 9 8]
+     [:text 106 47 "Care" {:font :lcd5x7}]
+     [:text 106 56 "Friends" {:font :lcd5x7}]
+     [:dither 104 55 56 9 8]]}}
+  {:event [:input/select],
+   :expect
+   {:effects [],
+    :subs {:frames 2, :timer 7310000},
+    :view
+    [[:clear]
+     [:sprite :pet/heart 0 1]
+     [:sprite :pet/heart 7 1]
+     [:sprite :pet/heart-empty 14 1]
+     [:sprite :pet/heart-empty 21 1]
+     [:sprite :pet/heart 32 1]
+     [:sprite :pet/heart 39 1]
+     [:sprite :pet/heart-empty 46 1]
+     [:sprite :pet/heart-empty 53 1]
+     [:line 0 9 159 9]
+     [:line 0 114 103 114]
+     [:sprite :pet/mote-child-1 36 82 {:scale 2}]
+     [:line 104 10 104 119]
+     [:text 106 11 "<Feed" {:font :lcd5x7}]
+     [:text 106 20 "Back" {:font :lcd5x7}]
+     [:text 106 29 "Meal" {:font :lcd5x7}]
+     [:invert 104 28 56 9]
+     [:text 106 38 "Snack" {:font :lcd5x7}]]}}]}

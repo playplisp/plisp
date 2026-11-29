@@ -1,0 +1,498 @@
+# Lane J3 (clj-apps-1): comparison. CLJ1-T7: namespaces. `ns` `in-ns` `require` (`:as`, `:refer`),
+# qualified symbols, `user` as the default namespace, `clojure.core` everywhere (CONTRACTS.md §17.5,
+# S-003). Every expected value was taken from `bb tools/oracle.bb`; the oracle runs a session as a
+# REPL, so `ns` and `in-ns` change the namespace for the forms after them.
+#
+# `(in-ns 'x)` returns the namespace object in Clojure and `nil` here (DIVERGENCES row 73), so a
+# session wraps it: `(do (in-ns 'x) nil)`. A bare namespace made by `in-ns` has no `clojure.core`
+# in Clojure and has it here (row 73), so such a namespace only holds `def` and literals.
+# `clojure.string` functions are T18's (B7): only the header and the alias are tested here.
+
+# ---- ns, def, the current namespace ---------------------------------------------------------------
+
+[[session]]
+name = "t7-ns-enter-and-def"
+
+[[session.case]]
+name = "enter"
+form = "(ns foo.a)"
+expect = "nil"
+
+[[session.case]]
+name = "def-lands-in-the-new-ns"
+form = "(def x 1)"
+expect = "#'foo.a/x"
+
+[[session.case]]
+name = "read-it-back"
+form = "[x foo.a/x (+ x 1)]"
+expect = "[1 1 2]"
+
+[[session]]
+name = "t7-ns-docstring-and-attr-map"
+
+[[session.case]]
+name = "enter"
+form = '(ns foo.doc "A docstring." {:author "x"} (:require [clojure.string :as s]))'
+expect = "nil"
+
+[[session.case]]
+name = "def"
+form = "(def y 2)"
+expect = "#'foo.doc/y"
+
+[[session]]
+name = "t7-in-ns"
+
+[[session.case]]
+name = "enter"
+form = "(do (in-ns 'foo.b) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "def-in-it"
+form = "(def y 2)"
+expect = "#'foo.b/y"
+
+[[session.case]]
+name = "qualified-own-name"
+form = "[y foo.b/y]"
+expect = "[2 2]"
+
+[[session.case]]
+name = "back-to-user-and-the-prelude"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "prelude-m-is-visible-from-user"
+form = "(m+ 5)"
+expect = "5"
+
+[[session.case]]
+name = "user-var-by-qualified-name"
+form = "(do (def z 9) user/z)"
+expect = "9"
+
+[[session]]
+name = "t7-core-everywhere-prelude-only-in-user"
+
+[[session.case]]
+name = "enter"
+form = "(ns foo.core)"
+expect = "nil"
+
+[[session.case]]
+name = "clojure-core-resolves"
+form = "[(+ 1 2) (inc 1) (map inc [1 2])]"
+expect = "[3 2 (2 3)]"
+
+[[session.case]]
+name = "qualified-core-call"
+form = "(clojure.core/+ 1 2)"
+expect = "3"
+
+[[session.case]]
+name = "prelude-m-is-not-in-another-ns"
+form = "m"
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: m"
+
+# ---- qualified symbols across namespaces --------------------------------------------------------
+
+[[session]]
+name = "t7-qualified-across-namespaces"
+
+[[session.case]]
+name = "lib"
+form = "(ns lib.q)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defn"
+form = "(defn twice [x] (* 2 x))"
+expect = "#'lib.q/twice"
+
+[[session.case]]
+name = "app"
+form = "(ns app.q)"
+expect = "nil"
+
+[[session.case]]
+name = "call-by-full-name"
+form = "(lib.q/twice 4)"
+expect = "8"
+
+[[session.case]]
+name = "unqualified-is-not-visible"
+form = "twice"
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: twice"
+
+[[session.case]]
+name = "missing-var"
+form = "lib.q/nope"
+expect_error = "eval"
+error_contains = "No such var: lib.q/nope"
+
+[[session.case]]
+name = "missing-namespace"
+form = "zzz.q/nope"
+expect_error = "eval"
+error_contains = "No such namespace: zzz.q"
+
+# ---- require in ns: :as, :refer, both, plain symbol -----------------------------------------------
+
+[[session]]
+name = "t7-ns-require-as"
+
+[[session.case]]
+name = "lib"
+form = "(ns lib.as)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (def v 10) (defn f [x] (+ x 1)) (defn g [] v))"
+expect = "#'lib.as/g"
+
+[[session.case]]
+name = "app-with-alias"
+form = "(ns app.as (:require [lib.as :as l]))"
+expect = "nil"
+
+[[session.case]]
+name = "alias-var-and-call"
+form = "[l/v (l/f 1)]"
+expect = "[10 2]"
+
+[[session.case]]
+name = "full-name-still-works"
+form = "lib.as/v"
+expect = "10"
+
+# A fn body resolves its global names in the namespace that defined it (CLJ1-NS2: a closure
+# keeps its namespace, and a call runs the body there).
+[[session.case]]
+name = "fn-body-resolves-in-its-own-ns"
+form = "(l/g)"
+expect = "10"
+
+[[session]]
+name = "t7-ns-require-refer"
+
+[[session.case]]
+name = "lib"
+form = "(ns lib.rf)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (def a 1) (def b 2) (defn add [x y] (+ x y)))"
+expect = "#'lib.rf/add"
+
+[[session.case]]
+name = "app-with-refer"
+form = "(ns app.rf (:require [lib.rf :refer [a add]]))"
+expect = "nil"
+
+[[session.case]]
+name = "referred-names"
+form = "[a (add a 5)]"
+expect = "[1 6]"
+
+[[session.case]]
+name = "not-referred"
+form = "b"
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: b"
+
+[[session]]
+name = "t7-ns-require-as-and-refer"
+
+[[session.case]]
+name = "lib"
+form = "(ns lib.ar)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (def a 1) (def b 2))"
+expect = "#'lib.ar/b"
+
+[[session.case]]
+name = "app"
+form = "(ns app.ar (:require [lib.ar :as l :refer [a]]))"
+expect = "nil"
+
+[[session.case]]
+name = "both"
+form = "[a l/b l/a]"
+expect = "[1 2 1]"
+
+[[session]]
+name = "t7-ns-require-plain-symbol-and-many-specs"
+
+[[session.case]]
+name = "libs"
+form = "(do (ns lib.p1) (def one 1) (ns lib.p2) (def two 2) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "app"
+form = "(ns app.p (:require lib.p1 [lib.p2 :as p2]))"
+expect = "nil"
+
+[[session.case]]
+name = "full-and-alias"
+form = "[lib.p1/one p2/two]"
+expect = "[1 2]"
+
+[[session]]
+name = "t7-two-require-clauses"
+
+[[session.case]]
+name = "libs"
+form = "(do (ns lib.c1) (def one 1) (ns lib.c2) (def two 2) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "app"
+form = "(ns app.c (:require [lib.c1 :as a]) (:require [lib.c2 :as b]))"
+expect = "nil"
+
+[[session.case]]
+name = "both-aliases"
+form = "[a/one b/two]"
+expect = "[1 2]"
+
+# ---- require as a function ----------------------------------------------------------------------
+
+[[session]]
+name = "t7-require-function"
+
+[[session.case]]
+name = "lib"
+form = "(do (ns lib.rq) (def v 3) (defn g [] :g) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "app"
+form = "(ns app.rq)"
+expect = "nil"
+
+[[session.case]]
+name = "require-quoted-vector"
+form = "(require '[lib.rq :as q])"
+expect = "nil"
+
+[[session.case]]
+name = "alias-works"
+form = "[q/v (q/g)]"
+expect = "[3 :g]"
+
+[[session.case]]
+name = "require-with-refer"
+form = "(require '[lib.rq :refer [v]])"
+expect = "nil"
+
+[[session.case]]
+name = "referred"
+form = "v"
+expect = "3"
+
+[[session.case]]
+name = "require-twice-is-fine"
+form = "(require '[lib.rq :as q])"
+expect = "nil"
+
+[[session.case]]
+name = "require-two-specs-and-a-plain-symbol"
+form = "(require '[lib.rq :as q2] 'lib.rq)"
+expect = "nil"
+
+[[session.case]]
+name = "second-alias"
+form = "q2/v"
+expect = "3"
+
+[[session]]
+name = "t7-refer-sees-redefinition"
+
+[[session.case]]
+name = "lib"
+form = "(do (ns lib.rd) (def v 1) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "app"
+form = "(ns app.rd (:require [lib.rd :refer [v] :as l]))"
+expect = "nil"
+
+[[session.case]]
+name = "before"
+form = "[v l/v]"
+expect = "[1 1]"
+
+[[session.case]]
+name = "redefine-in-lib"
+form = "(do (in-ns 'lib.rd) (def v 2) (in-ns 'app.rd) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "after"
+form = "[v l/v]"
+expect = "[2 2]"
+
+# ---- clojure.string is native: the header is accepted ---------------------------------------------
+
+[[session]]
+name = "t7-native-clojure-string-header"
+
+[[session.case]]
+name = "enter"
+form = "(ns cart.rules (:require [clojure.string :as str]))"
+expect = "nil"
+
+[[session.case]]
+name = "unknown-var-in-it"
+form = "str/no-such-fn"
+expect_error = "eval"
+error_contains = "No such var: str/no-such-fn"
+
+[[session]]
+name = "t7-require-clojure-string"
+
+[[session.case]]
+name = "require"
+form = "(require '[clojure.string :as s])"
+expect = "nil"
+
+[[session.case]]
+name = "unknown-var"
+form = "s/no-such-fn"
+expect_error = "eval"
+error_contains = "No such var: s/no-such-fn"
+
+# ---- a real cartridge header ------------------------------------------------------------------------
+# apps/pet/src/plisp/pet/app.clj: a docstring, then a :require of plain, :as and :refer specs, over
+# namespaces that exist (here made by `ns`, as a cartridge loader will make them).
+
+[[session]]
+name = "t7-cartridge-header"
+
+[[session.case]]
+name = "namespaces-it-needs"
+form = "(do (ns plisp.app) (defn defapp [m] m) (ns plisp.hash) (defn h [x] x) (ns plisp.pet.menu) (def items [1]) (ns plisp.pet.rules) (def rule :r) (ns plisp.pet.view) (def vw :v) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "header"
+form = '(ns plisp.pet.app "Pocket Pet: wiring." (:require [plisp.app :refer [defapp]] [plisp.hash :as hash] [plisp.pet.menu :as menu] [plisp.pet.rules :as rules] [plisp.pet.view :as view]))'
+expect = "nil"
+
+[[session.case]]
+name = "body-uses-aliases-and-refer"
+form = "[(defapp 7) (hash/h 1) menu/items rules/rule view/vw]"
+expect = "[7 1 [1] :r :v]"
+
+# ---- errors -------------------------------------------------------------------------------------
+
+[[case]]
+name = "t7-require-unknown-namespace"
+form = "(require '[nope.x :as n])"
+expect_error = "eval"
+error_contains = "Could not locate nope.x"
+
+[[case]]
+name = "t7-ns-require-unknown-namespace"
+form = "(ns bad.a (:require [nope.y]))"
+expect_error = "eval"
+error_contains = "Could not locate nope.y"
+
+[[session]]
+name = "t7-refer-a-missing-name"
+
+[[session.case]]
+name = "lib"
+form = "(do (ns lib.m) (def have 1) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "refer-lack"
+form = "(require '[lib.m :refer [lack]])"
+expect_error = "eval"
+error_contains = "lack does not exist"
+oracle = "divergence: 75"
+
+[[session]]
+name = "t7-duplicate-alias-in-one-call"
+
+[[session.case]]
+name = "namespaces"
+form = "(do (ns lib.da) (ns lib.db) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "same-alias-twice"
+form = "(ns app.da (:require [lib.da :as a] [lib.db :as a]))"
+expect_error = "eval"
+error_contains = "Alias a already exists"
+oracle = "divergence: 74"
+
+# Known gap (DIVERGENCES row 75): `def` of a referred name shadows the refer silently; Clojure
+# errors `v already refers to: #'lib.sh/v in namespace: app.sh`.
+[[session]]
+name = "t7-def-over-a-refer"
+
+[[session.case]]
+name = "lib"
+form = "(do (ns lib.sh) (def v 1) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "app"
+form = "(ns app.sh (:require [lib.sh :refer [v]]))"
+expect = "nil"
+
+[[session.case]]
+name = "def-over-it"
+form = "(def v 3)"
+expect_error = "eval"
+error_contains = "already refers to"
+pending = "known gap, DIVERGENCES row 75: def does not check refers"
+
+[[case]]
+name = "t7-ns-without-a-name"
+form = "(ns)"
+expect_error = "eval"
+error_contains = "ns requires a namespace name symbol"
+
+[[case]]
+name = "t7-refer-all-is-refused"
+setup = ["(ns lib.all)"]
+form = "(require '[lib.all :refer :all])"
+expect_error = "eval"
+error_contains = ":refer :all is not supported"
+oracle = "divergence: 74"
+
+[[case]]
+name = "t7-refer-clojure-only-is-refused"
+form = "(ns bad.c (:refer-clojure :only [map]))"
+expect_error = "eval"
+error_contains = ":refer-clojure takes only :exclude"
+oracle = "divergence: 74"
+
+[[case]]
+name = "t7-import-is-refused"
+form = "(ns bad.d (:import [java.util Date]))"
+expect_error = "eval"
+error_contains = "Unsupported ns directive :import"
+oracle = "divergence: 74"
+
+[[case]]
+name = "t7-require-is-not-a-value"
+form = "(map require '[a])"
+expect_error = "eval"
+error_contains = "Unable to resolve symbol: require"
+oracle = "divergence: 73"

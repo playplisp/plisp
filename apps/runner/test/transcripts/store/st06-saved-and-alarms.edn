@@ -1,0 +1,17 @@
+;; CRT1-T0 red for CRT1-T2 (apps/runner/CONTRACT.md §10.6-§10.8).
+;; Source: CADR-0058 Decision 4 "A headless alarm" (a refused on-alarm transaction is dropped at
+;; once, with a notice; the next on-alarm starts from the stored :saved) and the Consequences
+;; line (`:saved` for init and :alarm steps comes from the store; an :alarm step ends the model).
+{:app   plisp.saver.app/saver
+ :paths ["apps/runner/test-apps/saver/src"]
+ :store {:k2 4 :other 1}
+ :steps
+ [;; :saved holds the declared keys only.
+  {:alarm {}
+   :expect {:saved {:k2 5} :effects [] :store {:k2 5 :other 1} :carried [] :notices []}}
+  {:alarm {} :store {:refuse :full}
+   :expect {:saved {:k2 6} :store {:k2 5 :other 1} :carried [] :refused [[:k2] :full]
+            :notices [[:sys/store-refused :plisp/saver [:k2] :full]]}}
+  {:alarm {}
+   :expect {:saved {:k2 6} :store {:k2 6 :other 1}}}
+  {:init {} :expect {:model {:k1 nil :k2 6}}}]}

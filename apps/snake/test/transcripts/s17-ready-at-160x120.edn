@@ -1,0 +1,10 @@
+;; SCR1-T1 (docs/plans/screen-160x120.md): Snake stretches (CADR-0197). On 160 x 120 the board is 40 x 29 cells
+;; under the 4 px score line, and the snake starts in its middle. Size comes from :screen, never constants.
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :cx    {:screen {:w 160 :h 120 :depth 1 :layout :tiny}}
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 0 len 3"] [:text 0 8 "head 20,14 dir e turns -"]
+                   [:text 0 16 "board 40x29 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

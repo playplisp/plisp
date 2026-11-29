@@ -1,0 +1,28 @@
+# CORE-7 batch B1 rest (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): `letfn`
+# (`calc-core/src/forms/letfn.rs`). Expectations follow Clojure 1.12; `lab run h1` compares each
+# with Babashka.
+
+[[case]]
+name = "letfn-mutual-recursion"
+form = "(letfn [(ev? [n] (if (zero? n) true (od? (dec n)))) (od? [n] (if (zero? n) false (ev? (dec n))))] [(ev? 10) (od? 7) (ev? 3)])"
+expect = "[true true false]"
+
+[[case]]
+name = "letfn-self-recursion-and-arities"
+form = "(letfn [(fact [n] (if (< n 2) 1 (* n (fact (dec n))))) (f ([] 0) ([x] (inc x)))] [(fact 10) (f) (f 1)])"
+expect = "[3628800 0 2]"
+
+[[case]]
+name = "letfn-closes-over-locals-and-escapes"
+form = "(let [k 10] (let [g (letfn [(add [x] (+ x k)) (twice [x] (add (add x)))] twice)] (g 1)))"
+expect = "21"
+
+[[case]]
+name = "letfn-empty-and-body"
+form = "[(letfn [] 3) (letfn [(f [] 1)] (f) (+ (f) 1))]"
+expect = "[3 2]"
+
+[[case]]
+name = "letfn-not-a-vector"
+form = "(letfn (f [] 1) 2)"
+expect_error = "eval"

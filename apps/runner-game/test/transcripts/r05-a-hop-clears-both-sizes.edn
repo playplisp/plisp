@@ -1,0 +1,41 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §4 ("a small cactus is cleared for 10 of a hop's 13 ticks and a large
+;; one for 8"; 2 sizes (ASK-0046)); CONTRACT.md §4.3 step 2 (a cactus past x 0 is removed), §4.4.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:gap 100000 :cacti [{:x 400 :kind :small}]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1100}}
+  {:event [:frame] :cx {:now 1200}}
+  {:event [:frame] :cx {:now 1300}}
+  {:event [:frame] :cx {:now 1400}}
+  {:event [:frame] :cx {:now 1500}}
+  {:event [:frame] :cx {:now 1600}
+   :expect {:view [[:text 0 0 "st running sc 6 best 0 spd 32"] [:text 0 8 "y 96 vy -96 tick 12 next 1650"] [:text 0 16 "cacti s16"] [:text 0 24 "dist 384 gap 99616 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1650}
+   :expect {:view [[:text 0 0 "st running sc 6 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 13 next 1700"] [:text 0 16 "cacti -"] [:text 0 24 "dist 416 gap 99584 ground 52 fits yes"]]}}
+  ;; A large cactus, the hop at the right moment: cleared.
+  {:event [:harness/merge {:cacti [{:x 400 :kind :large}]}]}
+  {:event [:key :k/d1] :cx {:now 1660}}
+  {:event [:frame] :cx {:now 1700}}
+  {:event [:frame] :cx {:now 1800}}
+  {:event [:frame] :cx {:now 1900}}
+  {:event [:frame] :cx {:now 2000}}
+  {:event [:frame] :cx {:now 2100}}
+  {:event [:frame] :cx {:now 2200}}
+  {:event [:frame] :cx {:now 2300}
+   :expect {:view [[:text 0 0 "st running sc 13 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 26 next 2350"] [:text 0 16 "cacti -"] [:text 0 24 "dist 832 gap 99168 ground 52 fits yes"]]}}
+  ;; A large cactus, the hop one tick too early: it lands on the way down.
+  {:event [:harness/merge {:cacti [{:x 440 :kind :large}]}]}
+  {:event [:key :k/d1] :cx {:now 2310}}
+  {:event [:frame] :cx {:now 2400}}
+  {:event [:frame] :cx {:now 2500}}
+  {:event [:frame] :cx {:now 2600}}
+  {:event [:frame] :cx {:now 2700}}
+  {:event [:frame] :cx {:now 2800}
+   :expect {:view [[:text 0 0 "st running sc 18 best 0 spd 32"] [:text 0 8 "y 240 vy -64 tick 36 next 2850"] [:text 0 16 "cacti l120"] [:text 0 24 "dist 1152 gap 98848 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 2850}
+   :expect {:effects [[:store/put :runner/save {:v 1 :best 18}]]
+            :view [[:text 0 0 "st dead sc 18 best 18 spd 32"] [:text 0 8 "y 176 vy -80 tick 37 next -"] [:text 0 16 "cacti l88"] [:text 0 24 "dist 1184 gap 98816 ground 52 fits yes"]]}}]}

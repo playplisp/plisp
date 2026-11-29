@@ -1,0 +1,423 @@
+# Printing (CADR-0129) and exceptions (CADR-0130). Every expected value was taken from `bb`.
+
+[[case]]
+name = "print-01"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (with-out-str (println "hi" 1 \a [1 "x" \b] {:a "q"} nil)))'
+expect = '["hi 1 a [1 x b] {:a q} nil"]'
+
+[[case]]
+name = "print-02"
+setup = ["(require '[clojure.string :as str])"]
+form = '''(str/split-lines (with-out-str (prn "hi" \a [1 "x" \b] {:a "q"} nil :k 'sym)))'''
+expect = '["\"hi\" \\a [1 \"x\" \\b] {:a \"q\"} nil :k sym"]'
+
+[[case]]
+name = "print-03"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (with-out-str (print "a" "b") (print \space) (pr "c") (newline) (flush)))'
+expect = '["a b \"c\""]'
+
+[[case]]
+name = "print-04"
+setup = ["(require '[clojure.string :as str])"]
+form = '(with-out-str)'
+expect = '""'
+
+[[case]]
+name = "print-05"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (with-out-str (println)))'
+expect = '[]'
+
+[[case]]
+name = "print-06"
+setup = ["(require '[clojure.string :as str])"]
+form = '''(str/split-lines (with-out-str (println (map inc [1 2]) (list) #{} '(a "b"))))'''
+expect = '["(2 3) () #{} (a b)"]'
+
+[[case]]
+name = "print-07"
+setup = ["(require '[clojure.string :as str])"]
+form = '(with-out-str (print nil) (print [nil]))'
+expect = '"nil[nil]"'
+
+[[case]]
+name = "print-08"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (with-out-str (println (seq "ab")) (prn (seq "ab"))))'
+expect = '["(a b)" "(\\a \\b)"]'
+
+[[case]]
+name = "print-09"
+setup = ["(require '[clojure.string :as str])"]
+form = '(with-out-str (doseq [i (range 3)] (print i)))'
+expect = '"012"'
+
+[[case]]
+name = "print-10"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (with-out-str (println (with-out-str (print "in"))) (print "out")))'
+expect = '["in" "out"]'
+
+[[case]]
+name = "print-11"
+setup = ["(require '[clojure.string :as str])"]
+form = '(let [x 3] (with-out-str (print x (* x x))))'
+expect = '"3 9"'
+
+[[case]]
+name = "print-12"
+setup = ["(require '[clojure.string :as str])"]
+form = '[(print-str "a" \b) (str/trim (println-str 1)) (str/trim (prn-str "a" 1)) (pr-str "a")]'
+expect = '["a b" "1" "\"a\" 1" "\"a\""]'
+
+[[case]]
+name = "print-13"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (println-str "a\tb\nc"))'
+expect = '["a\tb" "c"]'
+
+[[case]]
+name = "print-14"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines (str (with-out-str (prn 1/2 {:k [1 {:s "t"}]}))))'
+expect = '["1/2 {:k [1 {:s \"t\"}]}"]'
+
+[[case]]
+name = "print-15"
+setup = ["(require '[clojure.string :as str])"]
+form = '(nil? (println-str))'
+expect = 'false'
+
+[[case]]
+name = "print-16"
+setup = ["(require '[clojure.string :as str])"]
+form = '(let [f (fn [] (print "x") 5)] [(with-out-str (f)) 1])'
+expect = '["x" 1]'
+
+[[case]]
+name = "print-17"
+setup = ["(require '[clojure.string :as str])"]
+form = '''(str/split-lines (with-out-str (println 'a :b "c\"d") (prn "c\"d\\")))'''
+expect = '["a :b c\"d" "\"c\\\"d\\\\\""]'
+
+[[case]]
+name = "try-01"
+form = '(try 1 (catch Exception e 2))'
+expect = '1'
+
+[[case]]
+name = "try-02"
+form = '(try)'
+expect = 'nil'
+
+[[case]]
+name = "try-03"
+form = '(try 1 2 (finally 3))'
+expect = '2'
+
+[[case]]
+name = "try-04"
+form = '(try (/ 1 0) (catch ArithmeticException e (ex-message e)))'
+expect = '"Divide by zero"'
+
+[[case]]
+name = "try-05"
+form = '(try (/ 1 0) (catch Exception e (str e)))'
+expect = '"java.lang.ArithmeticException: Divide by zero"'
+
+[[case]]
+name = "try-06"
+form = '(try (/ 1 0) (catch IllegalArgumentException e :no) (catch RuntimeException e :yes))'
+expect = ':yes'
+
+[[case]]
+name = "try-07"
+form = '(try (throw (ex-info "boom" {:a 1})) (catch clojure.lang.ExceptionInfo e [(ex-message e) (ex-data e) (str e)]))'
+expect = '["boom" {:a 1} "clojure.lang.ExceptionInfo: boom {:a 1}"]'
+
+[[case]]
+name = "try-08"
+form = '(try (throw (ex-info "boom" {:a 1})) (catch Exception e (:a (ex-data e))))'
+expect = '1'
+
+[[case]]
+name = "try-09"
+form = '(try (throw (Exception. "x")) (catch IllegalArgumentException e 1) (catch Exception e (str e)))'
+expect = '"java.lang.Exception: x"'
+
+[[case]]
+name = "try-10"
+form = '(try (throw (IllegalArgumentException. "bad")) (catch IllegalArgumentException e (.getMessage e)))'
+expect = '"bad"'
+
+[[case]]
+name = "try-11"
+form = '(try (throw (NumberFormatException. "n")) (catch IllegalArgumentException e [(.getMessage e) (str e)]))'
+expect = '["n" "java.lang.NumberFormatException: n"]'
+
+[[case]]
+name = "try-12"
+form = '(try (throw (RuntimeException.)) (catch Exception e [(ex-message e) (str e)]))'
+expect = '[nil "java.lang.RuntimeException"]'
+
+[[case]]
+name = "try-13"
+form = '(try (throw (ex-info "m" {} (Exception. "c"))) (catch Exception e (ex-message (ex-cause e))))'
+expect = '"c"'
+
+[[case]]
+name = "try-14"
+form = '(try (throw (RuntimeException. "a" (Exception. "b"))) (catch Exception e (.getMessage (.getCause e))))'
+expect = '"b"'
+
+[[case]]
+name = "try-15"
+form = '[(ex-message 1) (ex-data nil) (ex-cause "a") (ex-data (Exception. "x"))]'
+expect = '[nil nil nil nil]'
+
+[[case]]
+name = "try-16"
+form = '(try (throw (Error. "e")) (catch Exception e 1) (catch Throwable t (ex-message t)))'
+expect = '"e"'
+
+[[case]]
+name = "try-17"
+form = '(try (throw (AssertionError. "e")) (catch Error t :err))'
+expect = ':err'
+
+[[case]]
+name = "try-18"
+form = '(let [a (atom [])] (try (swap! a conj 1) (throw (Exception. "x")) (catch Exception e (swap! a conj 2)) (finally (swap! a conj 3))) @a)'
+expect = '[1 2 3]'
+
+[[case]]
+name = "try-19"
+form = '(let [a (atom [])] [(try (swap! a conj 1) :v (finally (swap! a conj 2))) @a])'
+expect = '[:v [1 2]]'
+
+[[case]]
+name = "try-20"
+form = '(try (try (throw (ex-info "a" {:k 1})) (finally (try (throw (Exception. "b")) (catch Exception e nil)))) (catch Exception e (ex-data e)))'
+expect = '{:k 1}'
+
+[[case]]
+name = "try-21"
+form = '(try (try (throw (ex-info "a" {:k 1})) (catch ArithmeticException e :no)) (catch Exception e (ex-data e)))'
+expect = '{:k 1}'
+
+[[case]]
+name = "try-22"
+form = '(try (try (throw (ex-info "a" {:k 1})) (catch Exception e (throw (ex-info "b" {:was (ex-data e)} e)))) (catch Exception e [(ex-message e) (ex-data e) (ex-message (ex-cause e))]))'
+expect = '["b" {:was {:k 1}} "a"]'
+
+[[case]]
+name = "try-23"
+form = '(try (try (throw (ex-info "a" {:k 1})) (catch Exception e (throw e))) (catch Exception e (ex-data e)))'
+expect = '{:k 1}'
+
+[[case]]
+name = "try-24"
+form = '(try (try (throw (Exception. "a")) (finally (throw (Exception. "b")))) (catch Exception e (ex-message e)))'
+expect = '"b"'
+
+[[case]]
+name = "try-25"
+form = '(try ((fn [x] x)) (catch clojure.lang.ArityException e :arity))'
+expect = ':arity'
+
+[[case]]
+name = "try-26"
+form = '(try (nth [1 2] 5) (catch IndexOutOfBoundsException e :index))'
+expect = ':index'
+
+[[case]]
+name = "try-27"
+form = '(try (subs "abc" 5) (catch IndexOutOfBoundsException e :index))'
+expect = ':index'
+
+[[case]]
+name = "try-28"
+form = '(try (+ 1 "a") (catch ClassCastException e :cast))'
+expect = ':cast'
+
+[[case]]
+name = "try-29"
+form = '(try (+ 1 :a) (catch Exception e :any))'
+expect = ':any'
+
+[[case]]
+name = "try-30"
+form = '(try (1 2) (catch ClassCastException e :cast))'
+expect = ':cast'
+
+[[case]]
+name = "try-31"
+form = '(try (first 5) (catch IllegalArgumentException e :seq))'
+expect = ':seq'
+
+[[case]]
+name = "try-32"
+form = '(try (throw 1) (catch ClassCastException e :cast))'
+expect = ':cast'
+
+[[case]]
+name = "try-33"
+form = '(try (throw nil) (catch NullPointerException e :null))'
+expect = ':null'
+
+[[case]]
+name = "try-34"
+form = '(ex-data (ex-info "x" nil))'
+expect = '{}'
+
+[[case]]
+name = "try-35"
+form = '(try (pop []) (catch IllegalStateException e :empty))'
+expect = ':empty'
+
+[[case]]
+name = "try-36"
+form = '(try (case 5 1 2) (catch IllegalArgumentException e (ex-message e)))'
+expect = '"No matching clause: 5"'
+
+[[case]]
+name = "try-37"
+form = '(try (assoc [1] 5 1) (catch IndexOutOfBoundsException e :index))'
+expect = ':index'
+
+[[case]]
+name = "try-38"
+form = '(let [x 1] (try (throw (Exception. "q")) (catch Exception x (ex-message x))))'
+expect = '"q"'
+
+[[case]]
+name = "try-39"
+form = '(let [e 1] [(try (/ 1 0) (catch Exception e :c)) e])'
+expect = '[:c 1]'
+
+[[case]]
+name = "try-40"
+form = '((fn [xs] (try (reduce + xs) (throw (ex-info "x" {})) (catch Exception e (count xs)))) (range 10))'
+expect = '10'
+
+[[case]]
+name = "try-41"
+form = '((fn [xs] (try (reduce + xs) (finally (count xs)))) (map inc [1 2 3]))'
+expect = '9'
+
+[[case]]
+name = "try-42"
+form = '(loop [n 0] (if (< n 3) (recur (try (if (odd? n) (throw (Exception. "o")) (inc n)) (catch Exception e (+ n 1)))) n))'
+expect = '3'
+
+[[case]]
+name = "try-43"
+form = '(mapv (fn [x] (try (/ 6 x) (catch ArithmeticException e :inf))) [1 0 3])'
+expect = '[6 :inf 2]'
+
+[[case]]
+name = "try-44"
+form = '(try (doall (map (fn [x] (/ 1 x)) [1 0])) (catch Exception e :lazy))'
+expect = ':lazy'
+
+[[case]]
+name = "try-45"
+form = '(try (swap! (atom 1) (fn [x] (throw (ex-info "s" {:x x})))) (catch Exception e (ex-data e)))'
+expect = '{:x 1}'
+
+[[case]]
+name = "try-46"
+form = '(let [f (fn [] (throw (ex-info "in" {:d 1})))] (try (f) (catch Exception e (ex-data e))))'
+expect = '{:d 1}'
+
+[[case]]
+name = "try-47"
+form = '(= (ex-info "a" {}) (ex-info "a" {}))'
+expect = 'false'
+
+[[case]]
+name = "try-48"
+form = '(let [e (ex-info "a" {})] (= e e))'
+expect = 'true'
+
+[[case]]
+name = "try-49"
+form = '(try (throw (ex-info "" {:a 1})) (catch Exception e [(ex-message e) (ex-data e)]))'
+expect = '["" {:a 1}]'
+
+[[case]]
+name = "try-50"
+form = '(try (throw (ex-info nil {:a 1})) (catch Exception e [(ex-message e) (ex-data e)]))'
+expect = '[nil {:a 1}]'
+
+[[case]]
+name = "try-51"
+form = '(with-out-str (try (print "a") (throw (Exception. "x")) (catch Exception e (print (ex-message e)))))'
+expect = '"ax"'
+
+[[case]]
+name = "try-52"
+form = '(try (with-out-str (print "lost") (throw (Exception. "x"))) (catch Exception e (with-out-str (print "kept"))))'
+expect = '"kept"'
+
+[[case]]
+name = "try-53"
+form = '(throw (ex-info "top" {:a 1}))'
+expect_error = "eval"
+
+[[case]]
+name = "try-54"
+form = '(throw 1)'
+expect_error = "eval"
+
+[[case]]
+name = "try-55"
+form = '(throw)'
+expect_error = "eval"
+
+[[case]]
+name = "try-56"
+form = '(try (throw (Exception. "x")) (catch ArithmeticException e 1))'
+expect_error = "eval"
+
+[[case]]
+name = "try-57"
+form = '(try (throw (Exception. "x")) (finally 1))'
+expect_error = "eval"
+
+[[case]]
+name = "try-58"
+form = '(try 1 (catch NoSuchThing e 2))'
+expect_error = "eval"
+
+[[case]]
+name = "try-59"
+form = '(try 1 (finally 2) (catch Exception e 3))'
+expect_error = "eval"
+
+[[case]]
+name = "try-60"
+form = '(loop [n 0] (try (recur 1) (catch Exception e :x)))'
+expect_error = "eval"
+
+[[case]]
+name = "try-61"
+form = '(loop [n 0] (try (/ 1 0) (catch Exception e (recur 1))))'
+expect_error = "eval"
+
+[[case]]
+name = "try-62"
+form = '(with-out-str (throw (Exception. "x")))'
+expect_error = "eval"
+
+[[case]]
+name = "try-63"
+form = '(catch 1)'
+expect_error = "eval"
+
+[[case]]
+name = "try-64"
+form = '(.getMessage nil)'
+expect_error = "eval"

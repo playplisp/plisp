@@ -1,0 +1,111 @@
+# CORE-7 batch B2, part 2 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): `sequential?`
+# `counted?` `find` `tree-seq` `flatten` `partitionv` `partitionv-all` `splitv-at` `bounded-count`
+# `random-sample` `shuffle` `rseq` `replace` `trampoline` `array-map`
+# (`calc-core/src/corelib/seqmore.rs`). Expectations follow Clojure 1.12; `lab run h1` compares
+# each with Babashka. Random results are checked by their shape only.
+
+[[case]]
+name = "b2b-sequential"
+form = "(mapv sequential? [[1] '(1) (map inc [1]) {} #{} \"ab\" nil 1])"
+expect = "[true true true false false false false false]"
+
+[[case]]
+name = "b2b-counted"
+form = "(mapv counted? [[1] '(1) {} #{} (map inc [1]) \"ab\" nil])"
+expect = "[true true true true false false false]"
+
+[[case]]
+name = "b2b-find"
+form = "[(find {:a 1 :b nil} :a) (find {:a 1 :b nil} :b) (find {:a 1} :c) (find [:x :y] 1) (find [:x] 5) (find nil :a)]"
+expect = "[[:a 1] [:b nil] nil [1 :y] nil nil]"
+
+[[case]]
+name = "b2b-tree-seq"
+form = "(tree-seq sequential? seq [1 [2 [3]] 4])"
+expect = "([1 [2 [3]] 4] 1 [2 [3]] 2 [3] 3 4)"
+
+[[case]]
+name = "b2b-tree-seq-maps"
+form = "(map :id (tree-seq :kids :kids {:id 1 :kids [{:id 2} {:id 3 :kids [{:id 4}]}]}))"
+expect = "(1 2 3 4)"
+
+[[case]]
+name = "b2b-tree-seq-is-lazy"
+form = "(take 4 (tree-seq (constantly true) (fn [n] [(inc n) (dec n)]) 0))"
+expect = "(0 1 2 3)"
+
+[[case]]
+name = "b2b-flatten"
+form = "[(flatten [1 [2 [3 [4]]] '(5 (6)) []]) (flatten nil) (flatten 5) (flatten {:a 1}) (flatten [{:a [1]}])]"
+expect = "[(1 2 3 4 5 6) () () () ({:a [1]})]"
+
+[[case]]
+name = "b2b-partitionv"
+form = "[(partitionv 2 [1 2 3 4 5]) (partitionv 2 1 [1 2 3]) (partitionv 2 2 [0] [1 2 3])]"
+expect = "[([1 2] [3 4]) ([1 2] [2 3]) ([1 2] [3 0])]"
+
+[[case]]
+name = "b2b-partitionv-all"
+form = "[(partitionv-all 2 [1 2 3 4 5]) (partitionv-all 2 1 [1 2 3]) (vector? (first (partitionv-all 2 [1])))]"
+expect = "[([1 2] [3 4] [5]) ([1 2] [2 3] [3]) true]"
+
+[[case]]
+name = "b2b-splitv-at"
+form = "[(splitv-at 2 [1 2 3 4]) (splitv-at 9 '(1 2)) (vector? (first (splitv-at 1 '(1 2))))]"
+expect = "[[[1 2] (3 4)] [[1 2] ()] true]"
+
+[[case]]
+name = "b2b-bounded-count"
+form = "[(bounded-count 3 (range)) (bounded-count 3 [1 2 3 4 5]) (bounded-count 10 (map inc [1 2])) (bounded-count 2 nil)]"
+expect = "[3 5 2 0]"
+
+[[case]]
+name = "b2b-random-sample"
+form = "[(random-sample 1 [1 2 3]) (random-sample 0 [1 2 3]) (every? #{1 2 3} (random-sample 0.5 [1 2 3]))]"
+expect = "[(1 2 3) () true]"
+
+[[case]]
+name = "b2b-shuffle"
+form = "(let [s (shuffle (range 10))] [(vector? s) (count s) (sort s) (shuffle [])])"
+expect = "[true 10 (0 1 2 3 4 5 6 7 8 9) []]"
+
+[[case]]
+name = "b2b-shuffle-not-a-collection"
+form = "(shuffle 5)"
+expect_error = "eval"
+
+[[case]]
+name = "b2b-rseq"
+form = "[(rseq [1 2 3]) (rseq [])]"
+expect = "[(3 2 1) nil]"
+
+[[case]]
+name = "b2b-rseq-of-a-list"
+form = "(rseq '(1 2))"
+expect_error = "eval"
+
+[[case]]
+name = "b2b-replace"
+form = "[(replace {1 :one 3 nil} [1 2 3]) (replace [:a :b :c] [0 2 5]) (replace {:x 1} '(:x :y))]"
+expect = "[[:one 2 nil] [:a :c 5] (1 :y)]"
+
+[[case]]
+name = "b2b-trampoline"
+setup = ["(declare od?)", "(defn ev? [n] (if (zero? n) true (fn [] (od? (dec n)))))", "(defn od? [n] (if (zero? n) false (fn [] (ev? (dec n)))))"]
+form = "[(trampoline ev? 10000) (trampoline od? 7) (trampoline + 1 2)]"
+expect = "[true true 3]"
+
+[[case]]
+name = "b2b-array-map"
+form = "[(array-map :b 1 :a 2) (array-map) (array-map :a 1 :a 2)]"
+expect = "[{:b 1, :a 2} {} {:a 2}]"
+
+[[case]]
+name = "b2b-tree-seq-long-chain"
+form = "(count (tree-seq (constantly true) (fn [x] (if (< x 3000) [(inc x)] [])) 0))"
+expect = "3001"
+
+[[case]]
+name = "b2b-shuffle-nil"
+form = "(shuffle nil)"
+expect_error = "eval"

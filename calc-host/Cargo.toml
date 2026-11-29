@@ -1,0 +1,10 @@
+[package]
+name = "calc-host"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+calc-core = { workspace = true }
+# For `screen_text` (--keys prints the same text the screen shows).
+calc-device = { workspace = true }

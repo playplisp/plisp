@@ -1,0 +1,10 @@
+;; APR2-T0 red for APR2-T1. Source: keys.rs primary(): Mul/Div/Add/Sub -> Operator("*" "/" "+" "-")
+;; (the bare Clojure symbol; the editor adds the space, §12.3 rule 1).
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/add] :expect {:model {:keys/shift? false :harness/intents [[:op "+"]]}}}
+  {:event [:key :k/sub] :expect {:model {:keys/shift? false :harness/intents [[:op "-"]]}}}
+  {:event [:key :k/mul] :expect {:model {:keys/shift? false :harness/intents [[:op "*"]]}}}
+  {:event [:key :k/div] :expect {:model {:keys/shift? false :harness/intents [[:op "/"]]}}}]}

@@ -1,0 +1,18 @@
+# Dynamic var leftovers (CADR-0166): with-local-vars, with-bindings, with-bindings*, bound-fn,
+# bound-fn*, get-thread-bindings. Expectations follow Clojure 1.12; `lab run h1` compares each
+# with Babashka.
+
+[[case]]
+name = "with-local-vars"
+form = "(with-local-vars [x 1 y 2] (var-set x 5) [(var-get x) @y (var? x)])"
+expect = "[5 2 true]"
+
+[[case]]
+name = "with-bindings-and-bound-fn"
+form = "(do (def ^:dynamic *z* 1) [((binding [*z* 2] (bound-fn [] *z*))) ((binding [*z* 3] (bound-fn* (fn [a] [a *z*]))) 9) (with-bindings {(var *z*) 7} *z*) (binding [*z* 4] (get (get-thread-bindings) (var *z*))) (with-bindings* {(var *z*) 8} (fn [a] [a *z*]) 1) *z*])"
+expect = "[2 [9 3] 7 4 [1 8] 1]"
+
+[[case]]
+name = "bound-fn-args-and-frames-popped-on-throw"
+form = "(do (def ^:dynamic *q* 1) (let [f (binding [*q* 2] (bound-fn [x] (+ x *q*)))] [(f 10) (try (with-bindings* {(var *q*) 5} (fn [] (throw (ex-info \"boom\" {})))) (catch Exception e *q*))]))"
+expect = "[12 1]"

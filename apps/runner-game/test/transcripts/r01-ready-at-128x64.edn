@@ -1,0 +1,9 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §2 (the ground at h − 12 (ASK-0046), the runner at x 12) and §3
+;; ("Ready"); CONTRACT.md §2, §4.1.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 52 fits yes"]]}}]}

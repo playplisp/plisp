@@ -1,0 +1,504 @@
+# Lane J1 (clj-apps-1): forms. CLJ1-T4 writes the binding-form cases (`do`, `let`, `loop`, `recur`);
+# later J1 tasks add theirs below. Expected values come from `bb tools/oracle.bb`.
+# Rules (CONTRACTS.md §17.8): forms with `"` are TOML literal strings; brackets inside strings and
+# comments balance; a `;` comment runs to the end of the form.
+
+[[case]]
+name = "j1-do-empty"
+form = "(do)"
+expect = "nil"
+
+[[case]]
+name = "j1-do-last-value"
+form = "(do 1 2 3)"
+expect = "3"
+
+[[case]]
+name = "j1-do-def-then-use"
+form = "(do (def j1z 10) (inc j1z))"
+expect = "11"
+
+[[case]]
+name = "j1-let-sequential"
+form = "(let [a 1 b (+ a 1)] (* a b))"
+expect = "2"
+
+[[case]]
+name = "j1-let-empty-bindings"
+form = "(let [] 5)"
+expect = "5"
+
+[[case]]
+name = "j1-let-empty-body"
+form = "(let [a 1])"
+expect = "nil"
+
+[[case]]
+name = "j1-let-rebind-same-name"
+form = "(let [a 1 a (inc a)] a)"
+expect = "2"
+
+[[case]]
+name = "j1-let-shadow-inner"
+form = "(let [x 1] [(let [x 2] x) x])"
+expect = "[2 1]"
+
+[[case]]
+name = "j1-let-closure-captures"
+form = "(let [k 3 f (fn [x] (* x k))] (f 4))"
+expect = "12"
+
+[[case]]
+name = "j1-let-odd-bindings"
+form = "(let [a 1 b] a)"
+expect_error = "eval"
+error_contains = "even number"
+
+[[case]]
+name = "j1-let-not-a-vector"
+form = "(let a 1)"
+expect_error = "eval"
+error_contains = "vector"
+
+[[case]]
+name = "j1-let-bad-pattern"
+form = "(let [1 2] 3)"
+expect_error = "eval"
+
+[[case]]
+name = "j1-loop-sum"
+form = "(loop [i 5 acc 0] (if (zero? i) acc (recur (dec i) (+ acc i))))"
+expect = "15"
+
+[[case]]
+name = "j1-loop-no-bindings"
+form = "(loop [] 1)"
+expect = "1"
+
+[[case]]
+name = "j1-loop-100k-constant-stack"
+form = "(loop [i 100000 n 0] (if (zero? i) n (recur (dec i) (inc n))))"
+expect = "100000"
+
+[[case]]
+name = "j1-loop-recur-through-let-and-do"
+form = "(loop [x 3] (let [y x] (do (if (zero? y) :done (recur (dec y))))))"
+expect = ":done"
+
+[[case]]
+name = "j1-loop-recur-wrong-count"
+form = "(loop [i 0] (recur 1 2))"
+expect_error = "eval"
+error_contains = "Mismatched argument count to recur"
+
+[[case]]
+name = "j1-loop-recur-not-tail"
+form = "(loop [i 0] (+ 1 (recur 1)))"
+expect_error = "eval"
+error_contains = "Can only recur from tail position"
+
+[[case]]
+name = "j1-recur-in-fn"
+form = "((fn [n acc] (if (zero? n) acc (recur (dec n) (+ acc n)))) 1000 0)"
+expect = "500500"
+
+[[case]]
+name = "j1-recur-fn-wrong-count"
+form = "((fn [n] (recur 1 2)) 1)"
+expect_error = "eval"
+error_contains = "Mismatched argument count to recur"
+
+[[case]]
+name = "j1-recur-top-level"
+form = "(recur 1)"
+expect_error = "eval"
+error_contains = "Can only recur from tail position"
+
+[[case]]
+name = "j1-recur-in-let-top-level"
+form = "(let [a 1] (recur 1))"
+expect_error = "eval"
+error_contains = "Can only recur from tail position"
+
+# ---- CLJ1-T5: conditionals and threading ----
+
+[[case]]
+name = "j1-when-true-last-value"
+form = "(when 0 1 2)"
+expect = "2"
+
+[[case]]
+name = "j1-when-false-nil"
+form = "(when false :no)"
+expect = "nil"
+
+[[case]]
+name = "j1-when-skips-body"
+form = "(do (def j1e 0) (when false (def j1e 1)) j1e)"
+expect = "0"
+
+[[case]]
+name = "j1-when-not"
+form = "[(when-not false 1 2) (when-not 1 2)]"
+expect = "[2 nil]"
+
+[[case]]
+name = "j1-cond-first-true"
+form = "(cond false 1 true 2 true 3)"
+expect = "2"
+
+[[case]]
+name = "j1-cond-else"
+form = "(cond nil 1 false 2 :else 3)"
+expect = "3"
+
+[[case]]
+name = "j1-cond-no-match-and-empty"
+form = "[(cond false 1) (cond)]"
+expect = "[nil nil]"
+
+[[case]]
+name = "j1-cond-odd-forms"
+form = "(cond true)"
+expect_error = "eval"
+error_contains = "even number of forms"
+
+[[case]]
+name = "j1-cond-lazy"
+form = "(do (def j1f 0) (cond true 1 (def j1f 1) 2) j1f)"
+expect = "0"
+
+[[case]]
+name = "j1-cond-recur-in-tail"
+form = "(loop [i 3] (cond (zero? i) :done :else (recur (dec i))))"
+expect = ":done"
+
+[[case]]
+name = "j1-and-or-empty"
+form = "[(and) (or)]"
+expect = "[true nil]"
+
+[[case]]
+name = "j1-and-values"
+form = "[(and 1) (and 1 2 3) (and 1 nil 3) (and 1 false 3)]"
+expect = "[1 3 nil false]"
+
+[[case]]
+name = "j1-or-values"
+form = "[(or nil false 3) (or nil false) (or 1 2)]"
+expect = "[3 false 1]"
+
+[[case]]
+name = "j1-and-or-short-circuit"
+form = "(do (def j1c 0) (or 1 (def j1c 1)) (and nil (def j1c 2)) j1c)"
+expect = "0"
+
+[[case]]
+name = "j1-if-let"
+form = "[(if-let [x 5] (inc x) :no) (if-let [x nil] 1 :no) (if-let [x false] 1) (if-let [x 0] x 9)]"
+expect = "[6 :no nil 0]"
+
+[[case]]
+name = "j1-if-let-else-not-bound"
+form = "(let [x :outer] (if-let [x nil] :then x))"
+expect = ":outer"
+
+[[case]]
+name = "j1-if-let-bad-binding"
+form = "(if-let [x 1 y 2] x)"
+expect_error = "eval"
+error_contains = "exactly 2 forms in binding vector"
+
+[[case]]
+name = "j1-when-let"
+form = "[(when-let [x 3] (inc x) (* x 2)) (when-let [x nil] 1) (when-let [x 3])]"
+expect = "[6 nil nil]"
+
+[[case]]
+name = "j1-thread-first"
+form = "[(-> 5) (-> 4 dec) (-> 5 inc (+ 3)) (-> 10 (- 3) (- 2))]"
+expect = "[5 3 9 5]"
+
+[[case]]
+name = "j1-thread-last"
+form = "[(->> 5) (->> 10 (- 3) (- 2)) (->> 1 (- 5)) (-> 1 (- 5))]"
+expect = "[5 9 4 -4]"
+
+[[case]]
+name = "j1-thread-keyword-as-value"
+form = "[(-> :a (= :a)) (-> :a (= :b)) (->> 1 (= 1))]"
+expect = "[true false true]"
+
+[[case]]
+name = "j1-thread-keyword-step"
+form = "(-> {:a 1} :a)"
+expect = "1"
+pending = "blocked by T10 (keywords as functions)"
+
+[[case]]
+name = "j1-thread-long-chain-works"
+form = "(-> 1 inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc inc)"
+expect = "52"
+
+# A threaded form nests `nest(x) + steps` deep; `thread` refuses past the reader's limit of 256
+# (stack overflow, kind "stack"). Clojure has no such limit, so the oracle is skipped. DIVERGENCES
+# row 54. More than 256 steps.
+[[case]]
+name = "j1-thread-too-deep-refused"
+form = "(-> 1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -)"
+expect_error = "stack"
+oracle = "divergence: 54"
+
+[[case]]
+name = "j1-thread-recur-in-tail"
+form = "(loop [i 3 acc 0] (if (zero? i) acc (recur (dec i) (-> acc (+ i)))))"
+expect = "6"
+
+[[case]]
+name = "j1-case-keyword-default"
+form = "[(case :b :a 1 :b 2 3) (case :z :a 1 :b 2 3)]"
+expect = "[2 3]"
+
+[[case]]
+name = "j1-case-number-string"
+form = '[(case 2 1 :a 2 :b) (case "x" "x" 1 2) (case 5 1 :a 2 :b :default)]'
+expect = "[:b 1 :default]"
+
+[[case]]
+name = "j1-case-grouped"
+form = "[(case 2 (1 2 3) :low 9 :high :none) (case 9 (1 2 3) :low 9 :high :none) (case 7 (1 2 3) :low 9 :high :none)]"
+expect = "[:low :high :none]"
+
+[[case]]
+name = "j1-case-literals"
+form = "[(case 'a a 1 2) (case nil nil :nil :other) (case [1 2] [1 2] :v :n)]"
+expect = "[1 :nil :v]"
+
+[[case]]
+name = "j1-case-evaluates-once"
+form = "(do (def j1k 0) (case (do (def j1k (inc j1k)) :b) :a 1 :b 2 3) j1k)"
+expect = "1"
+
+[[case]]
+name = "j1-case-no-match-error"
+form = "(case 9 1 :a)"
+expect_error = "eval"
+error_contains = "No matching clause: 9"
+
+[[case]]
+name = "j1-case-no-clauses-error"
+form = "(case 1)"
+expect_error = "eval"
+error_contains = "No matching clause: 1"
+
+# ---- CLJ1-T21: `for`, `doseq`, `dotimes`, multi-arity `fn` ----
+# Side effects are checked through an atom. Laziness cases use `iterate`, which Clojure does not
+# chunk (a vector or a `range` would realise 32 items at once in Clojure, CONTRACTS §17.6).
+
+[[case]]
+name = "j1-for-basic"
+form = "(for [x [1 2 3]] (* x x))"
+expect = "(1 4 9)"
+
+[[case]]
+name = "j1-for-nested"
+form = "(for [x [1 2] y [:a :b]] [x y])"
+expect = "([1 :a] [1 :b] [2 :a] [2 :b])"
+
+[[case]]
+name = "j1-for-inner-sees-outer"
+form = "(for [x (range 4) y (range x) :when (= 1 (- x y))] [x y])"
+expect = "([1 0] [2 1] [3 2])"
+
+[[case]]
+name = "j1-for-let"
+form = "(for [x [1 2] :let [y x z (+ y 1)]] [x y z])"
+expect = "([1 1 2] [2 2 3])"
+
+[[case]]
+name = "j1-for-when"
+form = "(for [x (range 8) :when (some (fn [k] (= k x)) [1 4 6])] (* 10 x))"
+expect = "(10 40 60)"
+
+[[case]]
+name = "j1-for-modifiers-on-each-level"
+form = "(for [x [1 2] :when true y [x] :let [z (+ y 1)] :when (= z 2)] z)"
+expect = "(2)"
+
+[[case]]
+name = "j1-for-while-outer-stops-all"
+form = "(for [x (range 10) :while (some (fn [k] (= k x)) [0 1 2]) y [1 2]] [x y])"
+expect = "([0 1] [0 2] [1 1] [1 2] [2 1] [2 2])"
+
+[[case]]
+name = "j1-for-while-inner-stops-inner"
+form = "(for [x (range 3) y (range 3) :while (some (fn [k] (= k y)) (range x))] [x y])"
+expect = "([1 0] [2 0] [2 1])"
+
+[[case]]
+name = "j1-for-is-lazy"
+form = "(let [a (atom 0) s (for [x [1 2 3]] (swap! a inc))] @a)"
+expect = "0"
+
+[[case]]
+name = "j1-for-realises-one-at-a-time"
+form = "(let [a (atom 0) s (for [x (iterate inc 0)] (swap! a inc))] [(first s) @a (first (rest s)) @a])"
+expect = "[1 1 2 2]"
+
+[[case]]
+name = "j1-for-infinite-input"
+form = "(take 4 (for [x (iterate inc 1) y [x (- x)]] y))"
+expect = "(1 -1 2 -2)"
+
+[[case]]
+name = "j1-for-reduce-thousands"
+form = "(reduce + (for [x (range 3000) y [1 2]] y))"
+expect = "9000"
+
+# A long `:when` skip inside one realisation: the skipped items must be freed as it goes (no head
+# retention), or the device heap runs out.
+[[case]]
+name = "j1-for-long-skip"
+form = "(first (for [x (range 3000) :when (= x 2999)] x))"
+expect = "2999"
+
+[[case]]
+name = "j1-for-empty"
+form = "[(for [x []] x) (for [x [] y (/ 1 0)] y)]"
+expect = "[() ()]"
+
+[[case]]
+name = "j1-for-nested-for-and-closures"
+form = "[(for [x [1 2]] (for [y [x]] (+ x y))) (map (fn [f] (f)) (for [x [1 2 3]] (fn [] x)))]"
+expect = "[((2) (4)) (1 2 3)]"
+
+[[case]]
+name = "j1-for-sees-user-locals"
+form = "(let [s 7 first 8] (for [x [1]] [s first x]))"
+expect = "([7 8 1])"
+
+[[case]]
+name = "j1-for-not-seqable"
+form = "(for [x 5] x)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from"
+
+[[case]]
+name = "j1-for-bad-keyword"
+form = "(for [x [1] :foo 1] x)"
+expect_error = "eval"
+error_contains = "Invalid 'for' keyword"
+
+[[case]]
+name = "j1-for-two-bodies"
+form = "(for [x [1]] x 2)"
+expect_error = "eval"
+
+[[case]]
+name = "j1-doseq-let-when"
+form = "(let [a (atom 0)] [(doseq [x (range 5) :let [y (* x x)] :when (zero? (- y 4))] (swap! a + y 100)) @a])"
+expect = "[nil 104]"
+
+[[case]]
+name = "j1-doseq-nested-order"
+form = "(let [a (atom [])] (doseq [x [1 2] y [3 4]] (swap! a (fn [v] (cons [x y] v)))) @a)"
+expect = "([2 4] [2 3] [1 4] [1 3])"
+
+[[case]]
+name = "j1-doseq-while-inner"
+form = "(let [a (atom 0)] [(doseq [x (range 3) y (range 3) :while (some (fn [k] (= k y)) (range x))] (swap! a + 1 (* 10 x))) @a])"
+expect = "[nil 53]"
+
+[[case]]
+name = "j1-doseq-thousands"
+form = "(let [a (atom 0)] (doseq [x (range 3000)] (swap! a inc)) @a)"
+expect = "3000"
+
+[[case]]
+name = "j1-dotimes"
+form = "(let [a (atom 0)] [(dotimes [i 5] (swap! a + i)) @a])"
+expect = "[nil 10]"
+
+[[case]]
+name = "j1-dotimes-zero-and-body"
+form = "(let [a (atom 0)] [(dotimes [i 0] (/ 1 0)) (dotimes [i 3] (swap! a inc) (swap! a + 10)) @a])"
+expect = "[nil nil 33]"
+
+[[case]]
+name = "j1-fn-multi-arity"
+form = "(let [f (fn ([] 0) ([x] x) ([x y] (+ x y)) ([x y & r] (apply + x y r)))] [(f) (f 1) (f 1 2) (f 1 2 3 4)])"
+expect = "[0 1 3 10]"
+
+[[case]]
+name = "j1-defn-multi-arity"
+form = "(do (defn j1ma ([x] (j1ma x 10)) ([x y] (+ x y))) [(j1ma 1) (j1ma 1 2)])"
+expect = "[11 3]"
+
+[[case]]
+name = "j1-fn-fixed-beats-variadic"
+form = "(let [f (fn ([x] :fixed) ([x & r] :var))] [(f 1) (f 1 2)])"
+expect = "[:fixed :var]"
+
+[[case]]
+name = "j1-fn-multi-arity-recur"
+form = "((fn ([] 0) ([n acc] (if (zero? n) acc (recur (dec n) (+ acc n))))) 100 0)"
+expect = "5050"
+
+[[case]]
+name = "j1-fn-multi-arity-self-name"
+form = "((fn f ([] (f 5)) ([n] (* n 2))))"
+expect = "10"
+
+[[case]]
+name = "j1-fn-multi-arity-wrong-count"
+form = "((fn ([] 0) ([x] 1)) 1 2)"
+expect_error = "eval"
+error_contains = "Wrong number of args (2)"
+
+[[case]]
+name = "j1-fn-two-variadic-arities"
+form = "(fn ([& x] 1) ([y & z] 2))"
+expect_error = "eval"
+error_contains = "more than 1 variadic"
+
+[[case]]
+name = "j1-fn-arity-not-a-list"
+form = "(fn ([x] 1) [y] 2)"
+expect_error = "eval"
+
+# ---- CLJ1-T21 review fixes (B3 review M2, M1, m2) ----
+
+# M2: the first collection is evaluated when `for` is, as Clojure's expansion does.
+[[case]]
+name = "j1-for-first-coll-error-is-eager"
+form = "(do (for [x (/ 1 0)] x) 1)"
+expect_error = "eval"
+
+[[case]]
+name = "j1-for-first-coll-runs-once-now"
+form = "(let [a (atom 0)] (for [x (do (swap! a inc) [1])] x) @a)"
+expect = "1"
+
+# Its `seq` still waits for the first realisation.
+[[case]]
+name = "j1-for-first-coll-seq-is-lazy"
+form = "(do (for [x 5] x) 1)"
+expect = "1"
+
+# M1: the returned seq does not keep the caller's parameter (the input head) alive.
+[[case]]
+name = "j1-for-does-not-pin-the-callers-input"
+form = "(do (defn j1fx [xs] (for [x xs] x)) (last (j1fx (range 3000))))"
+expect = "2999"
+
+# m2: `dotimes` truncates its count as `(long n)` does.
+[[case]]
+name = "j1-dotimes-decimal-and-ratio-count"
+form = "(let [a (atom 0)] (dotimes [i 2.5] (swap! a inc)) (dotimes [i 7/2] (swap! a + 10)) (dotimes [i -2.5] (swap! a + 100)) @a)"
+expect = "32"
+
+[[case]]
+name = "j1-dotimes-not-a-number"
+form = "(dotimes [i :a] i)"
+expect_error = "eval"
+error_contains = "requires a number"

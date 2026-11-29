@@ -1,0 +1,25 @@
+;; CRT1-T0 red for CRT1-T7 (apps/pet/CONTRACT.md). Harness: plisp.pet.harness/probe-app (§8).
+;; Source: pet-app-mvp.md "Menu tree" (Info ▸ Status, Memorial, Bedtime: "turn the wheel to set
+;; the hour"), "Panel modes" (Info); CONTRACT.md §4.2 (screens), §5.
+;; The saved pet is the contract's literal child "Scoot" (CONTRACT.md §8: laid at 0, hatched at
+;; 120000, at t 7200000: hunger 2, happy 2; next call 10920000, when happy reaches 0).
+{:app   plisp.pet.harness/probe-app
+ :paths ["apps/pet/src" "apps/pet/test"]
+ :cx    {:now 7200000 :saved {:pet/save {:v 1 :pet {:t 7200000 :stage :child :species :mote :name "Scoot" :form nil :generation 1 :laid-at 0 :born 120000 :seed 1006696762 :hunger 2 :happy 2 :hunger-drain 2820000 :happy-drain 120000 :hunger-zero nil :happy-zero nil :hunger-noted? false :happy-noted? false :poops [] :poops-noted 0 :poop-due [] :sick? false :sick-for nil :snacks [0 0] :mistakes 0 :young-mistakes 0 :lights? true :asleep? false :night-noted? false :wall-offset nil :bedtime 1260 :waketime 420 :cause nil :died-at nil :memorial []} :alarm-at 10920000 :badge nil}}}
+ :steps
+ [{:init {}}
+  {:event [:input/next 5]}
+  {:event [:input/select]}
+  {:event [:input/select]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu <Info @Status scr status"] [:text 0 16 "alarm 10920000 badge - idle 7210000"] [:text 0 24 "fx -"] [:text 0 32 "t 7200000 gen 1 bed 1260 sleep n lights y fits yes"]]}}
+  {:event [:input/back]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu <Info @Status scr -"] [:text 0 16 "alarm 10920000 badge - idle 7210000"] [:text 0 24 "fx -"] [:text 0 32 "t 7200000 gen 1 bed 1260 sleep n lights y fits yes"]]}}
+  {:event [:input/next 2]}
+  {:event [:input/select]}
+  {:event [:input/next 2]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu <Info @Bedtime scr bedtime"] [:text 0 16 "alarm 10920000 badge - idle 7210000"] [:text 0 24 "fx save"] [:text 0 32 "t 7200000 gen 1 bed 1380 sleep n lights y fits yes"]]}}
+  {:event [:input/prev 23]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu <Info @Bedtime scr bedtime"] [:text 0 16 "alarm 10920000 badge - idle 7210000"] [:text 0 24 "fx save"] [:text 0 32 "t 7200000 gen 1 bed 0 sleep n lights y fits yes"]]}}
+  {:event [:input/select]}
+  {:event [:input/back]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu root @Info scr -"] [:text 0 16 "alarm 10920000 badge - idle 7210000"] [:text 0 24 "fx -"] [:text 0 32 "t 7200000 gen 1 bed 0 sleep n lights y fits yes"]]}}]}

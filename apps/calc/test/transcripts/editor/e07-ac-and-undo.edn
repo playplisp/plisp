@@ -1,0 +1,23 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: editing.toml "undo-restores-the-cursor-after-ac" (( + 1 SPC 2 CCW2 AC SHIFT DEL 9 -> "(+ 19 2");
+;; editor.rs `clear_entry` (saves the snapshot only when the text is not empty, always `edited`).
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:insert "("]}
+  {:event [:op "+"]}
+  {:event [:insert "1"]}
+  {:event [:spc]}
+  {:event [:insert "2"]}
+  {:event [:cursor -2]
+   :expect {:view [[:text 0 0 "(+ 1| 2"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:ac]
+   :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:ac]
+   :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:undo]
+   :expect {:view [[:text 0 0 "(+ 1| 2"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:insert "9"]
+   :expect {:view [[:text 0 0 "(+ 19| 2"] [:text 0 10 ""] [:text 0 20 "edited"]]}}]}

@@ -1,0 +1,198 @@
+# CORE-7 batch B10 (CADR-0150): `defmulti` `defmethod` `get-method` `methods` `remove-method`
+# `remove-all-methods` `prefer-method` `prefers` `make-hierarchy` `isa?` `parents` `ancestors`
+# `descendants` `derive` `underive` (`calc-core/src/corelib/multi.rs`, `forms/multi.rs`).
+# Expectations follow Clojure 1.12; `lab run h1` compares each with Babashka. A multimethod
+# prints differently (`#function[name]` here, a MultiFn object in Clojure), so no case prints one.
+# Sets with more than one item go through `sort`: Clojure's print order is its hash order.
+
+[[case]]
+name = "b10-dispatch-on-a-key"
+setup = ["(defmulti area :shape)", "(defmethod area :square [{:keys [s]}] (* s s))", "(defmethod area :rect [{:keys [w h]}] (* w h))"]
+form = "[(area {:shape :square :s 3}) (area {:shape :rect :w 2 :h 5})]"
+expect = "[9 10]"
+
+[[case]]
+name = "b10-no-method"
+setup = ["(defmulti area :shape)", "(defmethod area :square [{:keys [s]}] (* s s))"]
+form = "(area {:shape :circle})"
+expect_error = "eval"
+
+[[case]]
+name = "b10-default-method"
+setup = ["(defmulti area :shape)", "(defmethod area :default [_] :unknown)"]
+form = "(area {:shape :circle})"
+expect = ":unknown"
+
+[[case]]
+name = "b10-own-default-value"
+setup = ["(defmulti kind identity :default :other)", "(defmethod kind :other [x] [:other x])"]
+form = "(kind 5)"
+expect = "[:other 5]"
+
+[[case]]
+name = "b10-defmulti-again-keeps-methods"
+setup = ["(defmulti area :shape)", "(defmethod area :square [{:keys [s]}] (* s s))"]
+form = "[(defmulti area :kind) (area {:shape :square :s 4})]"
+expect = "[nil 16]"
+
+[[case]]
+name = "b10-defmethod-again-replaces"
+setup = ["(defmulti g identity)", "(defmethod g 1 [_] :old)", "(defmethod g 1 [_] :new)"]
+form = "(g 1)"
+expect = ":new"
+
+[[case]]
+name = "b10-called-from-a-function"
+setup = ["(defmulti area :shape)", "(defmethod area :rect [{:keys [w h]}] (* w h))", "(defn f [m] (area m))"]
+form = "(f {:shape :rect :w 3 :h 3})"
+expect = "9"
+
+[[case]]
+name = "b10-methods-and-get-method"
+setup = ["(defmulti area :shape)", "(defmethod area :square [{:keys [s]}] (* s s))", "(defmethod area :rect [{:keys [w h]}] (* w h))"]
+form = "[(sort (keys (methods area))) ((get-method area :square) {:s 5}) (get-method area :nope)]"
+expect = "[(:rect :square) 25 nil]"
+
+[[case]]
+name = "b10-get-method-falls-back-to-default"
+setup = ["(defmulti g identity)", "(defmethod g :default [_] :d)"]
+form = "((get-method g :nope) 1)"
+expect = ":d"
+
+[[case]]
+name = "b10-remove-method"
+setup = ["(defmulti g identity)", "(defmethod g 1 [_] :one)", "(defmethod g :default [_] :d)", "(remove-method g 1)"]
+form = "[(g 1) (count (methods g))]"
+expect = "[:d 1]"
+
+[[case]]
+name = "b10-remove-all-methods"
+setup = ["(defmulti g identity)", "(defmethod g 1 [_] :one)", "(remove-all-methods g)"]
+form = "(methods g)"
+expect = "{}"
+
+[[case]]
+name = "b10-two-arguments-and-vector-dispatch"
+setup = ["(defmulti n2 (fn [a b] [a b]))", "(defmethod n2 [1 2] [a b] (+ a b))", "(defmethod n2 :default [a b] :other)"]
+form = "[(n2 1 2) (n2 2 1)]"
+expect = "[3 :other]"
+
+[[case]]
+name = "b10-multi-arity-methods"
+setup = ["(defmulti dl (fn ([x] :one) ([x y] :two)))", "(defmethod dl :one ([x] [:one x]))", "(defmethod dl :two f2 [x y] [:two x y])"]
+form = "[(dl 1) (dl 1 2)]"
+expect = "[[:one 1] [:two 1 2]]"
+
+[[case]]
+name = "b10-methods-of-a-plain-function"
+form = "(methods inc)"
+expect_error = "eval"
+
+[[case]]
+name = "b10-make-hierarchy"
+form = "(make-hierarchy)"
+expect = "{:parents {}, :descendants {}, :ancestors {}}"
+
+[[case]]
+name = "b10-isa"
+setup = ["(def h (-> (make-hierarchy) (derive :dog :animal) (derive :cat :animal) (derive :animal :thing)))"]
+form = "[(isa? h :dog :animal) (isa? h :dog :thing) (isa? h :thing :dog) (isa? h [:dog :cat] [:animal :thing]) (isa? h [:dog] [:dog :cat]) (isa? h 1 1)]"
+expect = "[true true false true false true]"
+
+[[case]]
+name = "b10-parents-ancestors-descendants"
+setup = ["(def h (-> (make-hierarchy) (derive :dog :animal) (derive :cat :animal) (derive :animal :thing)))"]
+form = "[(parents h :dog) (sort (ancestors h :dog)) (sort (descendants h :animal)) (parents h :thing) (descendants h :dog)]"
+expect = "[#{:animal} (:animal :thing) (:cat :dog) nil nil]"
+
+[[case]]
+name = "b10-derive-one-step"
+form = "(derive (make-hierarchy) :a :b)"
+expect = "{:parents {:a #{:b}}, :ancestors {:a #{:b}}, :descendants {:b #{:a}}}"
+
+[[case]]
+name = "b10-underive"
+setup = ["(def h (-> (make-hierarchy) (derive :dog :animal) (derive :animal :thing)))"]
+form = "(underive h :dog :animal)"
+expect = "{:parents {:animal #{:thing}}, :ancestors {:animal #{:thing}}, :descendants {:thing #{:animal}}}"
+
+[[case]]
+name = "b10-underive-absent-keeps-it"
+setup = ["(def h (derive (make-hierarchy) :a :b))"]
+form = "(= h (underive h :a :zzz))"
+expect = "true"
+
+[[case]]
+name = "b10-derive-self"
+form = "(derive (make-hierarchy) :a :a)"
+expect_error = "eval"
+
+[[case]]
+name = "b10-derive-cycle"
+setup = ["(def h (derive (make-hierarchy) :a :b))"]
+form = "(derive h :b :a)"
+expect_error = "eval"
+
+[[case]]
+name = "b10-derive-again-is-the-same"
+setup = ["(def h (derive (make-hierarchy) :a :b))"]
+form = "(= h (derive h :a :b))"
+expect = "true"
+
+[[case]]
+name = "b10-global-plain-names"
+form = "[(derive :dog :animal) (isa? :dog :animal)]"
+expect = "[nil true]"
+
+[[case]]
+name = "b10-global-hierarchy"
+setup = ["(derive :user/dog :user/animal)"]
+form = "[(isa? :user/dog :user/animal) (parents :user/dog) (ancestors :user/dog) (descendants :user/animal)]"
+expect = "[true #{:user/animal} #{:user/animal} #{:user/dog}]"
+
+[[case]]
+name = "b10-global-underive"
+setup = ["(derive :user/x :user/y)", "(underive :user/x :user/y)"]
+form = "(isa? :user/x :user/y)"
+expect = "false"
+
+[[case]]
+name = "b10-own-hierarchy-option"
+setup = ["(def h (-> (make-hierarchy) (derive :dog :animal) (derive :animal :thing)))", "(defmulti speak identity :hierarchy (atom h))", "(defmethod speak :animal [_] :generic)", "(defmethod speak :thing [_] :thing)"]
+form = "[(speak :dog) (speak :animal) (speak :thing)]"
+expect = "[:generic :generic :thing]"
+
+[[case]]
+name = "b10-ambiguous"
+setup = ["(derive :user/a :user/p)", "(derive :user/a :user/q)", "(defmulti both identity)", "(defmethod both :user/p [_] :p)", "(defmethod both :user/q [_] :q)"]
+form = "(both :user/a)"
+expect_error = "eval"
+
+[[case]]
+name = "b10-prefer-method"
+setup = ["(derive :user/a :user/p)", "(derive :user/a :user/q)", "(defmulti both identity)", "(defmethod both :user/p [_] :p)", "(defmethod both :user/q [_] :q)", "(prefer-method both :user/p :user/q)"]
+form = "[(both :user/a) (prefers both)]"
+expect = "[:p {:user/p #{:user/q}}]"
+
+[[case]]
+name = "b10-preference-conflict"
+setup = ["(defmulti both identity)", "(prefer-method both :user/p :user/q)"]
+form = "(prefer-method both :user/q :user/p)"
+expect_error = "eval"
+
+[[case]]
+name = "b10-defmulti-over-a-plain-var"
+setup = ["(def x1 1)", "(defmulti x1 identity)", "(defmethod x1 1 [_] :b)"]
+form = "(x1 1)"
+expect = ":b"
+
+[[case]]
+name = "b10-recursive-method"
+setup = ["(defmulti fact identity)", "(defmethod fact 0 [_] 1)", "(defmethod fact :default [n] (* n (fact (dec n))))"]
+form = "(fact 20)"
+expect = "2432902008176640000"
+
+[[case]]
+name = "b10-hierarchy-option-must-be-a-reference"
+form = "(defmulti hh identity :hierarchy {})"
+expect_error = "eval"

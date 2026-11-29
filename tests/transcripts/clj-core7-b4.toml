@@ -1,0 +1,63 @@
+# CORE-7 batch B4 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): numbers and bits
+# (`calc-core/src/corelib/numsmore.rs`). Expectations follow Clojure 1.12; `lab run h1` compares
+# each with Babashka, which reads a decimal literal as a BigDecimal (`1.5M`), as p'lisp's are exact.
+
+[[case]]
+name = "b4-numeric-equality"
+form = "[(== 1 1) (== 1 1.0) (== 1/2 0.5) (== 1 2) (== 2 2 2) (== 5) (= 1 1.0) (== 1 2 \"a\")]"
+expect = "[true true true false true true false false]"
+
+[[case]]
+name = "b4-numeric-equality-not-a-number"
+form = "(== 1 :a)"
+expect_error = "eval"
+
+[[case]]
+name = "b4-ratio-and-rational"
+form = "[(ratio? 1/2) (ratio? 2/2) (ratio? 1) (rational? 1) (rational? 1/3) (rational? 1.5) (rational? :a)]"
+expect = "[true false false true true true false]"
+
+[[case]]
+name = "b4-numerator-denominator"
+form = "[(numerator 3/4) (denominator 3/4) (numerator -6/4) (denominator -6/4)]"
+expect = "[3 4 -3 2]"
+
+[[case]]
+name = "b4-numerator-of-an-integer"
+form = "(numerator 5)"
+expect_error = "eval"
+
+[[case]]
+name = "b4-rationalize"
+form = "[(rationalize 1.5) (rationalize 0.1) (rationalize 2) (rationalize 1/3) (rationalize 2.0)]"
+expect = "[3/2 1/10 2 1/3 2N]"
+
+[[case]]
+name = "b4-num"
+form = "[(num 1) (num 1/2) (num 1.5)]"
+expect = "[1 1/2 1.5]"
+
+[[case]]
+name = "b4-bigint"
+form = "[(bigint 5) (bigint 7/2) (bigint -7/2) (bigint 2.9) (+ (bigint 1) 1)]"
+expect = "[5N 3N -3N 2N 2N]"
+
+[[case]]
+name = "b4-bit-ops"
+form = "[(bit-and-not 15 5) (bit-and-not 15 1 2) (bit-clear 15 0) (bit-flip 8 3) (bit-flip 0 3) (bit-set 0 4) (bit-test 4 2) (bit-test 4 1) (bit-set 0 63)]"
+expect = "[10 12 14 0 8 16 true false -9223372036854775808]"
+
+[[case]]
+name = "b4-parse-long"
+form = "[(parse-long \"42\") (parse-long \"-7\") (parse-long \"+3\") (parse-long \"1.5\") (parse-long \"\") (parse-long \"x1\") (parse-long \"99999999999999999999\")]"
+expect = "[42 -7 3 nil nil nil nil]"
+
+[[case]]
+name = "b4-parse-long-not-a-string"
+form = "(parse-long 5)"
+expect_error = "eval"
+
+[[case]]
+name = "b4-parse-boolean"
+form = "[(parse-boolean \"true\") (parse-boolean \"false\") (parse-boolean \"True\") (parse-boolean \"\")]"
+expect = "[true false nil nil]"

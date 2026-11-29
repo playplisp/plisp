@@ -1,0 +1,257 @@
+# Unit CLJ1-T16 (clj-apps-1, WS-RT): integer math. `mod` `rem` `quot` `even?` `odd?` `pos?` `neg?`
+# (CONTRACTS.md §17.7; `abs` and `int` came ahead of this in T17, `corelib/math.rs`).
+# Every expectation was checked against `bb tools/oracle.bb`, except the cases marked
+# `oracle = "divergence: N"`. The oracle cannot read an `N` literal, so a BigInt operand is written
+# as an integer past the long range (it reads as a BigInt in both). A BigInt, or a ratio operand,
+# gives a BigInt result (`0N`, not `0`); a decimal operand gives a decimal.
+# 32-bit width (the hunt list): operands past 2^32 and past 2^63 run here and on the device
+# (h3a runs this file); no cast narrows an operand.
+
+# ---- mod ------------------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-mod-signs"
+form = '[(mod 5 3) (mod 5 -3) (mod -5 3) (mod -5 -3) (mod 0 5) (mod 6 3) (mod -6 3)]'
+expect = '[2 -1 1 -2 0 0 0]'
+
+[[case]]
+name = "t16-mod-past-32-bits"
+form = '[(mod 4294967297 4294967296) (mod -4294967297 4294967296) (mod 4294967296 -3)]'
+expect = '[1 4294967295 -2]'
+
+[[case]]
+name = "t16-mod-long-range-edges"
+form = '[(mod 9223372036854775807 9223372036854775807) (mod -9223372036854775808 9223372036854775807) (mod 9223372036854775807 -9223372036854775808) (mod -9223372036854775808 -1)]'
+expect = '[0 9223372036854775806 -1 0]'
+
+[[case]]
+name = "t16-mod-long-min-by-minus-one"
+form = '(mod -9223372036854775808 -1)'
+expect = '0'
+
+[[case]]
+name = "t16-mod-by-zero"
+form = '(mod 5 0)'
+expect_error = "eval"
+error_contains = "÷ by zero"
+
+# ---- rem ------------------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-rem-signs"
+form = '[(rem 5 3) (rem 5 -3) (rem -5 3) (rem -5 -3) (rem 0 -5)]'
+expect = '[2 2 -2 -2 0]'
+
+[[case]]
+name = "t16-rem-long-range-edges"
+form = '[(rem -9223372036854775808 -1) (rem -9223372036854775808 9223372036854775807) (rem 9223372036854775807 -9223372036854775808)]'
+expect = '[0 -1 9223372036854775807]'
+
+[[case]]
+name = "t16-rem-by-zero"
+form = '(rem 5 0)'
+expect_error = "eval"
+
+# ---- quot -----------------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-quot-signs"
+form = '[(quot 5 3) (quot 5 -3) (quot -5 3) (quot -5 -3) (quot 0 5) (quot 2 5)]'
+expect = '[1 -1 -1 1 0 0]'
+
+[[case]]
+name = "t16-quot-past-32-bits"
+form = '[(quot 4294967296 3) (quot -4294967297 4294967296) (quot 3 4294967296)]'
+expect = '[1431655765 -1 0]'
+
+# Clojure's `quot` wraps: (quot MIN -1) is MIN. Here the result is exact (CADR-0002): a BigInt.
+[[case]]
+name = "t16-quot-the-smallest-long-by-minus-one"
+form = '(quot -9223372036854775808 -1)'
+expect = '9223372036854775808N'
+oracle = "divergence: 96"
+
+[[case]]
+name = "t16-quot-long-range-edges"
+form = '[(quot -9223372036854775808 1) (quot 9223372036854775807 -1) (quot 9223372036854775807 -9223372036854775808)]'
+expect = '[-9223372036854775808 -9223372036854775807 0]'
+
+[[case]]
+name = "t16-quot-by-zero"
+form = '(quot 5 0)'
+expect_error = "eval"
+
+# ---- BigInt operands ------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-bigint-mod-rem-quot"
+form = '[(mod 40000000000000000000 7) (mod -40000000000000000000 7) (mod 40000000000000000000 -7) (rem -40000000000000000000 7) (rem 40000000000000000000 -7) (quot 40000000000000000000 7) (quot -40000000000000000000 7)]'
+expect = '[5N 2N -2N -5N 5N 5714285714285714285N -5714285714285714285N]'
+
+[[case]]
+name = "t16-bigint-divisor-and-contagion"
+form = '[(quot 7 40000000000000000000) (mod 7 40000000000000000000) (mod -7 40000000000000000000) (rem -7 40000000000000000000) (mod 9223372036854775807 40000000000000000000)]'
+expect = '[0N 7N 39999999999999999993N -7N 9223372036854775807N]'
+
+[[case]]
+name = "t16-bigint-by-itself"
+form = '[(quot 40000000000000000000 40000000000000000000) (mod 40000000000000000000 40000000000000000000)]'
+expect = '[1N 0N]'
+
+[[case]]
+name = "t16-bigint-by-zero"
+form = '(mod 40000000000000000000 0)'
+expect_error = "eval"
+error_contains = "÷ by zero"
+
+# ---- ratios and decimals --------------------------------------------------------------------------
+
+[[case]]
+name = "t16-ratio-operands"
+form = '[(mod 3 1/2) (mod 7 2/3) (mod -7/2 2) (mod 7/2 -2) (rem -7/2 2) (rem 7/2 -2) (quot -7/2 2) (quot 7/3 1/3) (quot 7 2/3)]'
+expect = '[0N 1/3 1/2 -1/2 -3/2 3/2 -1N 7N 10N]'
+
+[[case]]
+name = "t16-ratio-small-dividend"
+form = '[(quot 1/2 3) (rem 1/2 3) (mod 1/2 1/3)]'
+expect = '[0N 1/2 1/6]'
+
+[[case]]
+name = "t16-ratio-by-zero"
+form = '(rem 1/2 0)'
+expect_error = "eval"
+
+[[case]]
+name = "t16-decimal-operands"
+form = '[(mod 7.5 2) (mod -7.5 2) (mod 7.5 -2) (rem -7.5 2) (rem 7.5 -2) (quot 7.5 2) (quot -7.5 2) (quot 7.5 -2) (mod 5 2.5) (quot 7 0.5)]'
+expect = '[1.5 0.5 -0.5 -1.5 1.5 3 -3 -3 0 14]'
+
+[[case]]
+name = "t16-decimal-exact-not-float"
+form = '[(mod 0.3 0.1) (rem 0.3 0.1) (quot 1 0.3) (mod 1 0.3) (rem -1 0.3) (mod -1 0.3)]'
+expect = '[0 0 3 0.1 -0.1 0.2]'
+
+[[case]]
+name = "t16-decimal-with-bigint"
+form = '[(mod 40000000000000000000 0.7) (quot 40000000000000000000 0.7)]'
+expect = '[0.1 57142857142857142857]'
+
+[[case]]
+name = "t16-decimal-by-zero"
+form = '(quot 5.0 0)'
+expect_error = "eval"
+
+# Clojure turns the ratio into a BigDecimal (an error when that has no exact decimal form); here
+# the result is exact.
+[[case]]
+name = "t16-ratio-and-decimal-mixed"
+form = '[(mod 7.5 1/2) (mod 1/2 0.25)]'
+expect = '[0 0]'
+oracle = "divergence: 98"
+
+# ---- even? and odd? -------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-even-odd"
+form = '[(even? 0) (even? -3) (odd? -3) (odd? 0) (even? 4) (odd? 7)]'
+expect = '[true false true false true true]'
+
+[[case]]
+name = "t16-even-odd-long-edges-and-past-32-bits"
+form = '[(even? -9223372036854775808) (odd? 9223372036854775807) (even? 4294967296) (odd? 4294967297)]'
+expect = '[true true true true]'
+
+[[case]]
+name = "t16-even-odd-bigint"
+form = '[(even? 100000000000000000000) (odd? 100000000000000000001) (odd? -100000000000000000001) (even? 100000000000000000001)]'
+expect = '[true true true false]'
+
+[[case]]
+name = "t16-even-of-a-ratio"
+form = '(even? 1/2)'
+expect_error = "eval"
+
+[[case]]
+name = "t16-even-of-a-decimal"
+form = '(even? 2.0)'
+expect_error = "eval"
+
+[[case]]
+name = "t16-odd-of-a-string"
+form = '(odd? "a")'
+expect_error = "eval"
+error_contains = "Argument must be an integer: a"
+
+[[case]]
+name = "t16-even-of-nil"
+form = '(even? nil)'
+expect_error = "eval"
+
+[[case]]
+name = "t16-even-arity"
+form = '(even?)'
+expect_error = "eval"
+
+# ---- pos? and neg? --------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-pos-neg"
+form = '[(pos? 1) (pos? 0) (pos? -1) (neg? 1) (neg? 0) (neg? -1)]'
+expect = '[true false false false false true]'
+
+[[case]]
+name = "t16-pos-neg-long-edges-and-bigint"
+form = '[(neg? -9223372036854775808) (pos? 9223372036854775807) (pos? 10000000000000000000) (neg? -10000000000000000000) (pos? -10000000000000000000) (neg? 10000000000000000000) (pos? 4294967296) (neg? -4294967297)]'
+expect = '[true true true true false false true true]'
+
+[[case]]
+name = "t16-pos-neg-ratio-and-decimal"
+form = '[(neg? -1/2) (pos? 1/2) (pos? -1/2) (neg? 0.0) (pos? 0.0) (pos? 0.5) (neg? -0.5) (neg? 0.5)]'
+expect = '[true true false false false true true false]'
+
+[[case]]
+name = "t16-pos-of-a-string"
+form = '(pos? "a")'
+expect_error = "eval"
+
+[[case]]
+name = "t16-neg-of-nil"
+form = '(neg? nil)'
+expect_error = "eval"
+
+[[case]]
+name = "t16-pos-arity"
+form = '(pos? 1 2)'
+expect_error = "eval"
+
+# ---- as values ------------------------------------------------------------------------------------
+
+[[case]]
+name = "t16-as-function-values"
+form = '[(map (fn [x] (mod x 3)) [-4 -3 4]) (filter even? [1 2 3 4]) (map quot [7 -7] [2 2]) (map rem [7 -7] [2 2])]'
+expect = '[(2 0 1) (2 4) (3 -3) (1 -1)]'
+
+[[case]]
+name = "t16-mod-arity"
+form = '(mod 1)'
+expect_error = "eval"
+
+[[case]]
+name = "t16-quot-not-a-number"
+form = '(quot "a" 2)'
+expect_error = "eval"
+
+# the maintainer's B6 review item: `(int bigint)` past the long range. Clojure's `longCast` says
+# `Value out of range for long: n` (the oracle agrees), not "for int" and not "integer overflow".
+[[case]]
+name = "t16-int-past-the-int-range-text"
+form = '(int 3000000000)'
+expect_error = "eval"
+error_contains = "Value out of range for int: 3000000000"
+oracle = "divergence: 97"
+
+[[case]]
+name = "t16-int-of-a-bigint-past-the-long-range"
+form = '(int 9223372036854775808)'
+expect_error = "eval"
+error_contains = "Value out of range for long: 9223372036854775808"

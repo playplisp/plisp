@@ -1,0 +1,21 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: editing.toml "undo-restores-the-cursor-after-del" (1 2 3 CCW DEL SHIFT DEL 9 -> "1293"),
+;; "undo-with-nothing-to-undo"; §12.3 rule 7; editor.rs Action::Undo takes the snapshot (one use).
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:insert "1"]}
+  {:event [:insert "2"]}
+  {:event [:insert "3"]}
+  {:event [:cursor -1]
+   :expect {:view [[:text 0 0 "12|3"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:del]
+   :expect {:view [[:text 0 0 "1|3"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:undo]
+   :expect {:view [[:text 0 0 "12|3"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:undo]
+   :expect {:view [[:text 0 0 "12|3"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:insert "9"]
+   :expect {:view [[:text 0 0 "129|3"] [:text 0 10 ""] [:text 0 20 "edited"]]}}]}

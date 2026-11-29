@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "type 2 + 3 =, read 5"
+ :pitch   "A remix of the Calculator for anyone who wants a classic one: type 2 + 3 = and read 5. Times and divide go first, ( ) group, = again repeats the last step, and there is memory, percent, sign, root and power. Turn the wheel to look back along the tape. The numbers are exact, so 0.1 + 0.2 is 0.3."
+ :color   "cart-2"
+ :lcd     ["2+3*4=" "                 14"]
+ :tags    #{:util}}

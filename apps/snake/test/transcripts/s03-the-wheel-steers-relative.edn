@@ -1,0 +1,24 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "turning the wheel steers relative to the snake (one detent = one 90° turn,
+;; toward the top = left)"; the pitch "Turn with the wheel or ( and )"; CONTRACT.md §3, §4.4.
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:food [0 0]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:wheel/turn 1] :cx {:now 1100}
+   :expect {:effects []
+            :view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns left"]
+                   [:text 0 16 "board 32x15 next 1200"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:frame] :cx {:now 1200}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,6 dir n turns -"]
+                   [:text 0 16 "board 32x15 next 1400"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:key :k/close] :cx {:now 1300}}
+  {:event [:frame] :cx {:now 1400}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 17,6 dir e turns -"]
+                   [:text 0 16 "board 32x15 next 1600"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:key :k/open] :cx {:now 1500}}
+  {:event [:frame] :cx {:now 1600}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 17,5 dir n turns -"]
+                   [:text 0 16 "board 32x15 next 1800"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

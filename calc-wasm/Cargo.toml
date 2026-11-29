@@ -1,0 +1,15 @@
+[package]
+name = "calc-wasm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "playplisp.com: calc-core's Editor behind a plain C-ABI wasm module (no wasm-bindgen)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+calc-core = { workspace = true }
+calc-device = { workspace = true }
+calc-audio = { workspace = true } # the bank of named sounds (the workbench's Sound mode)
+embedded-graphics = { workspace = true } # the screen, as pixels (Calc::screen)

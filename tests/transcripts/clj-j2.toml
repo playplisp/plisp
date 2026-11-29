@@ -1,0 +1,562 @@
+# Unit CLJ1-T6 (clj-apps-1, WS-RT, lane J2): destructuring (CONTRACTS.md §17.4, S-007). Vector
+# patterns (`&`, `:as`), map patterns (`:keys` `:strs` `:syms` `:ns/keys` `:or` `:as` and
+# `{local key}` entries), nested, in `let`, `fn`, `defn` and `loop`.
+# Every expectation was checked against `bb tools/oracle.bb`, except the cases marked
+# `oracle = "divergence: N"`. A string is a run of chars (§17.1): cases never print a char.
+# A map pattern's `:or` default is evaluated every time, also when the key is present (Clojure
+# makes it an argument of `get`); the "-or-is-eager" row pins that.
+# Locals clearing (CADR-0065): the "-keeps-" and "-clear-" rows read a destructured value, or an
+# outer local that a pattern's `:or` names, after the pattern; a name a pattern binds is never
+# cleared. 32-bit width (the hunt list): a vector read through a key past 2^32 is `nil`, here and
+# on the device (h3a runs this file).
+
+# ---- vector patterns -----------------------------------------------------------------------------
+
+[[case]]
+name = "j2-vec-basic"
+form = "(let [[a b] [1 2]] [a b])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-vec-short-gives-nil"
+form = "(let [[a b c] [1 2]] [a b c])"
+expect = "[1 2 nil]"
+
+[[case]]
+name = "j2-vec-rest"
+form = "(let [[a & r] [1 2 3]] [a r])"
+expect = "[1 (2 3)]"
+
+[[case]]
+name = "j2-vec-rest-empty-is-nil"
+form = "(let [[a & r] [1]] [a r])"
+expect = "[1 nil]"
+
+[[case]]
+name = "j2-vec-rest-of-empty"
+form = "(let [[a & r] []] [a r])"
+expect = "[nil nil]"
+
+[[case]]
+name = "j2-vec-as"
+form = "(let [[a b :as all] [1 2 3]] [a b all])"
+expect = "[1 2 [1 2 3]]"
+
+[[case]]
+name = "j2-vec-rest-and-as"
+form = "(let [[a & r :as all] [1 2 3]] [a r all])"
+expect = "[1 (2 3) [1 2 3]]"
+
+[[case]]
+name = "j2-vec-as-ends-the-pattern"
+form = "(let [[a :as all :as other] [1 2]] [a all])"
+expect = "[1 [1 2]]"
+
+[[case]]
+name = "j2-vec-nested"
+form = "(let [[[a b] [c d]] [[1 2] [3 4]]] [a b c d])"
+expect = "[1 2 3 4]"
+
+[[case]]
+name = "j2-vec-nested-with-rest"
+form = "(let [[a [b & r]] [1 [2 3 4]]] [a b r])"
+expect = "[1 2 (3 4)]"
+
+[[case]]
+name = "j2-vec-rest-is-a-pattern"
+form = "(let [[a & [b c]] [1 2 3]] [a b c])"
+expect = "[1 2 3]"
+
+[[case]]
+name = "j2-vec-rest-as-keyword-arguments"
+form = "(let [[a & {:keys [x y]}] [1 :x 2 :y 3]] [a x y])"
+expect = "[1 2 3]"
+
+[[case]]
+name = "j2-vec-underscore"
+form = "(let [[_ b] [1 2]] b)"
+expect = "2"
+
+[[case]]
+name = "j2-vec-empty-pattern"
+form = "(let [[] [1]] 1)"
+expect = "1"
+
+[[case]]
+name = "j2-vec-nil-value"
+form = "(let [[a b] nil] [a b])"
+expect = "[nil nil]"
+
+[[case]]
+name = "j2-vec-list-value"
+form = "(let [[a b] '(1 2)] [a b])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-vec-string-value"
+form = '(let [[a b c] "xy"] [(count (str a b)) (nil? c)])'
+expect = "[2 true]"
+
+[[case]]
+name = "j2-vec-lazy-value"
+form = "(let [[a b] (map inc [1 2 3])] [a b])"
+expect = "[2 3]"
+
+[[case]]
+name = "j2-vec-lazy-rest"
+form = "(let [[a & r] (map inc [1 2 3])] [a r])"
+expect = "[2 (3 4)]"
+
+[[case]]
+name = "j2-vec-map-value-with-rest"
+form = "(let [[[k v] & r] {:a 1 :b 2}] [k v r])"
+expect = "[:a 1 ([:b 2])]"
+
+# An infinite seq is walked one cell at a time: only the cells that are asked for are realised.
+[[case]]
+name = "j2-vec-infinite-rest"
+form = "(let [[a b & r] (range)] [a b (first r)])"
+expect = "[0 1 2]"
+
+[[case]]
+name = "j2-vec-infinite-no-rest"
+form = "(let [[a b] (range)] [a b])"
+expect = "[0 1]"
+
+[[case]]
+name = "j2-vec-rest-realises-one-cell-per-element"
+form = "(let [n (atom 0) [a b & r] (map (fn [x] (swap! n inc) x) (iterate inc 0))] [a b @n])"
+expect = "[0 1 3]"
+
+[[case]]
+name = "j2-vec-no-rest-realises-only-the-elements"
+form = "(let [n (atom 0) [a b] (map (fn [x] (swap! n inc) x) (iterate inc 0))] [a b @n])"
+expect = "[0 1 2]"
+
+[[case]]
+name = "j2-vec-set-is-not-indexable"
+form = "(let [[a] #{1}] a)"
+expect_error = "eval"
+error_contains = "nth not supported on this type"
+
+[[case]]
+name = "j2-vec-number-is-not-indexable"
+form = "(let [[a] 5] a)"
+expect_error = "eval"
+error_contains = "nth not supported on this type"
+
+[[case]]
+name = "j2-vec-rest-of-a-number"
+form = "(let [[a & r] 5] a)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from"
+
+[[case]]
+name = "j2-vec-only-as-follows-rest"
+form = "(let [[a & b c] [1 2]] a)"
+expect_error = "eval"
+error_contains = "only :as can follow & parameter"
+
+# ---- map patterns --------------------------------------------------------------------------------
+
+[[case]]
+name = "j2-map-keys"
+form = "(let [{:keys [a b]} {:a 1 :b 2}] [a b])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-map-keys-missing-is-nil"
+form = "(let [{:keys [a b]} {:a 1}] [a b])"
+expect = "[1 nil]"
+
+[[case]]
+name = "j2-map-or"
+form = "(let [{:keys [a b] :or {b 9}} {:a 1}] [a b])"
+expect = "[1 9]"
+
+[[case]]
+name = "j2-map-or-keeps-a-nil-value"
+form = "(let [{:keys [a] :or {a 5}} {:a nil}] a)"
+expect = "nil"
+
+[[case]]
+name = "j2-map-or-names-an-earlier-key"
+form = "(let [{:keys [a b] :or {b a}} {:a 1}] [a b])"
+expect = "[1 1]"
+
+[[case]]
+name = "j2-map-or-is-eager"
+form = "(let [n (atom 0) {:keys [a] :or {a (swap! n inc)}} {:a 1}] @n)"
+expect = "1"
+
+[[case]]
+name = "j2-map-or-names-the-as-symbol"
+form = "(let [{:keys [a] :as m :or {a (count m)}} {:z 1}] a)"
+expect = "1"
+
+[[case]]
+name = "j2-map-or-without-a-key-is-ignored"
+form = "(let [{:keys [a] :or {z 5}} {:a 1}] a)"
+expect = "1"
+
+[[case]]
+name = "j2-map-strs"
+form = '(let [{:strs [a b]} {"a" 1 "b" 2}] [a b])'
+expect = "[1 2]"
+
+[[case]]
+name = "j2-map-syms"
+form = "(let [{:syms [a]} {'a 1}] a)"
+expect = "1"
+
+[[case]]
+name = "j2-map-as"
+form = "(let [{:keys [a] :as m} {:a 1 :b 2}] [a m])"
+expect = "[1 {:a 1, :b 2}]"
+
+[[case]]
+name = "j2-map-local-key-entries"
+form = "(let [{a :a b :b} {:a 1}] [a b])"
+expect = "[1 nil]"
+
+[[case]]
+name = "j2-map-local-key-entry-default"
+form = "(let [{a :a :or {a 7}} {}] a)"
+expect = "7"
+
+[[case]]
+name = "j2-map-key-is-an-expression"
+form = "(let [k :a {x k} {:a 1}] x)"
+expect = "1"
+
+[[case]]
+name = "j2-map-key-expression-sees-earlier-names"
+form = "(let [{a :k b a} {:k :a :a 5}] [a b])"
+expect = "[:a 5]"
+
+[[case]]
+name = "j2-map-nested-map"
+form = "(let [{{:keys [b]} :a} {:a {:b 2}}] b)"
+expect = "2"
+
+[[case]]
+name = "j2-map-vector-inside"
+form = "(let [{[x y] :pt} {:pt [1 2]}] [x y])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-map-inside-vector"
+form = "(let [[{:keys [a]} b] [{:a 1} 2]] [a b])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-map-qualified-keys"
+form = "(let [{:keys [a/b]} {:a/b 1}] b)"
+expect = "1"
+
+[[case]]
+name = "j2-map-keyword-keys"
+form = "(let [{:keys [:a :b/c]} {:a 1 :b/c 2}] [a c])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-map-namespaced-keys"
+form = "(let [{:a/keys [b c]} {:a/b 1 :a/c 2}] [b c])"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-map-nil-value"
+form = "(let [{:keys [a]} nil] a)"
+expect = "nil"
+
+[[case]]
+name = "j2-map-nil-value-takes-the-default"
+form = "(let [{:keys [a] :or {a 1}} nil] a)"
+expect = "1"
+
+[[case]]
+name = "j2-map-number-value-binds-nil"
+form = "(let [{:keys [a]} 5] a)"
+expect = "nil"
+
+[[case]]
+name = "j2-map-string-value-binds-nil"
+form = '(let [{:keys [a]} "str"] a)'
+expect = "nil"
+
+[[case]]
+name = "j2-map-vector-value-by-index"
+form = "(let [{a 0 b 1} [:x :y]] [a b])"
+expect = "[:x :y]"
+
+# 32-bit width: an index past 2^32 is absent, not wrapped to 0.
+[[case]]
+name = "j2-map-vector-value-index-past-2-32"
+form = "(let [{a 4294967296 b 0} [1 2]] [a b])"
+expect = "[nil 1]"
+oracle = "divergence: 80"
+
+[[case]]
+name = "j2-map-set-value"
+form = "(let [{:keys [a b]} #{:a}] [a b])"
+expect = "[:a nil]"
+
+[[case]]
+name = "j2-map-as-first-then-keys"
+form = "(let [{:keys [a] :as m :or {a 1}} {}] [a m])"
+expect = "[1 {}]"
+
+# A list or lazy seq is read as keyword arguments (Clojure 1.11).
+[[case]]
+name = "j2-map-seq-value-pairs"
+form = "(let [{:keys [a]} '(:a 1)] a)"
+expect = "1"
+
+[[case]]
+name = "j2-map-seq-value-last-pair-wins"
+form = "(let [{:keys [a]} '(:a 1 :a 2)] a)"
+expect = "2"
+
+[[case]]
+name = "j2-map-seq-value-single-map"
+form = "(let [{:keys [a]} '({:a 7})] a)"
+expect = "7"
+
+[[case]]
+name = "j2-map-seq-value-empty"
+form = "(let [{:keys [a] :or {a 3}} '()] a)"
+expect = "3"
+
+[[case]]
+name = "j2-map-lazy-seq-value"
+form = "(let [{:keys [a]} (map (fn [x] x) [:a 1 :a 2])] a)"
+expect = "2"
+
+[[case]]
+name = "j2-map-unsupported-binding"
+form = "(let [{:keys [1]} {}] 1)"
+expect_error = "eval"
+error_contains = "Unsupported binding form"
+
+# ---- fn, defn, loop -----------------------------------------------------------------------------
+
+# The design's §3.3 handler signature.
+[[case]]
+name = "j2-fn-design-step-signature"
+setup = ["(defn step [m [tag & args :as ev] cx] [m tag args ev cx])"]
+form = "(step 1 [:go 1 2] 3)"
+expect = "[1 :go (1 2) [:go 1 2] 3]"
+
+[[case]]
+name = "j2-fn-vector-and-map-parameters"
+form = "((fn [[a b] {:keys [c]}] [a b c]) [1 2] {:c 3})"
+expect = "[1 2 3]"
+
+[[case]]
+name = "j2-fn-rest-is-a-vector-pattern"
+form = "((fn [a & [b c]] [a b c]) 1 2 3)"
+expect = "[1 2 3]"
+
+[[case]]
+name = "j2-fn-rest-keyword-arguments"
+form = "((fn [& {:keys [a b] :or {b 2}}] [a b]) :a 1)"
+expect = "[1 2]"
+
+[[case]]
+name = "j2-fn-rest-keyword-arguments-none"
+form = "((fn [& {:keys [a b] :or {b 2}}] [a b]))"
+expect = "[nil 2]"
+
+[[case]]
+name = "j2-fn-rest-keyword-arguments-a-trailing-map"
+form = "((fn [& {:keys [a]}] a) {:a 3})"
+expect = "3"
+
+[[case]]
+name = "j2-fn-multi-arity"
+form = "((fn ([[a]] a) ([a b] [a b])) [7])"
+expect = "7"
+
+[[case]]
+name = "j2-fn-or-names-an-earlier-parameter"
+form = "((fn [x {:keys [a] :or {a x}}] [x a]) 5 {})"
+expect = "[5 5]"
+
+[[case]]
+name = "j2-fn-recur-with-a-pattern"
+form = "((fn [[a & r] acc] (if a (recur r (+ acc a)) acc)) [1 2 3 4] 0)"
+expect = "10"
+
+[[case]]
+name = "j2-fn-named-with-patterns"
+form = "((fn self [[a & r]] (if r (+ a (self r)) a)) [1 2 3])"
+expect = "6"
+
+[[case]]
+name = "j2-loop-vector-pattern"
+form = "(loop [[x & xs] [1 2 3] acc 0] (if x (recur xs (+ acc x)) acc))"
+expect = "6"
+
+[[case]]
+name = "j2-loop-map-pattern"
+form = "(loop [{:keys [n acc]} {:n 3 :acc 0}] (if (> n 0) (recur {:n (dec n) :acc (+ acc n)}) acc))"
+expect = "6"
+
+[[case]]
+name = "j2-let-bindings-are-sequential"
+form = "(let [[a b] [1 2] [c d] [b a]] [a b c d])"
+expect = "[1 2 2 1]"
+
+[[case]]
+name = "j2-for-pattern"
+form = "(vec (for [[k v] {:a 1 :b 2}] [v k]))"
+expect = "[[1 :a] [2 :b]]"
+
+[[case]]
+name = "j2-map-fn-with-a-pattern"
+form = "(vec (map (fn [[a b]] (+ a b)) [[1 2] [3 4]]))"
+expect = "[3 7]"
+
+[[case]]
+name = "j2-fn-bad-parameter"
+form = "(fn [1] 1)"
+expect_error = "eval"
+error_contains = "Unsupported binding form"
+
+[[case]]
+name = "j2-let-qualified-name"
+form = "(let [a/b 1] 1)"
+expect_error = "eval"
+error_contains = "Can't let qualified name"
+oracle = "divergence: 93"
+
+# ---- locals clearing (CADR-0065): a destructured name is never cleared ---------------------------
+
+[[case]]
+name = "j2-clear-keeps-the-source-for-a-later-use"
+setup = ["(defn f [xs] (let [[a b] xs] [a b (count xs)]))"]
+form = "(f [1 2 3])"
+expect = "[1 2 3]"
+
+[[case]]
+name = "j2-clear-keeps-a-rest-for-a-second-use"
+setup = ["(defn f [xs] (let [[a & r] xs] [(reduce + r) (reduce + r) a]))"]
+form = "(f [1 2 3])"
+expect = "[5 5 1]"
+
+[[case]]
+name = "j2-clear-closure-reads-a-key-twice"
+setup = ["(defn g [{:keys [n]}] (fn [] [n n]))"]
+form = "(let [h (g {:n 4})] [(h) (h)])"
+expect = "[[4 4] [4 4]]"
+
+[[case]]
+name = "j2-clear-closure-reads-parts-twice"
+setup = ["(defn k [[a & r :as all]] (let [f (fn [] [a (count r) (count all)])] [(f) (f)]))"]
+form = "(k [1 2 3])"
+expect = "[[1 2 3] [1 2 3]]"
+
+[[case]]
+name = "j2-clear-closure-made-in-a-loop-reads-a-pattern-name"
+form = "(loop [[x & xs] [1 2 3] fs []] (if x (recur xs (conj fs (fn [] [x x]))) (vec (map (fn [f] (f)) fs))))"
+expect = "[[1 1] [2 2] [3 3]]"
+
+[[case]]
+name = "j2-clear-pattern-name-shadows-an-outer-local"
+setup = ["(defn s [x] [(let [{:keys [x]} {:x 9}] x) x])"]
+form = "(s 1)"
+expect = "[9 1]"
+
+[[case]]
+name = "j2-clear-or-default-names-an-outer-local"
+setup = ["(defn s [x] (let [[y] [x] {:keys [z] :or {z x}} {}] z))"]
+form = "(s 7)"
+expect = "7"
+
+[[case]]
+name = "j2-clear-or-default-and-a-later-use"
+setup = ["(defn s [x] (let [[y] [x] {:keys [z] :or {z x}} {}] [z x y]))"]
+form = "(s 7)"
+expect = "[7 7 7]"
+
+[[case]]
+name = "j2-clear-pattern-in-a-nested-fn-param"
+setup = ["(defn s [xs] (let [f (fn [[a]] [a (count xs)])] [(f xs) (f xs)]))"]
+form = "(s [4 5])"
+expect = "[[4 2] [4 2]]"
+
+[[case]]
+name = "j2-clear-top-level-let-with-a-pattern"
+form = "(let [xs [1 2 3] [a & r] xs] [a r (count xs)])"
+expect = "[1 (2 3) 3]"
+
+[[case]]
+name = "j2-clear-rest-returned-from-a-function"
+setup = ["(defn tail [[_ & r]] r)"]
+form = "[(tail [1 2 3]) (tail (range 5)) (tail [1])]"
+expect = "[(2 3) (1 2 3 4) nil]"
+
+# ---- nesting: every level of a pattern is charged to the eval depth budget -------------------------
+# 60 levels of pattern and value work; a 100-level pattern (over a nil value, so the value is flat)
+# works; a 220-level pattern is !! stack overflow (row 14), here and on the device, never a guard
+# fault. The oracle has no such limit.
+
+[[case]]
+name = "j2-nest-60-levels"
+form = "(let [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] a)"
+expect = "1"
+
+[[case]]
+name = "j2-nest-100-levels-of-pattern-over-nil"
+form = "(let [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] nil] a)"
+expect = "nil"
+
+[[case]]
+name = "j2-nest-220-levels-of-pattern-is-a-stack-overflow"
+form = "(let [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] nil] a)"
+expect_error = "stack"
+oracle = "divergence: 14"
+
+# ---- B7 review fixes ------------------------------------------------------------------------------
+
+[[case]]
+name = "j2-kwargs-trailing-map"
+setup = ["(defn kf [& {:keys [a b]}] [a b])"]
+form = "(kf :a 1 {:b 3})"
+expect = "[1 3]"
+
+[[case]]
+name = "j2-kwargs-trailing-map-wins"
+form = "(let [{:keys [a b]} '(:a 1 {:a 5 :b 3})] [a b])"
+expect = "[5 3]"
+
+[[case]]
+name = "j2-map-as-of-an-empty-list-is-an-empty-map"
+form = "(let [{:as m} '()] m)"
+expect = "{}"
+
+[[case]]
+name = "j2-map-as-of-an-empty-lazy-seq-is-an-empty-map"
+form = "(let [{:as m} (lazy-seq nil)] m)"
+expect = "{}"
+
+[[case]]
+name = "j2-map-as-of-nil-is-nil"
+form = "(let [{:as m} nil] m)"
+expect = "nil"
+
+[[case]]
+name = "j2-map-lazy-key-is-realised"
+form = "(let [{v (map inc [0])} {[1] :hit}] v)"
+expect = ":hit"
+
+[[case]]
+name = "j2-map-non-map-or-is-ignored"
+form = "[(let [{:or 1} {}] 1) (let [{:keys [a] :or [a 1]} {}] a)]"
+expect = "[1 nil]"
+
+[[case]]
+name = "j2-loop-or-default-runs-once-per-iteration"
+setup = ["(def c (atom 0))"]
+form = "(loop [{:keys [a] :or {a (swap! c inc)}} {} n 0] (if (< n 2) (recur {} (inc n)) [a @c]))"
+expect = "[4 4]"

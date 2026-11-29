@@ -1,0 +1,26 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "click pauses"; §3.3 (":app/resume [(rules/pause m) []]"); CONTRACT.md §4.2, §4.6.
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:food [0 0]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:wheel/turn 1] :cx {:now 1050}}
+  {:event [:wheel/click] :cx {:now 1100}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st paused sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns left"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; Turns are ignored while paused; no move happens.
+  {:event [:wheel/turn 1] :cx {:now 1150}}
+  {:event [:frame] :cx {:now 1300}
+   :expect {:view [[:text 0 0 "st paused sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns left"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:wheel/click] :cx {:now 1500}
+   :expect {:subs {:frames 20}
+            :view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns left"]
+                   [:text 0 16 "board 32x15 next 1700"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:app/resume] :cx {:now 1600}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st paused sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns left"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

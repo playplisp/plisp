@@ -1,0 +1,9 @@
+[package]
+name = "calc-audio"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "The fantasy APU: four DMG voices, Stream B PCM, the system voice, the mixer (CONTRACTS.md §19)"
+
+# No dependencies, ever (CONTRACTS.md §19.1): no_std, no alloc, integers only.
+[dependencies]

@@ -1,0 +1,34 @@
+# CORE-7 batch B8 part 4 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2, CADR-0166
+# Decision 6): `*print-length*` and `*print-level*`, dynamic vars the printer reads
+# (`calc-core/src/printer.rs`, `Env::print_caps`). Expectations follow Clojure 1.12; `lab run h1`
+# compares each with Babashka.
+
+[[case]]
+name = "print-length-cuts-each-collection"
+form = "(binding [*print-length* 2] [(pr-str [1 2 3]) (pr-str {:a 1 :b 2 :c 3}) (pr-str '(1 2 3)) (pr-str #{1}) (pr-str [1 2])])"
+expect = "[\"[1 2 ...]\" \"{:a 1, :b 2, ...}\" \"(1 2 ...)\" \"#{1}\" \"[1 2]\"]"
+
+[[case]]
+name = "print-length-zero-and-a-lazy-seq"
+form = "(binding [*print-length* 0] [(pr-str [1 2]) (binding [*print-length* 3] (pr-str (map inc (range 10))))])"
+expect = "[\"[...]\" \"(1 2 3 ...)\"]"
+
+[[case]]
+name = "print-level-hides-deep-collections"
+form = "[(binding [*print-level* 1] (pr-str [1 [2 [3]] {:a [1]}])) (binding [*print-level* 0] (pr-str [1])) (binding [*print-level* 2] (pr-str {:a {:b {:c 1}}}))]"
+expect = "[\"[1 # #]\" \"#\" \"{:a {:b #}}\"]"
+
+[[case]]
+name = "str-ignores-the-print-vars"
+form = "(binding [*print-length* 1 *print-level* 0] (str [1 2 3]))"
+expect = "\"[1 2 3]\""
+
+[[case]]
+name = "prn-and-print-follow-the-vars"
+form = "(binding [*print-length* 1] (with-out-str (prn [1 2]) (print [\"a\" \"b\"])))"
+expect = "\"[1 ...]\\n[a ...]\""
+
+[[case]]
+name = "print-vars-are-nil-dynamic-vars"
+form = "[*print-length* *print-level* (pr-str [1 2 3]) (var? #'*print-length*) (= #'clojure.core/*print-level* (resolve '*print-level*))]"
+expect = "[nil nil \"[1 2 3]\" true true]"

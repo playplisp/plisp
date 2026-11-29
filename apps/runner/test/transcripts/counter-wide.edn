@@ -1,0 +1,8 @@
+;; APR1-T0: :screen from cx reaches init and view; :saved is absent in update.
+{:app   plisp.counter.app/counter
+ :paths ["apps/runner/test-apps/counter/src"]
+ :cx    {:screen {:w 160 :h 68 :depth 1 :layout :wide}}
+ :steps
+ [{:init {} :expect {:model {:n 0 :w 160}}}
+  {:event [:wheel/turn 50]
+   :expect {:view [[:clear] [:text 0 0 "n=50" {:font :lcd5x7}] [:fill 0 10 160 4]]}}]}

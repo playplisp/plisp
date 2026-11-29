@@ -1,0 +1,17 @@
+;; APR2-T0 red for APR2-T1. Source: keys.rs primary(): Open/Close -> Insert("(" ")"), Spc -> Space,
+;; Ans -> Insert("ans"), Mr -> Insert("@m"), Sqrt -> Insert("sqrt "), Eq -> Eval, Del -> Delete,
+;; C -> Remove, MPlus -> MemAdd. Intent names: apps/calc/CONTRACT.md §3.1.
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/open] :expect {:model {:keys/shift? false :harness/intents [[:insert "("]]}}}
+  {:event [:key :k/close] :expect {:model {:keys/shift? false :harness/intents [[:insert ")"]]}}}
+  {:event [:key :k/spc] :expect {:model {:keys/shift? false :harness/intents [[:spc]]}}}
+  {:event [:key :k/ans] :expect {:model {:keys/shift? false :harness/intents [[:insert "ans"]]}}}
+  {:event [:key :k/mr] :expect {:model {:keys/shift? false :harness/intents [[:insert "@m"]]}}}
+  {:event [:key :k/sqrt] :expect {:model {:keys/shift? false :harness/intents [[:insert "sqrt "]]}}}
+  {:event [:key :k/eq] :expect {:model {:keys/shift? false :harness/intents [[:eval]]}}}
+  {:event [:key :k/del] :expect {:model {:keys/shift? false :harness/intents [[:del]]}}}
+  {:event [:key :k/c] :expect {:model {:keys/shift? false :harness/intents [[:c]]}}}
+  {:event [:key :k/mplus] :expect {:model {:keys/shift? false :harness/intents [[:m+]]}}}]}

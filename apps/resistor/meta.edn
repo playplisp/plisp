@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "read the color bands"
+ :pitch   "Turn the wheel to each band's color and read the ohms. Scroll up for the ones you checked before."
+ :color   "cart-2"
+ :lcd     [" --[| | |  |]--" "           4.7k 5%"]
+ :tags    #{:util}}

@@ -1,0 +1,20 @@
+;; CRT1-T0 red for CRT1-T2 (apps/runner/CONTRACT.md §10.4).
+;; Source: CADR-0058 Decision 1 (one refused transaction gives one event; `keys` is the carried
+;; keys first, then the call's new keys in effect order).
+{:app   plisp.saver.app/saver-react
+ :paths ["apps/runner/test-apps/saver/src"]
+ :store {}
+ :steps
+ [{:init {}}
+  {:event [:put :k2 1] :store {:refuse :full}
+   :expect-store {:events [[:store/refused [:k2] :full]]
+                  :model {:k1 nil :k2 1 :refusals [[[:k2] :full]]}}}
+  ;; Refused again: the carried :k2 comes first, then the new :k1.
+  {:event [:put :k1 2] :store {:refuse :full}
+   :expect {:carried [[:store/put :k2 1] [:store/put :k1 2]] :refused [[:k2 :k1] :full]}
+   :expect-store {:events [[:store/refused [:k2 :k1] :full]]
+                  :model {:k1 2 :k2 1 :refusals [[[:k2] :full] [[:k2 :k1] :full]]}}}
+  {:event [:noop]
+   :expect {:store {} :carried [[:store/put :k2 1] [:store/put :k1 2]]}}
+  {:event [:put :k1 3]
+   :expect {:store {:k2 1 :k1 3} :carried []}}]}

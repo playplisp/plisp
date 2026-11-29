@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "shear, moment and deflection of a beam"
+ :pitch   "A beam calculator for the field and the desk. Pick the supports (simple, cantilever, fixed or overhang), a steel or timber section, and point, distributed and moment loads. Read the reactions, the shear, moment and deflection diagrams and the largest values, in kip and ft or kN and m. Checked against the textbook formulas."
+ :color   "cart-2"
+ :lcd     ["BEAM" "M+ 96 k-ft @12 ft"]
+ :tags    #{:util}}

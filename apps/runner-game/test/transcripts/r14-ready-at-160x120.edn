@@ -1,0 +1,13 @@
+;; SCR1-T4 (docs/plans/screen-160x120.md): Runner stretches (CADR-0197). On 160 x 120 the ground is at
+;; h - 12 (108) and the real view fits the whole screen. Size comes from :screen, never constants.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :cx    {:screen {:w 160 :h 120 :depth 1 :layout :tiny}}
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 108 fits yes"]]}}
+  {:event [:harness/merge {:gap 100000 :cacti [{:x 2900 :kind :large}]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1100}
+   :expect {:view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next 1150"] [:text 0 16 "cacti l2836"] [:text 0 24 "dist 64 gap 99936 ground 108 fits yes"]]}}]}

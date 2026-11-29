@@ -1,0 +1,683 @@
+# Regular expressions (CADR-0131). Every expected value was taken from `bb`.
+
+[[case]]
+name = "re-01"
+form = '(re-find #"(\d+)-(\w+)" "ab 12-xy")'
+expect = '["12-xy" "12" "xy"]'
+
+[[case]]
+name = "re-02"
+form = '(re-find #"\d+" "ab 12")'
+expect = '"12"'
+
+[[case]]
+name = "re-03"
+form = '(re-find #"z" "ab")'
+expect = 'nil'
+
+[[case]]
+name = "re-04"
+form = '(re-find #"(a)|(b)" "b")'
+expect = '["b" nil "b"]'
+
+[[case]]
+name = "re-05"
+form = '(re-matches #"a|ab" "ab")'
+expect = '"ab"'
+
+[[case]]
+name = "re-06"
+form = '(re-matches #"a" "ab")'
+expect = 'nil'
+
+[[case]]
+name = "re-07"
+form = '(re-matches #"(\d{3})-(\d{4})" "555-1234")'
+expect = '["555-1234" "555" "1234"]'
+
+[[case]]
+name = "re-08"
+form = '(re-seq #"\w+" "one two three")'
+expect = '("one" "two" "three")'
+
+[[case]]
+name = "re-09"
+form = '(re-seq #"(\w)(\d)" "a1 b2")'
+expect = '(["a1" "a" "1"] ["b2" "b" "2"])'
+
+[[case]]
+name = "re-10"
+form = '(re-seq #"x" "y")'
+expect = 'nil'
+
+[[case]]
+name = "re-11"
+form = '(re-seq #"" "ab")'
+expect = '("" "" "")'
+
+[[case]]
+name = "re-12"
+form = '(re-seq #"a*" "baac")'
+expect = '("" "aa" "" "")'
+
+[[case]]
+name = "re-13"
+form = '(re-seq #"a*?" "aa")'
+expect = '("" "" "")'
+
+[[case]]
+name = "re-14"
+form = '(re-seq #"\b" "hi yo")'
+expect = '("" "" "" "")'
+
+[[case]]
+name = "re-15"
+form = '[(str #"a\d") (pr-str #"a\"b") (pr-str (re-pattern "a\"b")) (re-find (re-pattern "\\d") "x1")]'
+expect = '["a\\d" "#\"a\\\"b\"" "#\"a\\\"b\"" "1"]'
+
+[[case]]
+name = "re-16"
+form = '(re-find (re-pattern #"b") "abc")'
+expect = '"b"'
+
+[[case]]
+name = "re-17"
+form = '(re-find #"(?i)HeL+o" "say hello")'
+expect = '"hello"'
+
+[[case]]
+name = "re-18"
+form = '(re-find #"(?i:h)i" "Hi HI")'
+expect = '"Hi"'
+
+[[case]]
+name = "re-19"
+form = '(re-find #"(?s)a.b" "a\nb")'
+expect = '"a\nb"'
+
+[[case]]
+name = "re-20"
+form = '(re-find #"a.b" "a\nb")'
+expect = 'nil'
+
+[[case]]
+name = "re-21"
+form = '(re-seq #"(?m)^\w+$" "ab\ncd")'
+expect = '("ab" "cd")'
+
+[[case]]
+name = "re-22"
+form = '(re-seq #"^\w+" "ab\ncd")'
+expect = '("ab")'
+
+[[case]]
+name = "re-23"
+form = '(re-find #"b$" "ab\n")'
+expect = '"b"'
+
+[[case]]
+name = "re-24"
+form = '[(re-find #"b\z" "ab\n") (re-find #"b\Z" "ab\n") (re-find #"\Aa" "ba")]'
+expect = '[nil "b" nil]'
+
+[[case]]
+name = "re-25"
+form = '(re-find #"[a-c&&[^b]]+" "bac")'
+expect = '"ac"'
+
+[[case]]
+name = "re-26"
+form = '(re-find #"[^a-z]+" "ab12c")'
+expect = '"12"'
+
+[[case]]
+name = "re-27"
+form = '(re-find #"[\w.-]+@[\w.]+" "mail bob.x-y@ex.com now")'
+expect = '"bob.x-y@ex.com"'
+
+[[case]]
+name = "re-28"
+form = '(re-find #"[]a]+" "x]a")'
+expect = '"]a"'
+
+[[case]]
+name = "re-29"
+form = '(re-find #"[a\-z]+" "x-a")'
+expect = '"-a"'
+
+[[case]]
+name = "re-30"
+form = '(re-find #"[\[\]]+" "a[]")'
+expect = '"[]"'
+
+[[case]]
+name = "re-31"
+form = '(re-seq #"[-+]?\d+" "1 -2 +3")'
+expect = '("1" "-2" "+3")'
+
+[[case]]
+name = "re-32"
+form = '(re-find #"(a+)(a+)" "aaa")'
+expect = '["aaa" "aa" "a"]'
+
+[[case]]
+name = "re-33"
+form = '(re-find #"(a+?)(a+)" "aaa")'
+expect = '["aaa" "a" "aa"]'
+
+[[case]]
+name = "re-34"
+form = '(re-find #"a++a" "aaa")'
+expect = 'nil'
+
+[[case]]
+name = "re-35"
+form = '(re-find #"(?>a+)b" "aab")'
+expect = '"aab"'
+
+[[case]]
+name = "re-36"
+form = '(re-find #"(\w)\1" "hello")'
+expect = '["ll" "l"]'
+
+[[case]]
+name = "re-37"
+form = '(re-find #"(?<y>\d{4})-(?<m>\d\d)" "on 2026-11")'
+expect = '["2026-11" "2026" "11"]'
+
+[[case]]
+name = "re-38"
+form = '''(re-find #"(?<q>['x]).*?\k<q>" "a 'b' c")'''
+expect = '''["'b'" "'"]'''
+
+[[case]]
+name = "re-39"
+form = '(re-seq #"\d+(?=px)" "1em 2px 33px")'
+expect = '("2" "33")'
+
+[[case]]
+name = "re-40"
+form = '(re-seq #"a(?!b)" "abacad")'
+expect = '("a" "a")'
+
+[[case]]
+name = "re-41"
+form = '(re-seq #"(?<=\$)\d+" "$5 6 $77")'
+expect = '("5" "77")'
+
+[[case]]
+name = "re-42"
+form = '(re-seq #"(?<!\$)\b\d+" "$5 6 $77")'
+expect = '("6")'
+
+[[case]]
+name = "re-43"
+form = '(re-find #"(?:ab)+" "xababy")'
+expect = '"abab"'
+
+[[case]]
+name = "re-44"
+form = '(re-find #"(ab)*c" "ababc")'
+expect = '["ababc" "ab"]'
+
+[[case]]
+name = "re-45"
+form = '(re-find #"(a|b)*" "abba")'
+expect = '["abba" "a"]'
+
+[[case]]
+name = "re-46"
+form = '(re-find #"(a*)*" "aab")'
+expect = '["aa" ""]'
+
+[[case]]
+name = "re-47"
+form = '(re-find #"(a*)+" "b")'
+expect = '["" ""]'
+
+[[case]]
+name = "re-48"
+form = '(re-find #"(|a)+" "aa")'
+expect = '["" ""]'
+
+[[case]]
+name = "re-49"
+form = '(re-find #"(?:a|ab)(?:c|bcd)(d*)" "abcd")'
+expect = '["abcd" ""]'
+
+[[case]]
+name = "re-50"
+form = '(re-find #"x{0,2}" "xxx")'
+expect = '"xx"'
+
+[[case]]
+name = "re-51"
+form = '(re-find #"x{2,}?" "xxxx")'
+expect = '"xx"'
+
+[[case]]
+name = "re-52"
+form = '(re-find #"(xy){2}" "xyxyxy")'
+expect = '["xyxy" "xy"]'
+
+[[case]]
+name = "re-53"
+form = '(re-matches #"\s*(\w+)\s*=\s*(.*?)\s*" "  key = some value  ")'
+expect = '["  key = some value  " "key" "some value"]'
+
+[[case]]
+name = "re-54"
+form = '(re-find #"\Qa.b\E+" "xa.bbb")'
+expect = '"a.bbb"'
+
+[[case]]
+name = "re-55"
+form = '(re-find #"\u0041\x42\t?" "xAB")'
+expect = '"AB"'
+
+[[case]]
+name = "re-56"
+form = '(re-seq #"\p{Upper}\p{Alpha}*" "Foo bar Baz")'
+expect = '("Foo" "Baz")'
+
+[[case]]
+name = "re-57"
+form = '(re-seq #"\P{Alpha}+" "a1b22")'
+expect = '("1" "22")'
+
+[[case]]
+name = "re-58"
+form = '(re-find #"(?x) a  b # comment" "xaby")'
+expect = '"ab"'
+
+[[case]]
+name = "re-59"
+form = '(re-seq #"\S+" " a  bc ")'
+expect = '("a" "bc")'
+
+[[case]]
+name = "re-60"
+form = '(re-seq #"\R" "a\nb")'
+expect = '("\n")'
+
+[[case]]
+name = "re-61"
+form = '(re-seq #"\D" "1a2")'
+expect = '("a")'
+
+[[case]]
+name = "re-62"
+form = '(re-find #"é+" "caféé!")'
+expect = '"éé"'
+
+[[case]]
+name = "re-63"
+form = '(re-matches #"\w+" "é")'
+expect = 'nil'
+
+[[case]]
+name = "re-64"
+form = '(re-find #"(z)((a+)?(b+)?(c))*" "zaacbbbcac")'
+expect = '["zaacbbbcac" "z" "ac" "a" "bbb" "c"]'
+
+[[case]]
+name = "re-65"
+form = '(map (fn [s] (re-find #"x" s)) ["x" "y"])'
+expect = '("x" nil)'
+
+[[case]]
+name = "re-66"
+form = '(for [s ["1" "a" "22"] :when (re-matches #"\d+" s)] s)'
+expect = '("1" "22")'
+
+[[case]]
+name = "re-67"
+form = '(let [[_ a b] (re-find #"(\w)(\w)" "xy")] [b a])'
+expect = '["y" "x"]'
+
+[[case]]
+name = "re-68"
+form = '(try (re-pattern "(") (catch Exception e :bad))'
+expect = ':bad'
+
+[[case]]
+name = "re-69"
+form = '(try (re-find "a" "a") (catch ClassCastException e :cast))'
+expect = ':cast'
+
+[[case]]
+name = "re-70"
+form = '(try (re-find #"a" nil) (catch NullPointerException e :null))'
+expect = ':null'
+
+[[case]]
+name = "re-71"
+form = '(let [r #"a"] (= r r))'
+expect = 'true'
+
+[[case]]
+name = "re-72"
+form = '(filter (fn [s] (re-find #"^a" s)) ["ab" "ba" "aa"])'
+expect = '("ab" "aa")'
+
+[[case]]
+name = "re-73"
+form = '(re-find #"(?i)[a-c]+" "xABCd")'
+expect = '"ABC"'
+
+[[case]]
+name = "re-74"
+form = '(re-find #"[^\d\s]+" "1 ab")'
+expect = '"ab"'
+
+[[case]]
+name = "re-75"
+form = '(re-find #"(" "a")'
+expect_error = "read"
+
+[[case]]
+name = "re-76"
+form = '#"a)"'
+expect_error = "read"
+
+[[case]]
+name = "re-77"
+form = '#"*a"'
+expect_error = "read"
+
+[[case]]
+name = "re-78"
+form = '#"[a"'
+expect_error = "read"
+
+[[case]]
+name = "re-79"
+form = '#"a{2,1}"'
+expect_error = "read"
+
+[[case]]
+name = "re-80"
+form = '#"\y"'
+expect_error = "read"
+
+[[case]]
+name = "re-81"
+form = '#"(?<n>a)(?<n>b)"'
+expect_error = "read"
+
+[[case]]
+name = "re-82"
+form = '#"abc'
+expect_error = "read"
+
+[[case]]
+name = "re-83"
+form = '#"a{,2}"'
+expect_error = "read"
+
+[[case]]
+name = "re-84"
+form = '(re-find #"a")'
+expect_error = "eval"
+
+[[case]]
+name = "re-85"
+form = '(re-matches 1 "a")'
+expect_error = "eval"
+
+[[case]]
+name = "re-86"
+form = '(re-pattern nil)'
+expect_error = "eval"
+
+[[case]]
+name = "restr-01"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a, b,,c,," #",\s*")'
+expect = '["a" "b" "" "c"]'
+
+[[case]]
+name = "restr-02"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a1b22c" #"\d+")'
+expect = '["a" "b" "c"]'
+
+[[case]]
+name = "restr-03"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a1b22c" #"\d+" 2)'
+expect = '["a" "b22c"]'
+
+[[case]]
+name = "restr-04"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a,b,," #"," -1)'
+expect = '["a" "b" "" ""]'
+
+[[case]]
+name = "restr-05"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "abc" #"")'
+expect = '["a" "b" "c"]'
+
+[[case]]
+name = "restr-06"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "" #",")'
+expect = '[""]'
+
+[[case]]
+name = "restr-07"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split ",a" #",")'
+expect = '["" "a"]'
+
+[[case]]
+name = "restr-08"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split ",,," #",")'
+expect = '[]'
+
+[[case]]
+name = "restr-09"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "one  two" #"\s+")'
+expect = '["one" "two"]'
+
+[[case]]
+name = "restr-10"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split " one two" #"\s+")'
+expect = '["" "one" "two"]'
+
+[[case]]
+name = "restr-11"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "abc" #"x")'
+expect = '["abc"]'
+
+[[case]]
+name = "restr-12"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "abc" #"b" 1)'
+expect = '["abc"]'
+
+[[case]]
+name = "restr-13"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "aXbXc" #"(?=X)")'
+expect = '["a" "Xb" "Xc"]'
+
+[[case]]
+name = "restr-14"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "2026-11-24" #"-")'
+expect = '["2026" "11" "24"]'
+
+[[case]]
+name = "restr-15"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines "a\nb\n\n")'
+expect = '["a" "b"]'
+
+[[case]]
+name = "restr-16"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines "")'
+expect = '[""]'
+
+[[case]]
+name = "restr-17"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines "\n")'
+expect = '[]'
+
+[[case]]
+name = "restr-18"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split-lines "a\n\nb")'
+expect = '["a" "" "b"]'
+
+[[case]]
+name = "restr-19"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "abc" #"b(.)" "[$1]")'
+expect = '"a[c]"'
+
+[[case]]
+name = "restr-20"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "abc" #"[a-c]" str/upper-case)'
+expect = '"ABC"'
+
+[[case]]
+name = "restr-21"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a1b2" #"(\w)(\d)" (fn [[_ a b]] (str b a)))'
+expect = '"1a2b"'
+
+[[case]]
+name = "restr-22"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a.b.c" "." "-")'
+expect = '"a-b-c"'
+
+[[case]]
+name = "restr-23"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "aXa" \a \b)'
+expect = '"bXb"'
+
+[[case]]
+name = "restr-24"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "abc" "" "-")'
+expect = '"-a-b-c-"'
+
+[[case]]
+name = "restr-25"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "abc" #"" "-")'
+expect = '"-a-b-c-"'
+
+[[case]]
+name = "restr-26"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "abc" #"x" "y")'
+expect = '"abc"'
+
+[[case]]
+name = "restr-27"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "cost" #"cost" "\\$5")'
+expect = '"$5"'
+
+[[case]]
+name = "restr-28"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a" #"a" (constantly "$1"))'
+expect = '"$1"'
+
+[[case]]
+name = "restr-29"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "x10" #"(x)(1)" "$2$10")'
+expect = '"1x00"'
+
+[[case]]
+name = "restr-30"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace-first "aaa" #"a" "b")'
+expect = '"baa"'
+
+[[case]]
+name = "restr-31"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace-first "aaa" "a" "b")'
+expect = '"baa"'
+
+[[case]]
+name = "restr-32"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace-first "abc" "x" "b")'
+expect = '"abc"'
+
+[[case]]
+name = "restr-33"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace-first "a1b2" #"\d" (fn [x] (str "<" x ">")))'
+expect = '"a<1>b2"'
+
+[[case]]
+name = "restr-34"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/join "|" (map str/trim (str/split "a ; b;c " #";")))'
+expect = '"a|b|c"'
+
+[[case]]
+name = "restr-35"
+setup = ["(require '[clojure.string :as str])"]
+form = '(into {} (map (fn [l] (let [[k v] (str/split l #"=")] [(keyword k) v])) (str/split-lines "a=1\nb=2")))'
+expect = '{:a "1", :b "2"}'
+
+[[case]]
+name = "restr-36"
+setup = ["(require '[clojure.string :as str])"]
+form = '(frequencies (re-seq #"\w+" (str/lower-case "The cat the hat")))'
+expect = '{"the" 2, "cat" 1, "hat" 1}'
+
+[[case]]
+name = "restr-37"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace nil "a" "b")'
+expect_error = "eval"
+
+[[case]]
+name = "restr-38"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a" "a" 1)'
+expect_error = "eval"
+
+[[case]]
+name = "restr-39"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a" #"a" "$2")'
+expect_error = "eval"
+
+[[case]]
+name = "restr-40"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a" #"a" "$")'
+expect_error = "eval"
+
+[[case]]
+name = "restr-41"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/replace "a" #"(a)" (fn [x] 1))'
+expect_error = "eval"
+
+[[case]]
+name = "restr-42"
+setup = ["(require '[clojure.string :as str])"]
+form = '(str/split "a" nil)'
+expect_error = "eval"

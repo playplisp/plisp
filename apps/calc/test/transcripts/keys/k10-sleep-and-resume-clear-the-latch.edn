@@ -1,0 +1,12 @@
+;; APR2-T0 red for APR2-T1. Source: editor.rs Action::Off and the wake path set shift = false
+;; ("Any key wakes the device into the exact previous state (Continue, SHIFT cleared)", §14.10 #6).
+;; In the app, OFF is the system's: it arrives as [:power/sleeping], the wake as [:app/resume]
+;; (apps/calc/CONTRACT.md §3.1); both pass through to the session.
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/shift]}
+  {:event [:power/sleeping] :expect {:model {:keys/shift? false :harness/intents [[:power/sleeping]]}}}
+  {:event [:key :k/shift]}
+  {:event [:app/resume] :expect {:model {:keys/shift? false :harness/intents [[:app/resume]]}}}]}

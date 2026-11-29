@@ -1,0 +1,23 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: rps-design.md §3 (the wheel moves the highlight with no wrap; click or = throws it);
+;; CONTRACT.md §3.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :rock}]}
+  {:event [:input/next 1]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 1 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/next 5]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 2 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/prev 1]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 1 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/prev 9]}
+  {:event [:input/next 1]}
+  {:event [:input/select] :cx {:now 500}
+   :expect {:effects []
+            :view [[:text 0 0 "st reveal round 1 you 1 calc 0"] [:text 0 8 "pick paper calc-pick rock result win"] [:text 0 16 "cursor 1 until 2000"] [:text 0 24 "record 0-0 fits yes"]]}}
+  ;; C does nothing.
+  {:event [:input/back] :cx {:now 600}
+   :expect {:effects []
+            :view [[:text 0 0 "st reveal round 1 you 1 calc 0"] [:text 0 8 "pick paper calc-pick rock result win"] [:text 0 16 "cursor 1 until 2000"] [:text 0 24 "record 0-0 fits yes"]]}}]}

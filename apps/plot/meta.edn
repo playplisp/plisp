@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "graph it, trace it, find the root"
+ :pitch   "Plot x², sin x and friends on the calculator's screen. The left wheel moves along the curve, the right wheel zooms in on it. Find a root, a minimum or a maximum between two clicks."
+ :color   "cart-2"
+ :lcd     ["PLOT" "F1 X=1.25 Y=1.563"]
+ :tags    #{:util}}

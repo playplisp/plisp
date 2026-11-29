@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "mm, ft, mi, F, cups and wire gauge"
+ :pitch   "Type a number and read it on the other side: mm and inches, meters and feet, km and miles, F and C, ml and cups, and wire gauge. SPC swaps the sides. Click keeps an answer."
+ :color   "cart-5"
+ :lcd     ["in > mm" "      1 in = 25.4 mm"]
+ :tags    #{:util}}

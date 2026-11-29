@@ -1,0 +1,19 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "Speed: starts at 5 steps/s, +1 every 5 food, capped at 10"; CONTRACT.md §4.3
+;; (period (quot 1000 speed): 166 ms at 6 steps/s, 100 ms at 10).
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:food [17 7] :seed 99 :score 4
+                           :body [[16 7] [15 7] [14 7] [13 7] [12 7] [11 7] [10 7]]
+                           :occupied #{[16 7] [15 7] [14 7] [13 7] [12 7] [11 7] [10 7]}}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1200}
+   :expect {:view [[:text 0 0 "st playing sc 5 best 0 len 8"] [:text 0 8 "head 17,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next 1366"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; At 25 food and more the speed stays 10: 100 ms.
+  {:event [:harness/merge {:food [18 7] :score 29}]}
+  {:event [:frame] :cx {:now 1366}
+   :expect {:view [[:text 0 0 "st playing sc 30 best 0 len 9"] [:text 0 8 "head 18,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next 1466"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

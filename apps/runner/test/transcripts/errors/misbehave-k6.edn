@@ -1,0 +1,6 @@
+;; APR1-T0 (error fixture; it passes when the error happens): key :k/d6 must stop the run with :effect/unknown (apps/runner/CONTRACT.md §4).
+{:app   plisp.misbehave.app/misbehave
+ :paths ["apps/runner/test-apps/misbehave/src"]
+ :steps [{:init {} :expect {:model {:ok true}}}
+         {:event [:key :k/d6] :expect {:error :effect/unknown}}
+         {:event [:key :k/d0]}]}

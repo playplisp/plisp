@@ -1,0 +1,22 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: editing.toml "del-removes-the-char-before-the-cursor" (( + 1 SPC 2 CCW DEL -> "(+ 12"),
+;; "del-at-position-zero-does-nothing"; editor.rs `delete`: cursor 0 returns before `edited`.
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:insert "("]}
+  {:event [:op "+"]}
+  {:event [:insert "1"]}
+  {:event [:spc]}
+  {:event [:insert "2"]
+   :expect {:view [[:text 0 0 "(+ 1 2|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:cursor -1]
+   :expect {:view [[:text 0 0 "(+ 1 |2"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:del]
+   :expect {:view [[:text 0 0 "(+ 1|2"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:cursor -9]
+   :expect {:view [[:text 0 0 "|(+ 12"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:del]
+   :expect {:view [[:text 0 0 "|(+ 12"] [:text 0 10 ""] [:text 0 20 ""]]}}]}

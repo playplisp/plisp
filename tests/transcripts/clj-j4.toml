@@ -1,0 +1,528 @@
+# Lane J4 (clj-apps-1): lazy sequences. CLJ1-T8: `lazy-seq`, the function `seq`, realise-once,
+# the `seq` API over every collection, deep realisation for `=` and for printing (CONTRACTS.md
+# §17.1, §17.2, §17.6). Every case was written from `bb tools/oracle.bb` first (red on the
+# calc-core paths), then implemented.
+# Rules (§17.8): forms with `"` are TOML literal strings; a `;` comment runs to the end of the
+# form. The device path needs CLJ1-T22 (in batch B1) for `#{` followed by a form.
+
+# ---- lazy-seq ----------------------------------------------------------------------------------
+
+[[case]]
+name = "j4-lazy-seq-nil"
+form = "(lazy-seq nil)"
+expect = "()"
+
+[[case]]
+name = "j4-lazy-seq-empty-body"
+form = "(lazy-seq)"
+expect = "()"
+
+[[case]]
+name = "j4-lazy-seq-vector"
+form = "(lazy-seq [1 2 3])"
+expect = "(1 2 3)"
+
+[[case]]
+name = "j4-lazy-seq-not-seqable"
+form = "(lazy-seq 1)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Long"
+
+[[case]]
+name = "j4-lazy-seq-nested-in-vector"
+form = "[(lazy-seq [1]) (lazy-seq nil)]"
+expect = "[(1) ()]"
+
+[[case]]
+name = "j4-lazy-seq-set-item"
+form = "#{(lazy-seq [1])}"
+expect = "#{(1)}"
+
+# ---- seq -----------------------------------------------------------------------------------------
+
+[[case]]
+name = "j4-seq-empty-lazy"
+form = "(seq (lazy-seq nil))"
+expect = "nil"
+
+[[case]]
+name = "j4-seq-nested-lazy"
+form = "(seq (lazy-seq (lazy-seq [4])))"
+expect = "(4)"
+
+[[case]]
+name = "j4-seq-vector"
+form = "(seq [1 2])"
+expect = "(1 2)"
+
+[[case]]
+name = "j4-seq-empty-vector"
+form = "(seq [])"
+expect = "nil"
+
+[[case]]
+name = "j4-seq-nil"
+form = "(seq nil)"
+expect = "nil"
+
+[[case]]
+name = "j4-seq-set"
+form = "(seq #{7})"
+expect = "(7)"
+
+[[case]]
+name = "j4-seq-of-seq"
+form = "(seq (seq [1 2]))"
+expect = "(1 2)"
+
+[[case]]
+name = "j4-seq-not-seqable"
+form = "(seq 5)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Long"
+
+# ---- = realises its arguments (seq::realize_all) -------------------------------------------------
+
+[[case]]
+name = "j4-equiv-lazy-vector"
+form = "(= (lazy-seq [1 2]) [1 2])"
+expect = "true"
+
+[[case]]
+name = "j4-equiv-empty-lazy-vector"
+form = "(= (lazy-seq nil) [])"
+expect = "true"
+
+[[case]]
+name = "j4-equiv-nested-lazy"
+form = "(= [(lazy-seq [1])] [[1]])"
+expect = "true"
+
+# ---- realise once, and only when asked -----------------------------------------------------------
+
+[[session]]
+name = "j4-realise-once"
+
+[[session.case]]
+name = "not-yet"
+setup = ["(def c (atom 0))", "(def s (lazy-seq (swap! c inc) [1 2]))"]
+form = "@c"
+expect = "0"
+
+[[session.case]]
+name = "first-print"
+form = "s"
+expect = "(1 2)"
+
+[[session.case]]
+name = "second-print"
+form = "s"
+expect = "(1 2)"
+
+[[session.case]]
+name = "counted-once"
+form = "@c"
+expect = "1"
+
+[[session]]
+name = "j4-realise-once-empty"
+
+[[session.case]]
+name = "seq-1"
+setup = ["(def c (atom 0))", "(def e (lazy-seq (swap! c inc) nil))"]
+form = "(seq e)"
+expect = "nil"
+
+[[session.case]]
+name = "seq-2"
+form = "(seq e)"
+expect = "nil"
+
+[[session.case]]
+name = "counted-once"
+form = "@c"
+expect = "1"
+
+# The thunk fails: the error reaches the top. (A second realisation retries, CONTRACTS §17.1; bb
+# does not retry, so that part is a unit test in lazy.rs, not a case here.)
+[[session]]
+name = "j4-thunk-error"
+
+[[session.case]]
+name = "error"
+setup = ["(def c (atom 0))", "(def bad (lazy-seq (swap! c inc) (/ 1 0)))"]
+form = "bad"
+expect_error = "eval"
+
+[[session.case]]
+name = "ran-once"
+form = "@c"
+expect = "1"
+
+# A lazy seq whose thunk returns another lazy seq, 10,000 deep: realised in a loop, not by
+# recursion (CONTRACTS §17.6, `force`).
+[[session]]
+name = "j4-deep-chain"
+
+[[session.case]]
+name = "deep-10000"
+setup = ["(defn deep [n] (lazy-seq (if (zero? n) [n] (deep (dec n)))))"]
+form = "(deep 10000)"
+expect = "(0)"
+
+[[session.case]]
+name = "seq-deep-3"
+form = "(seq (deep 3))"
+expect = "(0)"
+
+# Cells of a 200-link chain that a var or an atom holds read as the final seq (B1 review fix: each
+# is at most one hop from the result; before, `e` printed `(...` and `=` gave false).
+[[session]]
+name = "j4-long-chain-held"
+
+[[session.case]]
+name = "outer"
+setup = [
+  "(def mid (atom nil))",
+  "(defn deep2 [n] (lazy-seq (if (zero? n) [n] (if (= n 100) (reset! mid (deep2 (dec n))) (deep2 (dec n))))))",
+  "(def e (deep2 200))",
+  "(def p (lazy-seq e))",
+]
+form = "p"
+expect = "(0)"
+
+[[session.case]]
+name = "head"
+form = "e"
+expect = "(0)"
+
+[[session.case]]
+name = "head-equiv"
+form = "(= e [0])"
+expect = "true"
+
+[[session.case]]
+name = "head-equiv-outer"
+form = "(= e p)"
+expect = "true"
+
+[[session.case]]
+name = "head-seq"
+form = "(seq e)"
+expect = "(0)"
+
+[[session.case]]
+name = "middle"
+form = "@mid"
+expect = "(0)"
+
+[[session.case]]
+name = "middle-equiv"
+form = "(= @mid [0])"
+expect = "true"
+
+# ---- gc-memo §5 item 8: the self-referencing cycle classes (measured by T19's mem suite) --------
+
+# T-L5: `ones` redefined. Each redefinition leaks one cell (CLJ1-T1 `cycle_ones_leaks_one_cell`).
+[[session]]
+name = "j4-tl5-ones-redefined"
+
+[[session.case]]
+name = "def-1"
+form = "(def ones (lazy-seq (cons 1 ones)))"
+expect = "#'user/ones"
+
+[[session.case]]
+name = "take-1"
+form = "(take 3 ones)"
+expect = "(1 1 1)"
+
+[[session.case]]
+name = "def-2"
+form = "(def ones (lazy-seq (cons 1 ones)))"
+expect = "#'user/ones"
+
+[[session.case]]
+name = "def-3"
+form = "(def ones (lazy-seq (cons 1 ones)))"
+expect = "#'user/ones"
+
+[[session.case]]
+name = "first-3"
+form = "(first ones)"
+expect = "1"
+
+[[session.case]]
+name = "take-3"
+form = "(take 5 ones)"
+expect = "(1 1 1 1 1)"
+
+# T-L6: the self-referencing `fib` (batch 1 writes `lazy-cat` as `concat` + `lazy-seq`), redefined.
+# Each redefinition leaks the three frontier cells (CLJ1-T1 `cycle_fib_frontier_leaks_three_cells`).
+[[session]]
+name = "j4-tl6-fib-redefined"
+
+[[session.case]]
+name = "def-1"
+form = "(def fib (concat [0 1] (lazy-seq (map + fib (rest fib)))))"
+expect = "#'user/fib"
+
+[[session.case]]
+name = "take-1"
+form = "(take 10 fib)"
+expect = "(0 1 1 2 3 5 8 13 21 34)"
+
+[[session.case]]
+name = "def-2"
+form = "(def fib (concat [0 1] (lazy-seq (map + fib (rest fib)))))"
+expect = "#'user/fib"
+
+[[session.case]]
+name = "def-3"
+form = "(def fib (concat [0 1] (lazy-seq (map + fib (rest fib)))))"
+expect = "#'user/fib"
+
+[[session.case]]
+name = "take-3"
+form = "(take 12 fib)"
+expect = "(0 1 1 2 3 5 8 13 21 34 55 89)"
+
+[[case]]
+name = "j4-concat-long-after-nil"
+form = "(last (concat nil (range 6000) [1]))"
+expect = "1"
+
+[[case]]
+name = "j4-concat-three-long"
+form = "(reduce + (concat (range 7000) (range 7000) (range 7000)))"
+expect = "73489500"
+
+[[case]]
+name = "j4-concat-long-middle-3"
+form = "(reduce + (concat [] (range 20000) [0]))"
+expect = "199990000"
+
+[[case]]
+name = "j4-concat-long-middle-4"
+form = "(reduce + (concat [1] (range 20000) [] [2]))"
+expect = "199990003"
+
+[[case]]
+name = "j4-concat-1500-colls"
+form = "(last (apply concat (repeat 1500 [1])))"
+expect = "1"
+
+[[case]]
+name = "j4-map-600-colls"
+form = "(last (apply map + (repeat 600 [1 2 3])))"
+expect = "1800"
+
+[[case]]
+name = "j4-map-600-colls-first"
+form = "(first (apply map + (repeat 600 [1 2 3])))"
+expect = "600"
+
+# ---- CLJ1-T9: lazy producers (range map filter take drop take-while drop-while concat iterate
+# repeat). Every expectation comes from bb tools/oracle.bb. Cases that need cons/first/rest/reduce
+# (CLJ1-T12) or < > (CLJ1-T14) are not here. -------------------------------------------------------
+
+[[case]]
+name = "j4-range-1"
+form = "(range 5)"
+expect = "(0 1 2 3 4)"
+
+[[case]]
+name = "j4-range-2"
+form = "(range 2 5)"
+expect = "(2 3 4)"
+
+[[case]]
+name = "j4-range-3"
+form = "(range 0 10 3)"
+expect = "(0 3 6 9)"
+
+[[case]]
+name = "j4-range-negative-step"
+form = "(range 5 0 -2)"
+expect = "(5 3 1)"
+
+[[case]]
+name = "j4-range-empty"
+form = "[(range 0) (range 5 2)]"
+expect = "[() ()]"
+
+[[case]]
+name = "j4-range-infinite"
+form = "(take 3 (range))"
+expect = "(0 1 2)"
+
+[[case]]
+name = "j4-range-zero-step"
+form = "(take 3 (range 1 3 0))"
+expect = "(1 1 1)"
+
+[[case]]
+name = "j4-map-1"
+form = "(map inc [1 2 3])"
+expect = "(2 3 4)"
+
+[[case]]
+name = "j4-map-two-colls"
+form = "(map + [1 2 3] [10 20])"
+expect = "(11 22)"
+
+[[case]]
+name = "j4-map-nil"
+form = "(map inc nil)"
+expect = "()"
+
+[[case]]
+name = "j4-map-infinite"
+form = "(take 3 (map inc (range)))"
+expect = "(1 2 3)"
+
+[[case]]
+name = "j4-map-not-seqable"
+form = "(map inc 5)"
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Long"
+
+[[case]]
+name = "j4-filter-1"
+form = "(filter (fn [x] (= x 2)) [1 2 3 2])"
+expect = "(2 2)"
+
+[[case]]
+name = "j4-filter-infinite"
+form = "(take 2 (filter (fn [x] (if (zero? x) false true)) (range)))"
+expect = "(1 2)"
+
+[[case]]
+name = "j4-filter-long-skip"
+form = "(take 1 (filter (fn [x] (= x 5000)) (range)))"
+expect = "(5000)"
+
+[[case]]
+name = "j4-take-1"
+form = "[(take 2 [1 2 3]) (take 0 [1]) (take 5 [1 2]) (take -1 [1])]"
+expect = "[(1 2) () (1 2) ()]"
+
+[[case]]
+name = "j4-take-not-a-number"
+form = '(take "a" [1])'
+expect_error = "eval"
+error_contains = "java.lang.String cannot be cast to java.lang.Number"
+
+[[case]]
+name = "j4-drop-1"
+form = "[(drop 2 [1 2 3 4]) (drop 5 [1]) (drop 0 [1 2])]"
+expect = "[(3 4) () (1 2)]"
+
+[[case]]
+name = "j4-drop-infinite"
+form = "(take 2 (drop 10000 (range)))"
+expect = "(10000 10001)"
+
+[[case]]
+name = "j4-take-while-1"
+form = "(take-while (fn [x] (= x 1)) [1 1 2 1])"
+expect = "(1 1)"
+
+[[case]]
+name = "j4-take-while-infinite"
+form = "(take-while (fn [x] (if (= x 3) false true)) (range))"
+expect = "(0 1 2)"
+
+[[case]]
+name = "j4-drop-while-1"
+form = "(drop-while (fn [x] (= x 1)) [1 1 2 1])"
+expect = "(2 1)"
+
+[[case]]
+name = "j4-concat-1"
+form = "[(concat [1 2] [3]) (concat) (concat [] nil [1])]"
+expect = "[(1 2 3) () (1)]"
+
+[[case]]
+name = "j4-concat-lazy-tail"
+form = "(take 3 (concat [1] (range 10 20)))"
+expect = "(1 10 11)"
+
+[[case]]
+name = "j4-concat-infinite-second"
+form = "(take 2 (concat [1 2] (range)))"
+expect = "(1 2)"
+
+[[case]]
+name = "j4-iterate-1"
+form = "(take 5 (iterate inc 0))"
+expect = "(0 1 2 3 4)"
+
+[[case]]
+name = "j4-iterate-doubling"
+form = "(take 4 (iterate (fn [x] (* x 2)) 1))"
+expect = "(1 2 4 8)"
+
+[[case]]
+name = "j4-repeat-1"
+form = "[(repeat 3 :a) (repeat 0 1) (take 2 (repeat 7))]"
+expect = "[(:a :a :a) () (7 7)]"
+
+# Producers are lazy: building them realises nothing; take realises exactly what it needs.
+[[session]]
+name = "j4-producers-are-lazy"
+
+[[session.case]]
+name = "build"
+setup = [
+  "(def c (atom 0))",
+  "(def m (map (fn [x] (swap! c inc) x) (iterate inc 0)))",
+  "(def f (filter (fn [x] (swap! c inc) true) (iterate inc 0)))",
+]
+form = "@c"
+expect = "0"
+
+[[session.case]]
+name = "take-3"
+form = "(take 3 m)"
+expect = "(0 1 2)"
+
+[[session.case]]
+name = "three-calls"
+form = "@c"
+expect = "3"
+
+[[session.case]]
+name = "again-no-recompute"
+form = "(take 3 m)"
+expect = "(0 1 2)"
+
+[[session.case]]
+name = "still-three"
+form = "@c"
+expect = "3"
+
+# iterate applies f only when the next item is asked for.
+[[session]]
+name = "j4-iterate-lazy-f"
+
+[[session.case]]
+name = "build"
+setup = ["(def c (atom 0))", "(def it (iterate (fn [x] (swap! c inc) (inc x)) 0))"]
+form = "(take 1 it)"
+expect = "(0)"
+
+[[session.case]]
+name = "no-f-call"
+form = "@c"
+expect = "0"
+
+[[session.case]]
+name = "take-3"
+form = "(take 3 it)"
+expect = "(0 1 2)"
+
+[[session.case]]
+name = "two-f-calls"
+form = "@c"
+expect = "2"

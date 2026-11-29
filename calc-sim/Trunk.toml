@@ -1,0 +1,33 @@
+# calc-sim's web build. `env -C calc-sim trunk build --release=true`.
+[build]
+# embed.html is a plain file (no inline script, so it runs under the embed CSP), so it cannot know
+# a hashed name: the wasm and its JS keep the names calc-sim.js and calc-sim_bg.wasm.
+filehash = false
+
+# Drop the wasm's function-name section after the build (strip-wasm-names.mjs; GRW1 embed size).
+[[hooks]]
+stage = "post_build"
+command = "node"
+command_arguments = ["strip-wasm-names.mjs"]
+
+# SND1-T10: the AudioWorklet runs the sound engine from a second wasm module, calc-audio-web.
+# The pre_build hook builds it for wasm32; the post_build hook copies it into the staging dir that
+# Trunk turns into dist. Both run from the directory that holds this file, in the cargo workspace.
+
+# `-j 2` is the hardware-claim limit; `profile.release.debug=0` strips the debuginfo that the
+# workspace release profile keeps (1.7 MB -> small) for this build only.
+[[hooks]]
+stage = "pre_build"
+command = "sh"
+command_arguments = [
+  "-c",
+  "cargo build -j 2 --locked --release --config profile.release.debug=0 --target wasm32-unknown-unknown -p calc-audio-web",
+]
+
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = [
+  "-c",
+  "cp \"$(cargo metadata --locked --format-version 1 --no-deps | sed -n 's/.*\"target_directory\":\"\\([^\"]*\\)\".*/\\1/p')/wasm32-unknown-unknown/release/calc_audio_web.wasm\" \"$TRUNK_STAGING_DIR/calc_audio_web.wasm\"",
+]

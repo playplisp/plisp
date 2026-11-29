@@ -1,0 +1,420 @@
+# Key transcripts: cursor and encoder, UNDO, REPLAY, history recall, SHIFT latch, OFF/wake,
+# `ans` and `*1 *2 *3` (R§3, R§4, R§5, R§8; docs/CONTRACTS.md §12.3 rules 5-9).
+# Encoder tokens: CW, CCW, PRESS, with an optional count (CCW2).
+
+# --- cursor moves and insertion at the cursor (encoder, buffer not empty) ---
+[[case]]
+name = "cursor-insert-in-the-middle"
+keys = "( + 1 SPC 2 CCW2 9"
+screen = "(+ 19 2"
+
+[[case]]
+name = "cursor-clamps-at-the-end"
+keys = "1 2 CW5 3"
+screen = "123"
+
+[[case]]
+name = "cursor-clamps-at-the-start"
+keys = "1 2 CCW5 3"
+screen = "312"
+
+[[case]]
+name = "cursor-cw-after-ccw"
+keys = "1 2 3 CCW2 CW 9"
+screen = "1293"
+
+[[case]]
+name = "press-jumps-to-start"
+keys = "1 2 3 PRESS 9"
+screen = "9123"
+
+[[case]]
+name = "press-at-start-jumps-to-end"
+keys = "1 2 3 PRESS PRESS 9"
+screen = "1239"
+
+[[case]]
+name = "press-in-the-middle-jumps-to-end"
+keys = "1 2 3 CCW PRESS 9"
+screen = "1239"
+
+[[case]]
+name = "operator-inserts-at-the-cursor"
+keys = "( 2 CCW ×"
+screen = "(* 2"
+
+[[case]]
+name = "del-removes-the-char-before-the-cursor"
+keys = "( + 1 SPC 2 CCW DEL"
+screen = "(+ 12"
+
+[[case]]
+name = "del-at-position-zero-does-nothing"
+keys = "1 CCW DEL"
+screen = "1"
+
+[[case]]
+name = "spc-after-open-paren-at-the-cursor-does-nothing"
+keys = "( 1 CCW SPC"
+screen = "(1"
+
+[[case]]
+name = "spc-at-position-zero-does-nothing"
+keys = "1 CCW SPC"
+screen = "1"
+
+[[case]]
+name = "fix-a-typo-without-retyping"
+keys = "( + 1 2 SPC 3 CCW2 DEL 4 ="
+screen = "(+ 14 3)"
+result = "17"
+
+# --- UNDO (SHIFT+DEL) ---
+[[case]]
+name = "undo-after-del"
+keys = "( + 1 SPC 2 DEL SHIFT DEL"
+screen = "(+ 1 2"
+
+[[case]]
+name = "undo-after-ac"
+keys = "( + 1 SPC 2 AC SHIFT DEL"
+screen = "(+ 1 2"
+
+[[case]]
+name = "undo-restores-the-cursor-after-ac"
+keys = "( + 1 SPC 2 CCW2 AC SHIFT DEL 9"
+screen = "(+ 19 2"
+
+[[case]]
+name = "undo-restores-the-cursor-after-del"
+keys = "1 2 3 CCW DEL SHIFT DEL 9"
+screen = "1293"
+
+[[case]]
+name = "undo-with-nothing-to-undo"
+keys = "1 SHIFT DEL"
+screen = "1"
+
+[[case]]
+name = "undo-is-not-a-delete"
+keys = "SHIFT DEL"
+screen = ""
+
+# --- REPLAY (SHIFT+ANS) ---
+[[session]]
+name = "replay-steps"
+
+[[session.case]]
+name = "first"
+keys = "( + 1 SPC 1 ="
+screen = "(+ 1 1)"
+result = "2"
+
+[[session.case]]
+name = "second"
+keys = "( × 2 SPC 3 ="
+screen = "(* 2 3)"
+result = "6"
+
+[[session.case]]
+name = "newest"
+keys = "SHIFT ANS DEL"
+# DEL proves the entry really is in the buffer (a no-op REPLAY would leave it empty).
+screen = "(* 2 3"
+
+[[session.case]]
+name = "then-older"
+keys = "AC SHIFT ANS SHIFT ANS"
+screen = "(+ 1 1)"
+
+[[session.case]]
+name = "recalled-entry-evaluates-again"
+keys = "AC SHIFT ANS ="
+screen = "(* 2 3)"
+result = "6"
+
+[[session.case]]
+name = "recalled-entry-is-editable"
+keys = "AC SHIFT ANS DEL 4 ="
+screen = "(* 2 34)"
+result = "68"
+
+[[case]]
+name = "replay-with-empty-history"
+keys = "SHIFT ANS"
+screen = ""
+
+# --- history recall with the encoder (empty entry): CCW = older, PRESS = recall ---
+[[session]]
+name = "history-recall"
+
+[[session.case]]
+name = "first"
+keys = "( + 1 SPC 1 ="
+screen = "(+ 1 1)"
+result = "2"
+
+[[session.case]]
+name = "second"
+keys = "( × 2 SPC 3 ="
+screen = "(* 2 3)"
+result = "6"
+
+[[session.case]]
+name = "ccw-shows-newest"
+keys = "AC CCW"
+screen = "(* 2 3)"
+result = "6"
+
+[[session.case]]
+name = "ccw-again-is-older"
+keys = "CCW"
+screen = "(+ 1 1)"
+result = "2"
+
+[[session.case]]
+name = "cw-is-newer"
+keys = "CW"
+screen = "(* 2 3)"
+result = "6"
+
+[[session.case]]
+name = "press-recalls-into-the-editor"
+keys = "CCW PRESS DEL"
+# DEL proves the entry is in the buffer.
+screen = "(+ 1 1"
+
+[[session.case]]
+name = "recalled-entry-edits-and-evaluates"
+keys = "5 ="
+screen = "(+ 1 15)"
+result = "16"
+
+# --- SHIFT is a one-shot latch (R§4) ---
+[[case]]
+name = "shift-applies-to-the-next-key-only"
+keys = "SHIFT − −"
+screen = "-- "
+
+[[case]]
+name = "shift-twice-cancels"
+keys = "SHIFT SHIFT −"
+screen = "- "
+
+[[case]]
+name = "shift-three-times-latches"
+keys = "SHIFT SHIFT SHIFT −"
+screen = "-"
+
+[[case]]
+name = "shift-on-an-unshifted-digit-acts-primary"
+keys = "SHIFT 5"
+screen = "5"
+
+[[case]]
+name = "shift-on-open-paren-acts-primary"
+keys = "SHIFT ("
+screen = "("
+
+[[case]]
+name = "shift-on-add-acts-primary"
+keys = "SHIFT +"
+screen = "+ "
+
+[[case]]
+name = "shift-on-spc-acts-primary"
+keys = "1 SHIFT SPC 2"
+screen = "1 2"
+
+[[case]]
+name = "shift-latch-is-consumed-by-an-unshifted-key"
+keys = "SHIFT 5 −"
+screen = "5- "
+
+# --- OFF / wake (R§10) ---
+# While off the screen is blank (§12.5: `off` -> a blank screen).
+[[case]]
+name = "off-blanks-the-screen"
+keys = "( + 1 HOLD-C"
+screen = ""
+result = ""
+
+[[case]]
+name = "any-key-only-wakes"
+keys = "( + 1 HOLD-C 5"
+screen = "(+ 1"
+
+# Rev 6: OFF is holding C (HOLD-C). A C pressed while off only wakes: it removes nothing.
+[[case]]
+name = "c-wakes-without-removing"
+keys = "( + 1 HOLD-C C"
+screen = "(+ 1"
+
+[[case]]
+name = "eq-wakes-without-evaluating"
+keys = "( + 1 SPC 2 HOLD-C ="
+screen = "(+ 1 2"
+
+[[session]]
+name = "off-keeps-the-result"
+
+[[session.case]]
+name = "result"
+keys = "( + 1 SPC 1 ="
+screen = "(+ 1 1)"
+result = "2"
+
+[[session.case]]
+name = "off-and-back-on"
+keys = "HOLD-C C"
+screen = "(+ 1 1)"
+result = "2"
+
+# --- `ans` and `*1 *2 *3` (R§8.1) ---
+# `*N` is typed as `×`, DEL (drops the auto-space), digit.
+[[session]]
+name = "ans-and-stars"
+
+[[session.case]]
+name = "r1"
+keys = "( + 1 SPC 1 ="
+result = "2"
+
+[[session.case]]
+name = "r2"
+keys = "( + 2 SPC 2 ="
+result = "4"
+
+[[session.case]]
+name = "r3"
+keys = "( + 3 SPC 3 ="
+result = "6"
+
+[[session.case]]
+name = "ans-is-the-last-result"
+keys = "AC ANS ="
+screen = "ans"
+result = "6"
+
+[[session.case]]
+name = "ans-in-an-expression"
+keys = "( + ANS SPC 1 ="
+screen = "(+ ans 1)"
+result = "7"
+
+
+# Three distinct results (2, 4, 6): *1 = 6, *2 = 4, *3 = 2. One fresh device each, because
+# evaluating `*N` is itself a result and shifts the list.
+[[case]]
+name = "star-1-is-the-newest-result"
+keys = "( + 1 SPC 1 = ( + 2 SPC 2 = ( + 3 SPC 3 = AC × DEL 1 ="
+screen = "*1"
+result = "6"
+
+[[case]]
+name = "star-2-is-one-back"
+keys = "( + 1 SPC 1 = ( + 2 SPC 2 = ( + 3 SPC 3 = AC × DEL 2 ="
+screen = "*2"
+result = "4"
+
+[[case]]
+name = "star-3-is-two-back"
+keys = "( + 1 SPC 1 = ( + 2 SPC 2 = ( + 3 SPC 3 = AC × DEL 3 ="
+screen = "*3"
+result = "2"
+
+[[case]]
+name = "ans-before-any-result-is-unresolved"
+keys = "ANS ="
+screen = "ans"
+
+# --- C removes a token (rev 6); AC is SHIFT C (`AC` is accepted as an alias for `SHIFT C`) ---
+[[case]]
+name = "c-removes-the-last-number"
+keys = "( + 1 SPC 2 3 C"
+screen = "(+ 1 "
+
+[[case]]
+name = "c-removes-a-number-in-the-middle-with-its-space"
+keys = "( + 12 SPC 34 ) CCW4 C"
+screen = "(+ 34)"
+
+[[case]]
+name = "c-removes-an-operator-with-its-space"
+keys = "( + 1 SPC 2 ) CCW5 C"
+screen = "(1 2)"
+
+[[case]]
+name = "c-on-a-close-paren-removes-the-token-before-it"
+keys = "( + 1 SPC 2 ) CCW C"
+screen = "(+ 1 )"
+
+[[case]]
+name = "c-on-the-last-argument-then-type-another"
+keys = "( + 1 SPC 2 ) CCW C 3 ="
+screen = "(+ 1 3)"
+result = "4"
+
+[[case]]
+name = "c-after-a-close-paren-is-ignored"
+keys = "( + 1 SPC 2 ) C"
+screen = "(+ 1 2)"
+
+# SHIFT then a held C is AC on every path (key-down on the device), not OFF: the 5 is typed.
+[[case]]
+name = "shift-hold-c-is-ac-not-off"
+keys = "( + 1 SHIFT HOLD-C 5"
+screen = "5"
+
+[[case]]
+name = "c-never-removes-a-paren"
+keys = "( ( ) ) C C C"
+screen = "(())"
+
+[[case]]
+name = "c-twice-then-undo"
+keys = "( + 1 SPC 2 C C SHIFT DEL"
+screen = "(+ 1 "
+
+[[case]]
+name = "shift-c-is-ac"
+keys = "( + 1 SPC 2 SHIFT C"
+screen = ""
+
+[[case]]
+name = "shift-c-then-undo"
+keys = "( + 1 SPC 2 SHIFT C SHIFT DEL"
+screen = "(+ 1 2"
+
+[[case]]
+name = "ac-clears-the-entry"
+keys = "( + 1 SPC 2 AC"
+screen = ""
+
+[[case]]
+name = "ac-clears-the-shown-result"
+keys = "( + 1 SPC 2 = AC"
+screen = ""
+result = ""
+
+# --- CycleView leaves the entry alone ---
+[[case]]
+name = "shift-eq-on-an-empty-entry-keeps-it-empty"
+keys = "SHIFT ="
+screen = ""
+
+# 2 + 2 is Fish (the maintainer, 2026-11-24): line 2 only, then the real 4.
+[[session]]
+name = "two-plus-two-is-fish"
+
+[[session.case]]
+name = "fish"
+keys = "WAIT50 ( + 2 SPC 2 ="
+screen = "(+ 2 2)"
+result = "Fish"
+
+[[session.case]]
+name = "then-four"
+keys = "WAIT2000"
+screen = "(+ 2 2)"
+result = "4"

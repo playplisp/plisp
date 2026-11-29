@@ -1,0 +1,319 @@
+# Lane J7 (clj-apps-1): comparison. CLJ1-T14: `not=` `<` `>` `<=` `>=` `compare` `min` `max` `not`
+# `identical?` (CONTRACTS.md §17.7). Every expected value was taken from `bb tools/oracle.bb`.
+# Error cases only need the oracle to answer with an error line; the message text is calc-core's.
+# `identical?` is oracle-checked only where Clojure's answer does not depend on boxing or string
+# interning (DIVERGENCES row 68).
+
+# ---- < > <= >= ------------------------------------------------------------------------------------
+
+[[case]]
+name = "t14-lt-basic"
+form = "[(< 1 2) (< 2 1) (< 1 1) (> 2 1) (> 1 2) (> 1 1)]"
+expect = "[true false false true false false]"
+
+[[case]]
+name = "t14-le-ge-basic"
+form = "[(<= 1 1) (<= 2 1) (>= 1 1) (>= 1 2) (<= 1 2) (>= 2 1)]"
+expect = "[true false true false true true]"
+
+[[case]]
+name = "t14-one-argument-is-true"
+form = "[(< 1) (> 1) (<= 1) (>= 1) (< :a) (>= nil)]"
+expect = "[true true true true true true]"
+
+[[case]]
+name = "t14-variadic-chain"
+form = "[(< 1 2 3 4) (< 1 2 2 3) (<= 1 2 2 3) (> 4 3 2 1) (> 4 3 3 1) (>= 4 3 3 1) (< 1 3 2)]"
+expect = "[true false true true false true false]"
+
+[[case]]
+name = "t14-variadic-stops-at-first-false"
+form = "[(< 2 1 :a) (> 1 2 nil) (<= 3 2 \"x\")]"
+expect = "[false false false]"
+
+[[case]]
+name = "t14-across-the-numeric-tower"
+form = "[(< 1 1.5) (< 1/2 1) (> 100000000000000000000 99999999999999999999) (<= 1 1.0) (< -1/3 0) (>= 1/2 1/2) (> 1 1/2)]"
+expect = "[true true true true true true true]"
+
+# The oracle (BigDecimal against a ratio) throws "Non-terminating decimal expansion": row 69.
+[[case]]
+name = "t14-ratio-against-decimal"
+form = "[(< 1/3 0.34) (< 0.333 1/3) (>= 1/2 0.5) (< -1/3 -0.33) (> 1/3 0.333) (<= 1/3 1/3)]"
+expect = "[true true true true true true]"
+oracle = "divergence: 69"
+
+[[case]]
+name = "t14-bigint-and-int"
+form = "[(< 9223372036854775807 9223372036854775808) (> 9223372036854775808 1) (<= 9223372036854775808 9223372036854775808)]"
+expect = "[true true true]"
+
+[[case]]
+name = "t14-decimals"
+form = "[(< 0.1 0.2) (> 0.30 0.3) (>= 0.30 0.3) (< -2.49 -2.5)]"
+expect = "[true false true false]"
+
+[[case]]
+name = "t14-lt-non-number"
+form = "(< 1 2 :a)"
+expect_error = "eval"
+error_contains = "< expects numbers"
+
+[[case]]
+name = "t14-lt-nil"
+form = "(< nil 1)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-gt-string"
+form = "(> \"b\" \"a\")"
+expect_error = "eval"
+
+[[case]]
+name = "t14-lt-arity"
+form = "(<)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-ge-arity"
+form = "(>=)"
+expect_error = "eval"
+
+# ---- min / max ------------------------------------------------------------------------------------
+
+[[case]]
+name = "t14-max-min"
+form = "[(max 1 3 2) (min 3 1 2) (max 5) (min 5) (max 1 2) (min 1 2)]"
+expect = "[3 1 5 5 2 1]"
+
+[[case]]
+name = "t14-max-min-mixed"
+form = "[(max 1 2.5) (min 1 2.5) (max 1/3 1/4) (min -1 -1/2) (max 1/2 1) (min 0.5 1)]"
+expect = "[2.5 1 1/3 -1 1 0.5]"
+
+[[case]]
+name = "t14-max-min-ratio-against-decimal"
+form = "[(max 1/2 0.3) (min 1/2 0.3) (max 1/3 0.25)]"
+expect = "[1/2 0.3 1/3]"
+oracle = "divergence: 69"
+
+[[case]]
+name = "t14-max-min-bigint"
+form = "[(max 1 100000000000000000000) (min 1 100000000000000000000)]"
+expect = "[100000000000000000000N 1]"
+
+[[case]]
+name = "t14-max-one-argument-unchecked"
+form = "[(max :a) (min \"s\") (max nil)]"
+expect = "[:a \"s\" nil]"
+
+[[case]]
+name = "t14-max-non-number"
+form = "(max 1 :a)"
+expect_error = "eval"
+error_contains = "max expects numbers"
+
+[[case]]
+name = "t14-min-nil"
+form = "(min nil 1)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-max-arity"
+form = "(max)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-max-apply"
+form = "(apply max [3 9 2 7])"
+expect = "9"
+
+# ---- compare --------------------------------------------------------------------------------------
+
+[[case]]
+name = "t14-compare-numbers"
+form = "[(compare 1 2) (compare 2 1) (compare 1 1) (compare 1 1.0) (compare 1/2 1/3) (compare 100000000000000000000 1) (compare 0.1 0.2)]"
+expect = "[-1 1 0 0 1 1 -1]"
+
+[[case]]
+name = "t14-compare-ratio-against-decimal"
+form = "[(compare 1/2 0.5) (compare 1/3 0.34) (compare 0.34 1/3)]"
+expect = "[0 -1 1]"
+oracle = "divergence: 69"
+
+[[case]]
+name = "t14-compare-strings"
+form = "[(compare \"a\" \"c\") (compare \"c\" \"a\") (compare \"a\" \"a\") (compare \"ab\" \"a\") (compare \"a\" \"abc\") (compare \"\" \"a\") (compare \"B\" \"a\")]"
+expect = "[-2 2 0 1 -2 -1 -31]"
+
+[[case]]
+name = "t14-compare-keywords"
+form = "[(compare :a :b) (compare :b :a) (compare :a :a) (compare :a :a/b) (compare :a/b :a) (compare :a/x :b/x) (compare :a/x :a/y)]"
+expect = "[-1 1 0 -1 1 -1 -1]"
+
+[[case]]
+name = "t14-compare-symbols"
+form = "[(compare 'a 'c) (compare 'a 'a) (compare 'a/b 'a)]"
+expect = "[-2 0 1]"
+
+[[case]]
+name = "t14-compare-nil"
+form = "[(compare nil nil) (compare nil 1) (compare 1 nil) (compare nil \"a\") (compare :a nil) (compare nil [1]) (compare {} nil)]"
+expect = "[0 -1 1 -1 1 -1 1]"
+
+[[case]]
+name = "t14-compare-booleans"
+form = "[(compare true false) (compare false true) (compare true true) (compare false false)]"
+expect = "[1 -1 0 0]"
+
+[[case]]
+name = "t14-compare-vectors-by-length-then-items"
+form = "[(compare [1 2] [1 3]) (compare [1 3] [1 2]) (compare [1 2] [1 2]) (compare [] []) (compare [1 2] [0 0 0]) (compare [9 9 9] [1 1]) (compare [] [1])]"
+expect = "[-1 1 0 0 -1 1 -1]"
+
+[[case]]
+name = "t14-compare-vectors-of-mixed-items"
+form = "[(compare [1 \"a\"] [1 \"c\"]) (compare [:a 2] [:a 1]) (compare [[1 2] 3] [[1 2] 4]) (compare [[1 3]] [[1 2]]) (compare [nil] [1]) (compare [1] [nil])]"
+expect = "[-2 1 -1 1 -1 1]"
+
+[[case]]
+name = "t14-compare-same-object-skips-the-type-check"
+form = "(let [m {:a 1}] (compare m m))"
+expect = "0"
+
+[[case]]
+name = "t14-compare-number-string"
+form = "(compare 1 \"a\")"
+expect_error = "eval"
+error_contains = "not comparable"
+
+[[case]]
+name = "t14-compare-string-number"
+form = "(compare \"a\" 1)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-keyword-symbol"
+form = "(compare :a 'a)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-boolean-number"
+form = "(compare true 1)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-lists"
+form = "(compare '(1) '(2))"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-maps"
+form = "(compare {:a 1} {:a 2})"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-sets"
+form = "(compare #{1} #{2})"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-vector-with-bad-item"
+form = "(compare [1 :a] [1 2])"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-vector-vs-list"
+form = "(compare [1] '(1))"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-arity"
+form = "(compare 1)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-compare-deep-vectors"
+form = "(let [nest (fn [n x] (loop [i 0 v x] (if (= i n) v (recur (inc i) [v]))))] [(compare (nest 60 1) (nest 60 2)) (compare (nest 60 2) (nest 60 1)) (compare (nest 60 1) (nest 60 1))])"
+expect = "[-1 1 0]"
+
+# ---- not= / not -----------------------------------------------------------------------------------
+
+[[case]]
+name = "t14-not-equal"
+form = "[(not= 1 2) (not= 1 1) (not= 1) (not= 1 1 1) (not= 1 1 2) (not= [1 2] [1 2]) (not= :a :b) (not= nil false)]"
+expect = "[true false false false true false true true]"
+
+[[case]]
+name = "t14-not-equal-numeric-categories"
+form = "[(not= 1 1.0) (not= 1/2 0.5) (not= 2 2)(not= \"a\" \"a\")]"
+expect = "[true true false false]"
+
+[[case]]
+name = "t14-not-equal-arity"
+form = "(not=)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-not-truthiness"
+form = "[(not nil) (not false) (not true) (not 0) (not \"\") (not []) (not ()) (not :a) (not (not nil))]"
+expect = "[true true false false false false false false false]"
+
+[[case]]
+name = "t14-not-arity"
+form = "(not)"
+expect_error = "eval"
+
+[[case]]
+name = "t14-not-arity-two"
+form = "(not 1 2)"
+expect_error = "eval"
+
+# ---- identical? -----------------------------------------------------------------------------------
+
+[[case]]
+name = "t14-identical-same-object"
+form = "(let [v [1 2] m {:a 1} s #{1}] [(identical? v v) (identical? m m) (identical? s s)])"
+expect = "[true true true]"
+
+[[case]]
+name = "t14-identical-distinct-collections"
+form = "[(identical? [1 2] [1 2]) (identical? {:a 1} {:a 1}) (identical? #{1} #{1}) (identical? [1] [2])]"
+expect = "[false false false false]"
+
+[[case]]
+name = "t14-identical-scalars"
+form = "[(identical? nil nil) (identical? true true) (identical? false false) (identical? true false) (identical? :a :a) (identical? :a :b) (identical? nil false)]"
+expect = "[true true true false true false false]"
+
+[[case]]
+name = "t14-identical-atom"
+form = "(let [a (atom 1) b (atom 1)] [(identical? a a) (identical? a b)])"
+expect = "[true false]"
+
+[[case]]
+name = "t14-identical-fn"
+form = "(let [f (fn [x] x)] [(identical? f f) (identical? f (fn [x] x))])"
+expect = "[true false]"
+
+[[case]]
+name = "t14-identical-arity"
+form = "(identical? 1)"
+expect_error = "eval"
+
+# ---- composition ----------------------------------------------------------------------------------
+
+[[case]]
+name = "t14-as-predicates"
+form = "[(filter (fn [x] (< x 3)) [1 2 3 4]) (every? (fn [x] (>= x 0)) [0 1 2]) (some (fn [x] (> x 2)) [1 2 3])]"
+expect = "[(1 2) true true]"
+
+[[case]]
+name = "t14-reduce-max"
+form = "(reduce max [3 1 4 1 5 9 2 6])"
+expect = "9"
+
+[[case]]
+name = "t14-apply-lt"
+form = "[(apply < [1 2 3]) (apply < [1 3 2]) (apply < (range 2000))]"
+expect = "[true false true]"

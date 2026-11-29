@@ -1,0 +1,32 @@
+# Syntax quote (CADR-0171): `` ` `` `~` `~@` and `x#`, read on every target into plain calls.
+# Expectations follow Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "unquote-and-splice"
+form = "(let [x 1 xs [2 3]] `(a ~x ~@xs [b ~@xs] {:k ~x} #{~x}))"
+expect = "(user/a 1 2 3 [user/b 2 3] {:k 1} #{1})"
+
+[[case]]
+name = "symbols-are-qualified"
+form = "[`if `let `+ `foo `.x `& `a/b]"
+expect = "[if clojure.core/let clojure.core/+ user/foo .x & a/b]"
+
+[[case]]
+name = "auto-gensym-is-one-per-quote"
+form = "(let [g `(a# a# b#)] [(= (first g) (second g)) (= (first g) (nth g 2)) (namespace (first g))])"
+expect = "[true false nil]"
+
+[[case]]
+name = "literals-stay"
+form = "[`[1 :k \"s\" nil true \\a] `() `{:a [1 ~(+ 1 1)]}]"
+expect = "[[1 :k \"s\" nil true \\a] () {:a [1 2]}]"
+
+[[case]]
+name = "a-built-form-runs"
+form = "(let [build (fn [x] `(if ~x :yes :no))] [(build true) (second (build 'z))])"
+expect = "[(if true :yes :no) z]"
+
+[[case]]
+name = "nested-unquote-of-a-quote"
+form = "(do `(f ~'x ~@(map inc [1 2])))"
+expect = "(user/f x 2 3)"

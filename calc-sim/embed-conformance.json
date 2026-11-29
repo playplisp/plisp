@@ -1,0 +1,119 @@
+{
+  "about": "Embed API v1 conformance cases (docs/design/sim-embed-api.md section 8). One list for the Rust tests, the Playwright suite (EMB1-T3) and WS-WEB's fake embed. Each case starts from a fresh embed, loaded without '?host=' (so no unasked 'ready'), that has settled after load; the observed window starts at the first 'send' and ends after 2 s with no message (device time in the Rust runner, wall time in a browser runner). 'expect' lists messages that must arrive, in order, as partial matches: every field given must be equal; other fields and other messages between them are allowed. 'never' lists message types, 'event:<name>' for one event, or a bare 'event' for any event, that must not arrive in the window. 'racy' (optional, only on a case with two or more sends; the 'never' syntax) names the messages a race decides: whether the sends land in one sim frame or in two can make them arrive or not (design section 4 allows both), so a run-to-run comparison (lab checkpoint IP-7's determinism) leaves them out; a case's matching ignores the field, and no 'expect' or 'never' entry may name a racy message. 'origin' (optional) is the sender's origin; default http://localhost. For a case whose origin is not allowed, the runner then sends hello from the default origin and must get ready (positive control). The full rules: design section 8, 'How a case runs'.",
+  "api": 1,
+  "cases": [
+    {
+      "name": "hello gets ready",
+      "send": [{ "plisp": "embed", "v": 1, "type": "hello", "want": 1 }],
+      "expect": [{ "type": "ready", "api": 1, "res": [128, 64], "theme": "vapor-arcade", "textSizes": ["default", "large", "small", "mixed"], "textSize": "default", "autoplay": false, "frames": false, "app": { "id": "system/calculator" } }]
+    },
+    {
+      "name": "press evaluates (+ 1 1)",
+      "send": [{ "plisp": "embed", "v": 1, "type": "press", "id": 1, "gap_ms": 0,
+                 "keys": ["Open", "Add", "Spc", "Digit1", "Spc", "Digit1", "Close", "Eq"] }],
+      "expect": [
+        { "type": "event", "name": "first-key", "source": "script" },
+        { "type": "event", "name": "eval", "ok": true },
+        { "type": "screen", "line2": "2" },
+        { "type": "ack", "id": 1 }
+      ]
+    },
+    {
+      "name": "an unknown key is refused and taps nothing",
+      "send": [{ "plisp": "embed", "v": 1, "type": "press", "id": 2, "keys": ["Digit1", "Q"] }],
+      "expect": [{ "type": "error", "id": 2, "code": "unknown-key" }],
+      "never": ["screen", "event"]
+    },
+    {
+      "name": "load is unsupported in v1",
+      "send": [{ "plisp": "embed", "v": 1, "type": "load", "id": 3, "hash": "ab12" }],
+      "expect": [{ "type": "error", "id": 3, "code": "unsupported" }]
+    },
+    {
+      "name": "a wrong version is a bad message",
+      "send": [{ "plisp": "embed", "v": 2, "type": "reset", "id": 4 }],
+      "expect": [{ "type": "error", "id": 4, "code": "bad-message" }]
+    },
+    {
+      "name": "a lesson starts and ends",
+      "send": [{ "plisp": "embed", "v": 1, "type": "lesson", "lesson": "L1", "gap_ms": 0, "keys": ["Digit2", "Eq"] }],
+      "expect": [
+        { "type": "event", "name": "lesson-start", "lesson": "L1" },
+        { "type": "event", "name": "lesson-done", "lesson": "L1", "stopped": false }
+      ]
+    },
+    {
+      "name": "a press while a script runs is busy",
+      "send": [
+        { "plisp": "embed", "v": 1, "type": "press", "id": 10, "gap_ms": 500, "keys": ["Digit1", "Digit2"] },
+        { "plisp": "embed", "v": 1, "type": "press", "id": 11, "keys": ["Digit3"] }
+      ],
+      "expect": [
+        { "type": "error", "id": 11, "code": "busy" },
+        { "type": "ack", "id": 10 }
+      ]
+    },
+    {
+      "name": "stop ends a lesson without an ack",
+      "send": [
+        { "plisp": "embed", "v": 1, "type": "lesson", "id": 12, "lesson": "L2", "gap_ms": 500, "keys": ["Digit1", "Digit2", "Digit3"] },
+        { "plisp": "embed", "v": 1, "type": "stop", "id": 13 }
+      ],
+      "expect": [
+        { "type": "event", "name": "lesson-done", "lesson": "L2", "stopped": true },
+        { "type": "error", "id": 12, "code": "stopped" },
+        { "type": "ack", "id": 13 }
+      ],
+      "racy": ["event:first-key", "screen"]
+    },
+    {
+      "name": "plisplab.com is not a parent",
+      "origin": "https://plisplab.com",
+      "send": [{ "plisp": "embed", "v": 1, "type": "hello", "want": 1 }],
+      "expect": [],
+      "never": ["ready", "error", "ack", "screen", "event"]
+    },
+    {
+      "name": "a message over the nesting limit is refused with its id",
+      "send": [{ "plisp": "embed", "v": 1, "type": "reset", "id": 14, "x": [[[[[[[null]]]]]]] }],
+      "expect": [{ "type": "error", "id": 14, "code": "bad-message" }],
+      "never": ["ack"]
+    },
+    {
+      "name": "persist is unsupported in v1",
+      "send": [{ "plisp": "embed", "v": 1, "type": "config", "id": 15, "persist": true }],
+      "expect": [{ "type": "error", "id": 15, "code": "unsupported" }],
+      "never": ["ack"]
+    },
+    {
+      "name": "a disallowed origin gets nothing",
+      "origin": "https://evil.example",
+      "send": [{ "plisp": "embed", "v": 1, "type": "hello", "want": 1 }],
+      "expect": [],
+      "never": ["ready", "error", "ack"]
+    },
+    {
+      "name": "open the app in front is only an ack",
+      "send": [{ "plisp": "embed", "v": 1, "type": "open", "id": 30, "app": "system/calculator" }],
+      "expect": [{ "type": "ack", "id": 30 }],
+      "never": ["screen", "event", "error"]
+    },
+    {
+      "name": "open About goes through the menu",
+      "send": [{ "plisp": "embed", "v": 1, "type": "open", "id": 31, "app": "system/about" }],
+      "expect": [
+        { "type": "event", "name": "first-key", "source": "script" },
+        { "type": "event", "name": "menu" },
+        { "type": "screen" },
+        { "type": "ack", "id": 31 }
+      ],
+      "never": ["error"]
+    },
+    {
+      "name": "open an app the build does not have is unknown-app",
+      "send": [{ "plisp": "embed", "v": 1, "type": "open", "id": 32, "app": "plisp/nope" }],
+      "expect": [{ "type": "error", "id": 32, "code": "unknown-app" }],
+      "never": ["ack", "screen", "event"]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "3 ENTER 4 + reads 7"
+ :pitch   "A remix of the Calculator for RPN fans: numbers go on a stack of four (X, Y, Z and T) and each operation takes them from there, so you never need brackets. ENTER, swap, roll up and down, drop and last X, with memory, percent, sign, root and power. Turn the wheel to roll the stack. The numbers are exact, so 0.1 + 0.2 is 0.3."
+ :color   "cart-2"
+ :lcd     ["Y            12" "X            21"]
+ :tags    #{:util}}

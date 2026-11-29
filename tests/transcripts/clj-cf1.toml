@@ -1,0 +1,156 @@
+# Unit CLJ1-CF1 (clj-apps-1 hand-over, "CF1 — contracts follow-up from the B1 reviews"): `=` walks
+# lazy arguments item by item (part 1), the force path is charged to the eval depth budget
+# (part 2), and `defn` refuses a body the reader limit would refuse once expanded (part 5). Parts 3
+# and 4 (forwarding hops after failed retries, one hop cap) are unit tests in `lazy.rs` and
+# `value.rs`: bb does not retry a failed thunk, so the oracle cannot check them.
+# Every expectation was taken from `bb tools/oracle.bb` first; the cases were written before the
+# code (red: `(= ones ones)` and the infinite-against-finite rows ran until cancel).
+# Sizes: all transcripts share one QEMU session (lab/src/h3a.rs), so no row walks more than 20000
+# items. 20000 items of two seqs is far over the device heap if `=` kept either head.
+
+# ---- part 1: `=` on lazy seqs, item by item ------------------------------------------------------
+
+[[case]]
+name = "cf1-equiv-same-infinite-seq"
+setup = ["(def ones (lazy-seq (cons 1 ones)))"]
+form = "(= ones ones)"
+expect = "true"
+
+[[case]]
+name = "cf1-equiv-infinite-against-finite"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "[(= (nat 0) [0 1]) (= [0 1] (nat 0)) (= (nat 0) '(0 1 2)) (= (range) [0 1 2])]"
+expect = "[false false false false]"
+
+[[case]]
+name = "cf1-equiv-cycle-against-finite"
+setup = ["(def ones (lazy-seq (cons 1 ones)))"]
+form = "[(= ones [1 1 1]) (= [1 1] ones)]"
+expect = "[false false]"
+
+[[case]]
+name = "cf1-equiv-finite-prefix"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "(= (take 3 (nat 0)) [0 1 2])"
+expect = "true"
+
+[[case]]
+name = "cf1-equiv-stops-at-the-first-difference"
+form = "(= (cons 1 (lazy-seq (/ 1 0))) [2 3])"
+expect = "false"
+
+[[case]]
+name = "cf1-equiv-error-in-the-tail"
+form = "(= (cons 1 (lazy-seq (/ 1 0))) [1 3])"
+expect_error = "eval"
+
+[[case]]
+name = "cf1-equiv-nested-infinite"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "[(= [(nat 0)] [[0 1]]) (= {:a (nat 0)} {:a [0]})]"
+expect = "[false false]"
+
+[[case]]
+name = "cf1-equiv-map-entries-and-values"
+form = "[(= (lazy-seq {:a 1}) [[:a 1]]) (= {:a (lazy-seq [1])} {:a [1]})]"
+expect = "[true true]"
+
+[[case]]
+name = "cf1-equiv-many-args"
+setup = ["(defn nat [n] (lazy-seq (cons n (nat (inc n)))))"]
+form = "[(= [0 1] (take 2 (nat 0)) '(0 1)) (= [0 1] (take 2 (nat 0)) [0 2])]"
+expect = "[true false]"
+
+# Only the cells the comparison reaches are realised (here: three, as in Clojure).
+[[session]]
+name = "cf1-equiv-realises-what-it-reaches"
+
+[[session.case]]
+name = "compare"
+setup = [
+  "(def c (atom 0))",
+  "(defn cnat [n] (lazy-seq (swap! c inc) (cons n (cnat (inc n)))))",
+]
+form = "(= (cnat 0) [0 1 5])"
+expect = "false"
+
+[[session.case]]
+name = "three-cells"
+form = "@c"
+expect = "3"
+
+# Head retention: `=` holds neither head while it walks (on the device, 2 × 20000 cells would not
+# fit the heap).
+[[case]]
+name = "cf1-equiv-long-seqs"
+form = "[(= (range 20000) (range 20000)) (= (map inc (range 20000)) (range 1 20001))]"
+expect = "[true true]"
+
+[[case]]
+name = "cf1-equiv-long-seqs-differ-at-the-end"
+form = "(= (range 20000) (concat (range 19999) [0]))"
+expect = "false"
+
+# ---- part 2: a nested realisation is charged to the depth budget ---------------------------------
+# Each item of `d` realises the next one inside its own thunk (`seq` in the body), so the force path
+# (`seq` → `uncons` → `force` → `call`) nests once per item. A deep one is the budget's stack
+# error, not the device's stack guard.
+
+[[session]]
+name = "cf1-nested-realisation"
+
+[[session.case]]
+name = "shallow"
+setup = ["(defn d [n] (lazy-seq (if (zero? n) nil (cons n (seq (d (dec n)))))))"]
+form = "[(first (d 20)) (last (d 20))]"
+expect = "[20 1]"
+
+[[session.case]]
+name = "deep"
+form = "(first (d 100000))"
+expect_error = "stack"
+
+[[session.case]]
+name = "still-alive"
+form = "(first (d 3))"
+expect = "3"
+
+# ---- part 5: `defn` nests its body one level deeper ----------------------------------------------
+# `(defn f [] <body>)` expands to `(def f (fn* [] <body>))`: one more level. A defn the reader
+# accepts at its limit (256) would expand to 257, so `defn` refuses it before building (kind
+# "stack"), as `->`/`->>` do. Clojure has no such limit, so the oracle is skipped (DIVERGENCES row
+# 54). The body here is 255 nested vectors: the form read is 256 deep.
+[[case]]
+name = "cf1-defn-too-deep-refused"
+form = "(defn f [] [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]])"
+expect_error = "stack"
+oracle = "divergence: 54"
+
+[[case]]
+name = "cf1-defn-deep-body-still-works"
+form = "(do (defn g [] [[[[[[[[[[1]]]]]]]]]]) (g))"
+expect = "[[[[[[[[[[1]]]]]]]]]]"
+
+# ---- item 6: `&` reads as a symbol (variadic params written in Clojure) --------------------------
+# Before CF1 every case here was "read error: invalid token: &".
+
+[[case]]
+name = "cf1-amp-fn-rest-args"
+form = "((fn [x & xs] xs) 1 2 3)"
+expect = "(2 3)"
+
+[[case]]
+name = "cf1-amp-fn-rest-apply"
+form = "((fn [x & xs] (apply + x xs)) 1 2 3)"
+expect = "6"
+
+[[case]]
+name = "cf1-amp-defn-variadic"
+setup = ["(defn f [& args] args)", "(defn g [a b & more] [a b more])"]
+form = "[(f) (f 1 2) (g 1 2) (g 1 2 3 4)]"
+expect = "[nil (1 2) [1 2 nil] [1 2 (3 4)]]"
+
+[[case]]
+name = "cf1-amp-in-symbols-and-keywords"
+form = "[(quote &) (quote &env) (quote a&b) :& (quote [& &x])]"
+expect = "[& &env a&b :& [& &x]]"

@@ -1,0 +1,372 @@
+# Unit CLJ1-NS2 (clj-apps-1 hand-over, "NS2 — a function resolves its globals in its own
+# namespace"). A closure records the namespace it was made in, and a call runs its body with that
+# namespace current: a function from `a` called from `user` sees `a`'s helpers, a lazy seq or a
+# `for` made in `a` and realised in `user` too, and the caller's namespace comes back on return,
+# on an error and after `recur`. A body that runs `in-ns` keeps the namespace it entered, as in
+# Clojure (bb). Also the B5 review's MINOR 2 (DIVERGENCES row 83, retired here): a form name
+# qualified with `clojure.core/` works, and the locals-clearing pass reads it as the same form
+# (the "soundness trap" cases: a later use of the local keeps its value). Every expectation was
+# taken from `bb tools/oracle.bb` first.
+
+# ---- a function from `a`, called from `user` ----------------------------------------------------
+
+[[session]]
+name = "ns2-helper-from-user"
+
+[[session.case]]
+name = "lib"
+form = "(ns ns2.a)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (defn- helper [x] (* 10 x)) (defn pub [x] (helper x)) (def k 7) (defn get-k [] k) (defn total [xs] (reduce + xs)))"
+expect = "#'ns2.a/total"
+
+[[session.case]]
+name = "back-to-user"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "calls-a-private-helper"
+form = "(ns2.a/pub 2)"
+expect = "20"
+
+[[session.case]]
+name = "user-var-of-the-same-name"
+form = "(def k 1)"
+expect = "#'user/k"
+
+[[session.case]]
+name = "reads-its-own-var-not-the-callers"
+form = "[(ns2.a/get-k) k]"
+expect = "[7 1]"
+
+[[session.case]]
+name = "called-by-a-core-function"
+form = "(map ns2.a/pub [1 2 3])"
+expect = "(10 20 30)"
+
+[[session.case]]
+name = "still-clears-a-walked-parameter"
+form = "(ns2.a/total (range 10000))"
+expect = "49995000"
+
+[[session.case]]
+name = "repl-is-still-in-user"
+form = "(def after 1)"
+expect = "#'user/after"
+
+# ---- a lazy seq and a `for` made in `a`, realised in `user` -------------------------------------
+
+[[session]]
+name = "ns2-lazy-from-user"
+
+[[session.case]]
+name = "lib"
+form = "(ns ns2.lz)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (defn- tenfold [x] (* 10 x)) (defn mk [n] (lazy-seq (cons (tenfold n) nil))) (defn steps [xs] (for [x xs] (tenfold x))))"
+expect = "#'ns2.lz/steps"
+
+[[session.case]]
+name = "back-to-user"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "made-there-not-realised"
+form = "(def s (ns2.lz/mk 3))"
+expect = "#'user/s"
+
+[[session.case]]
+name = "realised-in-user"
+form = "s"
+expect = "(30)"
+
+[[session.case]]
+name = "for-steps-realised-in-user"
+form = "(ns2.lz/steps [1 2 3])"
+expect = "(10 20 30)"
+
+[[session.case]]
+name = "first-of-it"
+form = "(first (ns2.lz/mk 4))"
+expect = "40"
+
+[[session.case]]
+name = "repl-is-still-in-user"
+form = "(def after 1)"
+expect = "#'user/after"
+
+# ---- an error inside `a` leaves the REPL in `user` ----------------------------------------------
+
+[[session]]
+name = "ns2-error-leaves-user-current"
+
+[[session.case]]
+name = "lib"
+form = "(ns ns2.er)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (defn- helper [x] (* 10 x)) (defn boom [] (helper :x)) (defn deep [n] (if (zero? n) (boom) (inc (deep (dec n))))))"
+expect = "#'ns2.er/deep"
+
+[[session.case]]
+name = "back-to-user"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "error-in-the-helper"
+form = "(ns2.er/boom)"
+expect_error = "eval"
+
+[[session.case]]
+name = "repl-is-in-user"
+form = "(def here 1)"
+expect = "#'user/here"
+
+[[session.case]]
+name = "error-under-nested-calls"
+form = "(ns2.er/deep 5)"
+expect_error = "eval"
+
+[[session.case]]
+name = "repl-is-still-in-user"
+form = "[(def here2 2) here]"
+expect = "[#'user/here2 1]"
+
+# ---- recur, and a function of `user` called from `a` --------------------------------------------
+
+[[session]]
+name = "ns2-recur-and-back"
+
+[[session.case]]
+name = "user-fn"
+form = "(do (def step 100) (defn u-step [] step))"
+expect = "#'user/u-step"
+
+[[session.case]]
+name = "lib"
+form = "(ns ns2.rc)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (def step 2) (defn count-up [n acc] (if (< acc n) (recur n (+ acc step)) acc)) (defn both [] [step (user/u-step) step]))"
+expect = "#'ns2.rc/both"
+
+[[session.case]]
+name = "a-user-fn-runs-in-user-and-a-comes-back"
+form = "(both)"
+expect = "[2 100 2]"
+
+[[session.case]]
+name = "back-to-user"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "recur-runs-in-its-own-ns"
+form = "(ns2.rc/count-up 10 0)"
+expect = "10"
+
+[[session.case]]
+name = "repl-is-still-in-user"
+form = "step"
+expect = "100"
+
+# ---- a body that enters a namespace keeps it, as in Clojure ------------------------------------
+
+[[session]]
+name = "ns2-in-ns-inside-a-fn"
+
+[[session.case]]
+name = "lib"
+form = "(ns ns2.go)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(defn go [] (in-ns 'ns2.there) 1)"
+expect = "#'ns2.go/go"
+
+[[session.case]]
+name = "back-to-user"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "go"
+form = "(ns2.go/go)"
+expect = "1"
+
+[[session.case]]
+name = "now-in-the-namespace-it-entered"
+form = "(def w 1)"
+expect = "#'ns2.there/w"
+
+# The B6 review's MINOR 1: a body that enters its OWN home namespace keeps it too, also when
+# the `in-ns` runs in a function that the home's function calls (`Env::entries`).
+[[session]]
+name = "ns2-in-ns-to-its-own-home"
+
+[[session.case]]
+name = "lib"
+form = "(ns ns2.self)"
+expect = "nil"
+
+[[session.case]]
+name = "lib-defs"
+form = "(do (def v :a) (defn enter [] (in-ns 'ns2.self) 1) (defn g [h] (h)))"
+expect = "#'ns2.self/g"
+
+[[session.case]]
+name = "back-to-user"
+form = "(do (in-ns 'user) (def v :user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "enter"
+form = "(ns2.self/enter)"
+expect = "1"
+
+[[session.case]]
+name = "now-in-the-home"
+form = "v"
+expect = ":a"
+
+[[session.case]]
+name = "back-to-user-again"
+form = "(do (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "nested-in-a-fn-the-home-calls"
+form = "(ns2.self/g (fn [] (in-ns 'ns2.self) 1))"
+expect = "1"
+
+[[session.case]]
+name = "now-in-the-home-again"
+form = "v"
+expect = ":a"
+
+# The B6 review's MINOR 2 (DIVERGENCES row 85): `require` inside a function body acts on the
+# body's own namespace here, on the caller's `*ns*` in Clojure. Cartridges require at top level.
+[[session]]
+name = "ns2-require-inside-a-fn"
+
+[[session.case]]
+name = "libs"
+form = "(do (ns ns2.c) (def w 42) (ns ns2.r) (defn r [] (require '[ns2.c :as cc]) 1) (in-ns 'user) nil)"
+expect = "nil"
+
+[[session.case]]
+name = "require-in-the-body"
+form = "(ns2.r/r)"
+expect = "1"
+
+[[session.case]]
+name = "the-alias-is-in-the-home-not-in-user"
+form = "cc/w"
+expect_error = "eval"
+error_contains = "No such namespace: cc"
+oracle = "divergence: 85"
+
+# ---- qualified form names (DIVERGENCES row 83, retired) ----------------------------------------
+
+[[case]]
+name = "ns2-qualified-when"
+form = "(clojure.core/when true 1)"
+expect = "1"
+
+[[case]]
+name = "ns2-qualified-thread"
+form = "(clojure.core/-> 1 inc)"
+expect = "2"
+
+[[case]]
+name = "ns2-qualified-fn"
+form = "((clojure.core/fn [x] x) 5)"
+expect = "5"
+
+[[case]]
+name = "ns2-qualified-let-if-cond-loop"
+form = "[(clojure.core/let [a 1] a) (clojure.core/if false 1 2) (clojure.core/cond false 1 :else 3) (clojure.core/loop [i 0] (if (< i 3) (recur (inc i)) i))]"
+expect = "[1 2 3 3]"
+
+[[case]]
+name = "ns2-qualified-defn"
+form = "(do (clojure.core/defn q2 [x] (inc x)) (q2 1))"
+expect = "2"
+
+[[case]]
+name = "ns2-a-local-hides-the-name-not-the-qualified-name"
+form = "(let [when (fn [& a] :shadow)] [(when true 1) (clojure.core/when true 1)])"
+expect = "[:shadow 1]"
+
+[[case]]
+name = "ns2-qualified-quote-is-not-a-form"
+form = "(clojure.core/quote a)"
+expect_error = "eval"
+
+[[case]]
+name = "ns2-qualified-recur-is-not-a-form"
+form = "(loop [i 0] (if (< i 3) (clojure.core/recur (inc i)) i))"
+expect_error = "eval"
+
+# ---- the soundness trap: a qualified closure-making form keeps the local -----------------------
+# The clearing pass reads `clojure.core/lazy-seq`, `clojure.core/fn` and `clojure.core/for` as the
+# forms they are (`forms::find`), so a local that the closure reads later is never cleared, and a
+# threaded value that the lazy body reads is the plain hidden local, not `( clear …)`.
+
+[[case]]
+name = "ns2-trap-some-thread-into-qualified-lazy-seq"
+setup = ["(defn f [xs] [(some->> xs (clojure.core/lazy-seq)) (count xs)])"]
+form = "(f [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+# The threaded value as the body of a qualified `fn`, called twice: `once_at` must give it the
+# plain hidden local, or the second call reads `nil`.
+[[case]]
+name = "ns2-trap-some-thread-into-qualified-fn-called-twice"
+setup = ["(defn f3 [xs] (let [h (some->> xs (clojure.core/fn []))] [(h) (h)]))"]
+form = "(f3 [1 2 3])"
+expect = "[[1 2 3] [1 2 3]]"
+
+[[case]]
+name = "ns2-trap-qualified-fn-reads-it-later"
+setup = ["(defn g [xs] (let [h (clojure.core/fn [] xs)] [(last xs) (count (h))]))"]
+form = "(g [1 2 3])"
+expect = "[3 3]"
+
+[[case]]
+name = "ns2-trap-qualified-for-reads-it-later"
+setup = ["(defn k [xs] (let [s (clojure.core/for [x [1 2]] (count xs))] [(last xs) s]))"]
+form = "(k [1 2 3])"
+expect = "[3 (3 3)]"
+
+[[case]]
+name = "ns2-trap-qualified-lazy-seq-then-last"
+setup = ["(defn f2 [xs] [(clojure.core/lazy-seq xs) (last xs)])"]
+form = "(f2 [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+[[case]]
+name = "ns2-trap-qualified-fn-nested-and-called-twice"
+setup = ["(defn n3 [xs] (let [h (when true (clojure.core/when true (clojure.core/fn [] (count xs))))] [(last xs) (h) (h)]))"]
+form = "(n3 [1 2 3])"
+expect = "[3 3 3]"
+
+[[case]]
+name = "ns2-trap-qualified-lazy-seq-moved-into-head"
+setup = ["(defn t1 [xs] [(clojure.core/->> xs clojure.core/lazy-seq) (last xs)])"]
+form = "(t1 [1 2 3])"
+expect = "[(1 2 3) 3]"

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "rig16",
+  "about": "The one source for p'lisp's 16-colour palette (WS-PL-27, CADR-0206): the factory stations' TFT and any other host that declares :display/depth 4. Edit this file, then make calc-core/src/palette16.rs match it: `cargo test -p calc-core palette16` fails and prints the table it expects. Index 0 is :black (the calc's ink) and index 1 is :white (the calc's paper), so a 1-bit app draws the same on a colour host. `bit` is what the colour falls to on a 1-bit host: 1 lit (ink), 0 unlit (paper). Each role is a background and the text drawn on it; the test holds every role to WCAG 4.5:1 and to fg and bg falling to different bits, so a station screen also reads on a 1-bit calc-sim.",
+  "colors": [
+    {"index": 0,  "name": "black",  "zh": "墨",   "hex": "#1c1e1e", "bit": 1},
+    {"index": 1,  "name": "white",  "zh": "纸",   "hex": "#aeb0ac", "bit": 0},
+    {"index": 2,  "name": "snow",   "zh": "雪白", "hex": "#f4f4ef", "bit": 0},
+    {"index": 3,  "name": "silver", "zh": "银灰", "hex": "#d4d6d1", "bit": 0},
+    {"index": 4,  "name": "stone",  "zh": "石灰", "hex": "#7d817f", "bit": 1},
+    {"index": 5,  "name": "slate",  "zh": "深灰", "hex": "#3c4245", "bit": 1},
+    {"index": 6,  "name": "navy",   "zh": "藏青", "hex": "#1e3762", "bit": 1},
+    {"index": 7,  "name": "blue",   "zh": "蓝",   "hex": "#2d6bd2", "bit": 1},
+    {"index": 8,  "name": "cyan",   "zh": "青",   "hex": "#3fb4cc", "bit": 0},
+    {"index": 9,  "name": "green",  "zh": "绿",   "hex": "#34a856", "bit": 0},
+    {"index": 10, "name": "forest", "zh": "深绿", "hex": "#1b5a31", "bit": 1},
+    {"index": 11, "name": "yellow", "zh": "黄",   "hex": "#f2c12e", "bit": 0},
+    {"index": 12, "name": "orange", "zh": "橙",   "hex": "#e8762b", "bit": 0},
+    {"index": 13, "name": "red",    "zh": "红",   "hex": "#c4302a", "bit": 1},
+    {"index": 14, "name": "maroon", "zh": "暗红", "hex": "#7a1f1e", "bit": 1},
+    {"index": 15, "name": "violet", "zh": "紫",   "hex": "#8656c2", "bit": 1}
+  ],
+  "roles": [
+    {"role": "idle",  "about": "Ready: put a unit in (tower green, slow blink)",       "bg": "black",  "fg": "snow"},
+    {"role": "run",   "about": "Running: hands off (tower yellow, steady)",            "bg": "yellow", "fg": "black"},
+    {"role": "wait",  "about": "Waiting for the operator (tower yellow, blinking)",    "bg": "yellow", "fg": "black"},
+    {"role": "ok",    "about": "OK, PASS (tower green, steady)",                       "bg": "green",  "fg": "black"},
+    {"role": "ng",    "about": "NG, FAIL: read the code (tower red, flashing)",        "bg": "red",    "fg": "snow"},
+    {"role": "fault", "about": "The station is at fault, code X (tower red and yellow)", "bg": "orange", "fg": "black"},
+    {"role": "info",  "about": "Plain text on the page",                               "bg": "snow",   "fg": "black"}
+  ]
+}

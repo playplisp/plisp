@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "countdown, stopwatch, Pomodoro"
+ :pitch   "Type 1 3 0 for a minute and a half, or turn for minutes, and click. At zero a little tune plays until you press any key. ( and ) bring the stopwatch and a Pomodoro."
+ :color   "cart-4"
+ :lcd     ["TIMER" "          1:30"]
+ :tags    #{:util}}

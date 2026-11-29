@@ -1,0 +1,9 @@
+;; APR2-T0 red for APR2-T1. Source: §12.3 rule 5 (SHIFT latches for one key);
+;; tests/keys/editing.toml "shift-applies-to-the-next-key-only" (SHIFT − − -> "-- ").
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/shift] :expect {:model {:keys/shift? true :harness/intents []}}}
+  {:event [:key :k/sub] :expect {:model {:keys/shift? false :harness/intents [[:insert "-"]]}}}
+  {:event [:key :k/sub] :expect {:model {:keys/shift? false :harness/intents [[:op "-"]]}}}]}

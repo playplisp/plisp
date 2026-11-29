@@ -1,0 +1,26 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: the pitch "Jump the cacti"; runner-design.md §3 "Death" (a key restarts only 500 ms
+;; after the death), §4 "Touch", §5 (save a new best); CONTRACT.md §3, §4.3 step 6, §4.4, §6.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:gap 100000}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1100}}
+  {:event [:frame] :cx {:now 1200}}
+  {:event [:frame] :cx {:now 1300}}
+  {:event [:frame] :cx {:now 1400}}
+  {:event [:frame] :cx {:now 1500}}
+  {:event [:frame] :cx {:now 1600}}
+  {:event [:frame] :cx {:now 1650}}
+  {:event [:harness/merge {:cacti [{:x 340 :kind :small}]}]}
+  {:event [:frame] :cx {:now 1700 :caps {:sound true}}
+   :expect {:effects [[:sfx :die] [:store/put :runner/save {:v 1 :best 7}]] :subs {:frames 0}
+            :view [[:text 0 0 "st dead sc 7 best 7 spd 32"] [:text 0 8 "y 0 vy 0 tick 14 next -"] [:text 0 16 "cacti s308"] [:text 0 24 "dist 448 gap 99552 ground 52 fits yes"]]}}
+  {:event [:key :k/d1] :cx {:now 2199}
+   :expect {:effects []
+            :view [[:text 0 0 "st dead sc 7 best 7 spd 32"] [:text 0 8 "y 0 vy 0 tick 14 next -"] [:text 0 16 "cacti s308"] [:text 0 24 "dist 448 gap 99552 ground 52 fits yes"]]}}
+  {:event [:key :k/d1] :cx {:now 2200}
+   :expect {:effects [] :subs {:frames 20}
+            :view [[:text 0 0 "st running sc 0 best 7 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next 2250"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 52 fits yes"]]}}]}

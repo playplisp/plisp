@@ -1,0 +1,14 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: rps-design.md §1 ("A draw does not count; the round is played again"); CONTRACT.md
+;; §4.3. DEPENDS ON THE rand DOUBLE: seed 12345 draws 1 = paper (runner CONTRACT §11.1).
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :rock :seed 12345}]}
+  {:event [:input/digit 1] :cx {:now 1000 :caps {:sound true}}
+   :expect {:effects [[:sfx :tie]]
+            :view [[:text 0 0 "st reveal round 1 you 0 calc 0"] [:text 0 8 "pick rock calc-pick rock result tie"] [:text 0 16 "cursor 0 until 2500"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/select] :cx {:now 1200}
+   :expect {:effects [] :subs {:frames 0 :timer nil}
+            :view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick paper result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}]}

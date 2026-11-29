@@ -1,0 +1,225 @@
+# Unit CLJ1-CF3 (clj-apps-1 hand-over, "CF3 — locals clearing"; CADR-0065): a local is released
+# after its last use in a body, so a function that walks a seq it was given does not hold the
+# seq's head (DIVERGENCES row 60, fixed here). Before CF3 every "-walks-a-parameter" row below
+# gave `!! out of memory` on calc-host (checked with the clearing turned off): the call frame kept
+# the parameter alive while the walk realised the cells (far over the device heap). Closures and
+# later uses still see the value ("-keeps-" rows). Also the three B3 merge-review MINORs that CF3
+# took: `=`'s depth charge on realised values (MINOR 1), `for` not capturing a name its own
+# pattern rebinds (MINOR 2; MINOR 3 is a unit test in `forms/iter.rs`: bb cannot fail an
+# allocation). Every expectation was taken from `bb tools/oracle.bb` first.
+# Sizes: every walk is 10,000 items, over the device heap if the head were held. All transcripts
+# share one QEMU session, and h3a's `-icount` rerun has a fixed 60 s for all of them
+# (lab/src/h3a.rs): with 100,000- and then 20,000-item rows it timed out. The same rows at 100,000
+# items passed on calc-host (h1) and in h3a's plain QEMU run when CF3 was built (2026-11-20).
+
+# ---- the row-60 cases: a parameter walked to its end -------------------------------------------
+
+[[case]]
+name = "cf3-reduce-walks-a-parameter"
+setup = ["(defn r [xs] (reduce + xs))"]
+form = "(r (range 10000))"
+expect = "49995000"
+
+[[case]]
+name = "cf3-last-walks-a-parameter"
+setup = ["(defn l [xs] (last xs))"]
+form = "(l (range 10000))"
+expect = "9999"
+
+[[case]]
+name = "cf3-loop-walks-a-parameter"
+setup = ["(defn cnt [xs] (loop [s xs n 0] (if (seq s) (recur (next s) (inc n)) n)))"]
+form = "(cnt (range 10000))"
+expect = "10000"
+
+[[case]]
+name = "cf3-doseq-walks-a-parameter"
+setup = ["(defn d [xs] (let [a (atom 0)] (doseq [x xs] (swap! a + x)) @a))"]
+form = "(d (range 10000))"
+expect = "49995000"
+
+[[case]]
+name = "cf3-recur-walks-a-parameter"
+setup = ["(defn s [xs acc] (if (seq xs) (recur (next xs) (+ acc (first xs))) acc))"]
+form = "(s (range 10000) 0)"
+expect = "49995000"
+
+# A parameter passed on through a second function, and a lazy seq built from a parameter.
+[[case]]
+name = "cf3-passes-a-parameter-on"
+setup = ["(defn r [xs] (reduce + xs))", "(defn g [xs] (r (map inc xs)))"]
+form = "(g (range 10000))"
+expect = "50005000"
+
+[[case]]
+name = "cf3-when-let-walks-a-parameter"
+setup = ["(defn w [xs] (when-let [s (seq xs)] (reduce + s)))"]
+form = "(w (range 10000))"
+expect = "49995000"
+
+# A `for` over a parameter, walked by its caller: the `for`'s first collection is the last use.
+[[case]]
+name = "cf3-for-over-a-parameter"
+setup = ["(defn f [xs] (for [x xs] (inc x)))"]
+form = "(last (f (range 10000)))"
+expect = "10000"
+
+# MINOR 2: the `for` pattern rebinds `xs`; the step closure must not keep the caller's `xs`.
+[[case]]
+name = "cf3-for-rebinds-the-parameter-name"
+setup = ["(defn f [xs] (for [xs (map inc xs)] xs))"]
+form = "(last (f (range 10000)))"
+expect = "10000"
+
+[[case]]
+name = "cf3-for-rebinds-the-parameter-name-small"
+setup = ["(defn f [xs] (for [x [1 2] xs (take x xs)] [x xs]))"]
+form = "(f [7 8 9])"
+expect = "([1 7] [2 7] [2 8])"
+
+# A top-level `let` local (no `fn` around it) is cleared too.
+[[case]]
+name = "cf3-top-level-let-walks-its-local"
+form = "(let [xs (range 10000)] (last xs))"
+expect = "9999"
+
+[[case]]
+name = "cf3-top-level-let-two-locals"
+form = "(let [xs (range 10000) n 1] (+ n (reduce + xs)))"
+expect = "49995001"
+
+# ---- what must keep its value -------------------------------------------------------------------
+
+[[case]]
+name = "cf3-keeps-a-local-used-later"
+setup = ["(defn twice [xs] [(reduce + xs) (last xs) (first xs)])"]
+form = "(twice (range 10))"
+expect = "[45 9 0]"
+
+[[case]]
+name = "cf3-keeps-a-local-a-closure-reads"
+setup = ["(defn k [xs] (let [f (fn [] (first xs))] [(reduce + xs) (f) (f)]))"]
+form = "(k (range 10))"
+expect = "[45 0 0]"
+
+[[case]]
+name = "cf3-keeps-a-local-a-returned-closure-reads"
+setup = ["(defn k [xs] (let [n (reduce + xs)] (fn [] [n (last xs)])))"]
+form = "((k [1 2 3]))"
+expect = "[6 3]"
+
+[[case]]
+name = "cf3-keeps-a-local-a-lazy-seq-reads"
+setup = ["(defn k [xs] (lazy-seq (cons (first xs) (map inc xs))))"]
+form = "(k [1 2 3])"
+expect = "(1 2 3 4)"
+
+[[case]]
+name = "cf3-keeps-a-local-a-loop-body-reads"
+setup = ["(defn m [xs n] (loop [i n acc 0] (if (zero? i) acc (recur (dec i) (+ acc (first xs))))))"]
+form = "(m [5 6] 3)"
+expect = "15"
+
+[[case]]
+name = "cf3-keeps-a-local-a-doseq-body-reads"
+setup = ["(defn d [xs ys] (let [a (atom 0)] (doseq [x xs] (swap! a + x (first ys))) @a))"]
+form = "(d [1 2 3] [9])"
+expect = "33"
+
+[[case]]
+name = "cf3-keeps-a-local-a-for-body-reads"
+setup = ["(defn f [xs ys] (for [x xs] [x (first ys)]))"]
+form = "(f [1 2] [9])"
+expect = "([1 9] [2 9])"
+
+[[case]]
+name = "cf3-branches-each-clear"
+setup = ["(defn b [xs] (if (seq xs) (reduce + xs) (last xs)))"]
+form = "[(b (range 10000)) (b [])]"
+expect = "[49995000 nil]"
+
+[[case]]
+name = "cf3-recur-reads-the-old-value-first"
+setup = ["(defn s [xs acc] (if (seq xs) (recur (rest xs) (cons (first xs) acc)) acc))"]
+form = "(s [1 2 3] nil)"
+expect = "(3 2 1)"
+
+[[case]]
+name = "cf3-shadowing-let"
+setup = ["(defn f [x] (let [x (inc x) y x] [x y]))"]
+form = "(f 1)"
+expect = "[2 2]"
+
+[[case]]
+name = "cf3-same-name-twice-in-one-call"
+setup = ["(defn f [x] [x x x])"]
+form = "(f 4)"
+expect = "[4 4 4]"
+
+[[case]]
+name = "cf3-a-local-shadows-a-form"
+form = "((fn [when] (when 1 2)) +)"
+expect = "3"
+
+[[case]]
+name = "cf3-case-constant-is-not-a-use"
+setup = ["(defn c [x] (case x x :sym 1 :one :other))"]
+form = "[(c 1) (c 2) (c (quote x))]"
+expect = "[:one :other :sym]"
+
+[[case]]
+name = "cf3-self-name-and-multi-arity"
+setup = ["(def f (fn g ([xs] (g xs 0)) ([xs acc] (if (seq xs) (g (next xs) (+ acc (first xs))) acc))))"]
+form = "(f (range 50))"
+expect = "1225"
+
+# B4 merge review MAJOR 1: a threading macro turns a bare `lazy-seq` step into `(lazy-seq xs)`,
+# a closure over the frame. Before the fix `xs` was cleared at its later use, so the thunk read
+# `nil`: `[() 3]` and `0`. (The review's own forms use `count` and `vec`, which this branch does
+# not have yet; these are the same programs with `last` and `reduce`.)
+[[case]]
+name = "cf3-keeps-a-local-a-threaded-lazy-seq-reads"
+setup = ["(defn f [xs] [(->> xs lazy-seq) (last xs)])"]
+form = "(f [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+[[case]]
+name = "cf3-keeps-a-local-a-threaded-lazy-seq-reads-later"
+setup = ["(defn g [xs] (let [s (-> xs lazy-seq)] (last xs) (reduce + s)))"]
+form = "(g [1 2 3])"
+expect = "6"
+
+[[case]]
+name = "cf3-keeps-a-local-a-threaded-fn-reads"
+setup = ["(defn h [xs] (let [f (->> (first xs) (fn [y]))] [(last xs) (f 5)]))"]
+form = "(h [1 2 3])"
+expect = "[3 1]"
+
+# ---- MINOR 1: `=` on realised values deep in a recursion ----------------------------------------
+# 120 nested vectors compared at depth: the comparison's own frames are charged per level, so near
+# the eval depth limit it is the budget's stack error, not the device's stack guard. Clojure has
+# no such limit (row 24).
+[[session]]
+name = "cf3-deep-equals"
+
+[[session.case]]
+name = "build"
+setup = [
+  "(defn nest [n] (loop [i n v 0] (if (zero? i) v (recur (dec i) [v]))))",
+  "(def v (nest 120))",
+  "(def w (nest 120))",
+  "(defn f [n] (if (zero? n) (if (= v w) 0 1) (inc (f (dec n)))))",
+]
+form = "(f 3)"
+expect = "3"
+
+[[session.case]]
+name = "deep"
+form = "(f 100)"
+expect_error = "stack"
+oracle = "divergence: 24"
+
+[[session.case]]
+name = "still-alive"
+form = "(f 2)"
+expect = "2"

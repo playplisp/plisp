@@ -1,0 +1,360 @@
+# Unit CLJ1-FRM1 (clj-apps-1 hand-over, WS-RT-10): `defn-`, `if-not`, `declare`, `cond->`,
+# `some->`, `some->>` (`calc-core/src/forms/more.rs`), and how each meets locals clearing
+# (CADR-0065 Decision 5). The "-keeps-" rows are the B4 bounce shape: a threading form whose step
+# makes a closure (`lazy-seq`, `fn`), then a later use of the same local. The "-walks-" rows pass
+# a 10,000-item seq (over the device heap if the frame held its head) through the new forms.
+# Every expectation was taken from `bb tools/oracle.bb` first. `count`, `vec` and `conj` are not
+# in this branch yet (CLJ1-T11), so the cases use `last`, `reduce`, `first` and `map`.
+
+# ---- defn- ---------------------------------------------------------------------------------------
+
+[[case]]
+name = "frm1-defn-private-defines-a-fn"
+setup = ["(defn- p [x] (* x 2))"]
+form = "(p 21)"
+expect = "42"
+
+[[case]]
+name = "frm1-defn-private-returns-the-var"
+form = "(defn- r [] 1)"
+expect = "#'user/r"
+
+[[case]]
+name = "frm1-defn-private-docstring-and-arities"
+setup = ["(defn- q \"Doc.\" ([] 0) ([x] x))"]
+form = "[(q) (q 7)]"
+expect = "[0 7]"
+
+[[case]]
+name = "frm1-defn-private-walks-a-parameter"
+setup = ["(defn- r [xs] (reduce + xs))"]
+form = "(r (range 10000))"
+expect = "49995000"
+
+# ---- if-not --------------------------------------------------------------------------------------
+
+[[case]]
+name = "frm1-if-not-false"
+form = "(if-not false :a :b)"
+expect = ":a"
+
+[[case]]
+name = "frm1-if-not-truthy"
+form = "(if-not 0 :a :b)"
+expect = ":b"
+
+[[case]]
+name = "frm1-if-not-nil-no-else"
+form = "[(if-not nil :a) (if-not true :a)]"
+expect = "[:a nil]"
+
+[[case]]
+name = "frm1-if-not-arity"
+form = "(if-not 1)"
+expect_error = "eval"
+
+[[case]]
+name = "frm1-if-not-walks-a-parameter"
+setup = ["(defn f [xs] (if-not (seq xs) :empty (reduce + xs)))"]
+form = "[(f []) (f (range 10000))]"
+expect = "[:empty 49995000]"
+
+[[case]]
+name = "frm1-if-not-in-a-loop"
+form = "(loop [i 0] (if-not (< i 5) i (recur (inc i))))"
+expect = "5"
+
+# ---- declare -------------------------------------------------------------------------------------
+
+[[case]]
+name = "frm1-declare-returns-the-last-var"
+form = "(declare a b c)"
+expect = "#'user/c"
+
+[[case]]
+name = "frm1-declare-no-names"
+form = "(declare)"
+expect = "nil"
+
+[[case]]
+name = "frm1-declare-mutual-recursion"
+setup = [
+  "(declare ev? od?)",
+  "(defn ev? [n] (if (zero? n) true (od? (dec n))))",
+  "(defn od? [n] (if (zero? n) false (ev? (dec n))))",
+]
+form = "[(ev? 10) (od? 7) (ev? 3)]"
+expect = "[true true false]"
+
+[[case]]
+name = "frm1-declare-keeps-a-value"
+setup = ["(def w 3)", "(declare w)"]
+form = "w"
+expect = "3"
+
+[[case]]
+name = "frm1-declare-call-before-definition"
+setup = ["(declare u)"]
+form = "(u)"
+expect_error = "eval"
+
+[[case]]
+name = "frm1-declare-unbound-value"
+setup = ["(declare v)"]
+form = "v"
+expect_error = "eval"
+oracle = "divergence: 76"
+
+# ---- cond-> --------------------------------------------------------------------------------------
+
+[[case]]
+name = "frm1-cond-thread-only-true-tests"
+form = "(cond-> 1 true inc false inc (< 0 1) (+ 10))"
+expect = "12"
+
+[[case]]
+name = "frm1-cond-thread-no-true-test"
+form = "(cond-> 1 false inc nil inc)"
+expect = "1"
+
+[[case]]
+name = "frm1-cond-thread-no-clauses"
+form = "(cond-> 1)"
+expect = "1"
+
+[[case]]
+name = "frm1-cond-thread-maps"
+form = "(cond-> {:a 1} true (assoc :b 2) false (assoc :c 3) (= 1 1) (update :a inc))"
+expect = "{:a 2, :b 2}"
+
+[[case]]
+name = "frm1-cond-thread-nil-value"
+form = "(cond-> nil true (cons [2]))"
+expect = "(nil 2)"
+
+[[case]]
+name = "frm1-cond-thread-nested-arrow"
+setup = ["(defn r [xs] (cond-> xs true (->> (reduce +))))"]
+form = "(r (range 10000))"
+expect = "49995000"
+
+[[case]]
+name = "frm1-cond-thread-walks-a-parameter"
+setup = ["(defn r [xs] (cond-> (reduce + xs) (< 0 1) inc))"]
+form = "(r (range 10000))"
+expect = "49995001"
+
+[[case]]
+name = "frm1-cond-thread-zero-args"
+form = "(cond->)"
+expect_error = "eval"
+
+# ---- some-> and some->> --------------------------------------------------------------------------
+
+[[case]]
+name = "frm1-some-thread-keywords"
+form = "[(some-> {:a {:b 2}} :a :b inc) (some-> {:a {:b 2}} :a :c inc)]"
+expect = "[3 nil]"
+
+[[case]]
+name = "frm1-some-thread-stops-at-nil"
+form = "(some-> {:a nil} :a inc)"
+expect = "nil"
+
+[[case]]
+name = "frm1-some-thread-false-threads-on"
+form = "(some-> false not)"
+expect = "true"
+
+[[case]]
+name = "frm1-some-thread-first-and-last"
+form = "[(some-> 5 (- 2) (* 3)) (some->> 5 (- 2) (* 3)) (some-> 1)]"
+expect = "[9 -9 1]"
+
+[[case]]
+name = "frm1-some-thread-last-seq"
+form = "[(some->> [1 2 3] (map dec) (filter zero?) first) (some->> nil (map inc))]"
+expect = "[0 nil]"
+
+[[case]]
+name = "frm1-some-thread-walks-a-parameter"
+setup = ["(defn r [xs] (some-> xs last))"]
+form = "(r (range 10000))"
+expect = "9999"
+
+[[case]]
+name = "frm1-some-thread-last-walks-a-parameter"
+setup = ["(defn r [xs] (some->> xs (map inc) (reduce +)))"]
+form = "(r (range 10000))"
+expect = "50005000"
+
+[[case]]
+name = "frm1-some-thread-zero-args"
+form = "(some->>)"
+expect_error = "eval"
+
+# ---- locals clearing: a step makes a closure, then a later use (the B4 bounce shape) -------------
+
+[[case]]
+name = "frm1-keeps-cond-thread-lazy-seq"
+setup = ["(defn f [xs] [(cond-> xs true lazy-seq) (last xs)])"]
+form = "(f [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+[[case]]
+name = "frm1-keeps-cond-thread-lazy-seq-after-a-false-test"
+setup = ["(defn f [xs] [(cond-> xs false lazy-seq true (lazy-seq)) (last xs)])"]
+form = "(f [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+[[case]]
+name = "frm1-keeps-some-thread-lazy-seq"
+setup = ["(defn f [xs] [(some-> xs lazy-seq) (last xs)])"]
+form = "(f [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+[[case]]
+name = "frm1-keeps-some-thread-last-lazy-seq"
+setup = ["(defn f [xs] [(some->> xs lazy-seq) (last xs)])"]
+form = "(f [1 2 3])"
+expect = "[(1 2 3) 3]"
+
+[[case]]
+name = "frm1-keeps-some-thread-last-lazy-seq-later"
+setup = ["(defn g [xs] (let [s (some->> xs (map inc) lazy-seq)] (last xs) (reduce + s)))"]
+form = "(g [1 2 3])"
+expect = "9"
+
+[[case]]
+name = "frm1-keeps-some-thread-last-fn"
+setup = ["(defn h [xs] (let [g (some->> (first xs) (fn [y]))] [(last xs) (g 5) (g 6)]))"]
+form = "(h [1 2 3])"
+expect = "[3 1 1]"
+
+[[case]]
+name = "frm1-keeps-cond-thread-last-fn"
+setup = ["(defn h [xs] (let [g (cond-> (first xs) true (->> (fn [y])))] [(last xs) (g 5)]))"]
+form = "(h [1 2 3])"
+expect = "[3 1]"
+
+# A step's closure that names the local itself: the local is pinned.
+[[case]]
+name = "frm1-keeps-a-local-a-step-closure-names"
+setup = ["(defn f [xs] (let [g (some->> 1 (fn [y] (first xs)))] [(last xs) (g 5)]))"]
+form = "(f [1 2 3])"
+expect = "[3 1]"
+
+[[case]]
+name = "frm1-keeps-a-local-a-lazy-seq-in-a-step-names"
+setup = ["(defn f [xs] (let [s (cond-> 0 true (cons (lazy-seq xs)))] [(last xs) (reduce + s)]))"]
+form = "(f [1 2 3])"
+expect = "[3 6]"
+
+[[case]]
+name = "frm1-keeps-defn-private-closure"
+setup = ["(defn f [xs] [(defn- g [] (first xs)) (last xs) (g)])"]
+form = "(rest (f [1 2 3]))"
+expect = "(3 1)"
+
+# ---- nested threading forms (the B5 review's MAJOR 1) ---------------------------------------------
+# A step that is itself a threading form gets the outer value as one of its own steps. Each level
+# binds its own hidden name, so the step reads the outer value, not the inner one (before the fix:
+# `:inner`, or `!! bad clear form`).
+
+[[case]]
+name = "frm1-nested-outer-value-not-inner"
+form = "(some->> (fn [_] :outer) (cond-> (fn [_] :inner) (do (fn []) true)))"
+expect = ":outer"
+
+[[case]]
+name = "frm1-nested-outer-value-not-inner-some"
+form = "(some->> (fn [_] :outer) (some-> (fn [_] :inner) (do)))"
+expect = ":outer"
+
+[[case]]
+name = "frm1-nested-last-into-some-thread"
+form = "(some->> inc (some-> 1))"
+expect = "2"
+
+[[case]]
+name = "frm1-nested-last-into-cond-thread"
+form = "(some->> inc (cond-> 1 true))"
+expect = "2"
+
+[[case]]
+name = "frm1-nested-last-into-arrow"
+form = "[(some->> inc (-> 1)) (some->> inc (->> 1))]"
+expect = "[2 2]"
+
+[[case]]
+name = "frm1-nested-last-three-levels"
+form = "[(some->> inc (some->> (some-> 1))) (some->> inc (-> 1 (some->)))]"
+expect = "[2 2]"
+
+[[case]]
+name = "frm1-nested-first-two-levels"
+form = "(some-> 1 (some-> inc) (some->> (+ 10)))"
+expect = "12"
+
+[[case]]
+name = "frm1-nested-first-three-levels"
+form = "[(some-> 1 (some-> (some-> inc inc))) (cond-> 1 true (cond-> true (cond-> true inc)))]"
+expect = "[3 2]"
+
+# The B5 review's MINOR 1: a closure that is a sibling argument of the threaded value does not
+# keep the head (the step's head, a call, decides).
+[[case]]
+name = "frm1-some-thread-into-arrow-walks-a-parameter"
+setup = ["(defn r [xs] (some-> xs (->> (map inc) (reduce +))))"]
+form = "(r (range 10000))"
+expect = "50005000"
+
+[[case]]
+name = "frm1-some-thread-into-arrow-closure-reads-twice"
+form = "(let [g (some-> 7 (->> (fn [y])))] [(g 0) (g 0)])"
+expect = "[7 7]"
+
+[[case]]
+name = "frm1-some-thread-last-walks-with-a-fn-argument"
+setup = ["(defn r [xs] (some->> xs (reduce (fn [a b] (+ a b)) 0)))"]
+form = "(r (range 10000))"
+expect = "49995000"
+
+# The B5 re-review: `->` / `->>` nest each step around the one before it, so a closure in ANY step
+# (not only the first) reads the threaded value later. Before the fix the second call saw `nil`.
+[[case]]
+name = "frm1-arrow-closure-in-a-later-step"
+setup = ["(defn a18 [xs] (let [s (some-> xs (->> (vector) (fn [_])))] [(s 0) (s 0)]))"]
+form = "(a18 [1 2])"
+expect = "[[[1 2]] [[1 2]]]"
+
+[[case]]
+name = "frm1-arrow-closure-in-a-nested-later-step"
+setup = ["(defn a17 [xs] (let [s (some-> xs (-> (vector) (->> (fn [_]))))] [(s 0) (s 0)]))"]
+form = "(a17 [1 2])"
+expect = "[[[1 2]] [[1 2]]]"
+
+[[case]]
+name = "frm1-arrow-closure-after-a-map-step"
+setup = ["(defn a4 [xs] (let [s (some-> xs (->> (map inc) (fn [_])))] [(vec (s 0)) (vec (s 0)) (count xs)]))"]
+form = "(a4 [1 2 3])"
+expect = "[[2 3 4] [2 3 4] 3]"
+
+[[case]]
+name = "frm1-cond-thread-arrow-closure-after-a-map-step"
+setup = ["(defn a23 [xs] (let [s (cond-> xs true (->> (map inc) (fn [_])))] [(vec (s 0)) (vec (s 0))]))"]
+form = "(a23 [1 2])"
+expect = "[[2 3] [2 3]]"
+
+# The memory wins kept: every step of the inner `->>` is a call, so the value is cleared.
+[[case]]
+name = "frm1-cond-thread-arrow-walks-300000"
+setup = ["(defn w [xs] (cond-> xs true (->> (map inc) (reduce +))))"]
+form = "(w (range 300000))"
+expect = "45000150000"
+
+[[case]]
+name = "frm1-some-thread-last-fn-argument-walks-300000"
+setup = ["(defn w2 [xs] (some->> xs (map inc) (reduce (fn [a b] (+ a b)) 0)))"]
+form = "(w2 (range 300000))"
+expect = "45000150000"

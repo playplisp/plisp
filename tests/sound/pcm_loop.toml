@@ -1,0 +1,11 @@
+# Stream B loop: a 32-byte ramp-down tooth looped at 8 kHz (250 Hz) on the left, then stopped.
+name = "pcm_loop"
+script = '''
+output headphones   # left-only routing is audible only on the stereo path
+cmd pcmdata 0 7f7770685f58504840382f2820181008
+cmd pcmdata 16 0000f0f8e0e8d0d8c0c8b0b8a0a89088
+cmd pcmplay 0 0 32 8000 3 0x6000   # flags: loop + left
+render 22050
+cmd pcmstop 0
+render 4410
+'''

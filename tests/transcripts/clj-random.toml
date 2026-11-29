@@ -1,0 +1,126 @@
+# Random numbers (CADR-0102): what does not depend on the number drawn, checked with `bb`.
+
+[[case]]
+name = "random-01"
+form = '''(rand-int 0)'''
+expect = '0'
+
+[[case]]
+name = "random-02"
+form = '''(rand-int 1)'''
+expect = '0'
+
+[[case]]
+name = "random-03"
+form = '''(rand-int 1/2)'''
+expect = '0'
+
+[[case]]
+name = "random-04"
+form = '''(rand-nth nil)'''
+expect = 'nil'
+
+[[case]]
+name = "random-05"
+form = '''(rand-nth '(7))'''
+expect = '7'
+
+[[case]]
+name = "random-06"
+form = '''(rand-nth [nil])'''
+expect = 'nil'
+
+[[case]]
+name = "random-07"
+form = '''(rand-nth (range 1 2))'''
+expect = '1'
+
+[[case]]
+name = "random-08"
+form = '''(rand-nth (map inc [1]))'''
+expect = '2'
+
+[[case]]
+name = "random-09"
+form = '''(let [x (rand)] (and (<= 0 x) (< x 1)))'''
+expect = 'true'
+
+[[case]]
+name = "random-10"
+form = '''(let [x (rand 10)] (and (<= 0 x) (< x 10)))'''
+expect = 'true'
+
+[[case]]
+name = "random-11"
+form = '''(let [x (rand-int 10)] (and (integer? x) (<= 0 x 9)))'''
+expect = 'true'
+
+[[case]]
+name = "random-12"
+form = '''(contains? #{1 2 3} (rand-nth [1 2 3]))'''
+expect = 'true'
+
+[[case]]
+name = "random-13"
+form = '''(count (set (map (fn [_] (rand-int 2)) (range 100))))'''
+expect = '2'
+
+[[case]]
+name = "random-14"
+form = '''(rand-int)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-15"
+form = '''(rand-int 1 2)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-16"
+form = '''(rand-int nil)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-17"
+form = '''(rand-int :a)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-18"
+form = '''(rand 1 2)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-19"
+form = '''(rand "a")'''
+expect_error = "eval"
+
+[[case]]
+name = "random-20"
+form = '''(rand nil)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-21"
+form = '''(rand-nth [])'''
+expect_error = "eval"
+
+[[case]]
+name = "random-22"
+form = '''(rand-nth {:a 1})'''
+expect_error = "eval"
+
+[[case]]
+name = "random-23"
+form = '''(rand-nth #{1})'''
+expect_error = "eval"
+
+[[case]]
+name = "random-24"
+form = '''(rand-nth 5)'''
+expect_error = "eval"
+
+[[case]]
+name = "random-25"
+form = '''(rand-nth (map inc []))'''
+expect_error = "eval"

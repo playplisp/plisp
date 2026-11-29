@@ -1,0 +1,673 @@
+# Key transcripts for spec revision 5 (docs/CONTRACTS.md §14.5, §14.8):
+#   R§3.1 fraction entry (÷ after a whole number) with both hints, exponent entry (SHIFT + `.`),
+#         the second `.`;
+#   R§3.3 repeat `=`; R§7 display rules; R§8, R§16 persistence across a simulated power cycle.
+#
+# Hints show on line 2, so a hint case checks `result = "<hint text>"`. The cue (the status strip
+# drawn inverted for 300 ms) is not in `screen_text`: it is an H3b script (lab/src/h3b.rs).
+#
+# `pending = "<reason>"` follows docs/CONTRACTS.md §12.8 #15, with one extension: a reason that
+# names an editor or device feature (fraction entry, exponent entry, repeat =, persistence) also
+# relaxes the screen, because until that feature lands the device types different text.
+# `power_cycle_before = true`: the device is switched off and on again before the case's keys
+# (H1 through calc-host --state, H3b through SimDevice::power_cycle()).
+
+# ---- R§3.1 fraction entry ----------------------------------------------------------------------
+[[case]]
+name = "fraction-literal"
+keys = "( + 1 SPC 3 ÷ 4 ="
+screen = "(+ 1 3/4)"
+result = "7/4"
+
+[[case]]
+name = "fraction-negative-numerator"
+keys = "( + SHIFT− 3 ÷ 4 SPC 1 ="
+screen = "(+ -3/4 1)"
+result = "1/4"
+
+[[case]]
+name = "fraction-more-denominator-digits"
+keys = "( + 3 ÷ 4 5 ="
+screen = "(+ 3/45)"
+result = "1/15"
+
+[[case]]
+name = "fraction-as-the-only-argument"
+keys = "( + 3 ÷ 4"
+screen = "(+ 3/4"
+
+[[case]]
+name = "fraction-in-a-nested-form"
+keys = "( × 2 SPC ( + 1 SPC 1 ÷ 2 ="
+screen = "(* 2 (+ 1 1/2))"
+result = "3"
+
+[[case]]
+name = "fraction-dividing-by-zero"
+keys = "( + 5 ÷ 0 ="
+screen = "(+ 5/0)"
+result = "÷ by zero"
+
+# ÷ anywhere else types `/ ` (these screens pass today; the results need ratios).
+[[case]]
+name = "divide-as-the-head-operator"
+keys = "( ÷ 6 SPC 3 ="
+screen = "(/ 6 3)"
+result = "2"
+
+[[case]]
+name = "divide-after-a-paren-is-the-operator"
+keys = "( ÷ ( + 1 SPC 1 ) SPC 4 ="
+screen = "(/ (+ 1 1) 4)"
+result = "1/2"
+
+[[case]]
+name = "divide-after-ans-is-the-operator"
+keys = "( + 40 SPC 2 = ( ÷ ANS SPC 4 ="
+screen = "(/ ans 4)"
+result = "21/2"
+
+[[case]]
+name = "divide-right-after-the-open-paren"
+keys = "( ÷"
+screen = "(/ "
+
+[[case]]
+name = "divide-after-a-space-types-the-operator"
+keys = "( + 1 SPC ÷"
+screen = "(+ 1 / "
+
+# Hint 1: after a decimal, ÷ is ignored and the hint shows.
+[[case]]
+name = "hint-fractions-need-whole-numbers"
+keys = "( + 2 . 5 ÷"
+screen = "(+ 2.5"
+result = "fractions need whole numbers"
+
+[[case]]
+name = "hint-after-an-exponent-number"
+keys = "( + 1 SHIFT. 2 ÷"
+screen = "(+ 1E2"
+result = "fractions need whole numbers"
+
+[[session]]
+name = "hint-goes-away-with-the-next-key"
+
+[[session.case]]
+name = "ignored"
+keys = "( + 2 . 5 ÷"
+screen = "(+ 2.5"
+result = "fractions need whole numbers"
+
+[[session.case]]
+name = "typing-on-clears-the-hint"
+keys = "SPC"
+screen = "(+ 2.5 "
+result = ""
+
+# Hint 2: after `/`, only digits (and DEL, AC, SHIFT, encoder) are taken.
+[[case]]
+name = "hint-fraction-needs-a-denominator"
+keys = "( + 3 ÷ SPC"
+screen = "(+ 3/"
+result = "fraction needs a denominator"
+
+[[case]]
+name = "hint-after-an-operator-key"
+keys = "( + 3 ÷ +"
+screen = "(+ 3/"
+result = "fraction needs a denominator"
+
+[[case]]
+name = "hint-after-a-close-paren"
+keys = "( + 3 ÷ )"
+screen = "(+ 3/"
+result = "fraction needs a denominator"
+
+[[case]]
+name = "equals-with-a-dangling-slash-shows-the-hint"
+keys = "( + 3 ÷ ="
+screen = "(+ 3/"
+result = "fraction needs a denominator"
+
+[[case]]
+name = "del-takes-the-slash-away"
+keys = "( + 3 ÷ DEL"
+screen = "(+ 3"
+
+[[case]]
+name = "second-dot-in-the-denominator-is-ignored"
+keys = "( + 3 ÷ 4 ."
+screen = "(+ 3/4"
+
+[[case]]
+name = "fraction-then-a-space-then-more"
+keys = "( + 3 ÷ 4 SPC 1 ="
+screen = "(+ 3/4 1)"
+result = "7/4"
+
+# ---- R§3.1 exponent entry (SHIFT + `.` types E) -------------------------------------------------
+[[case]]
+name = "exponent-spec-example"
+keys = "( × 6.022 SHIFT. 23 SPC 2 ="
+screen = "(* 6.022E23 2)"
+result = "1204400000000000000000000"
+
+[[case]]
+name = "exponent-negative"
+keys = "( × 1 SHIFT. SHIFT− 3 SPC 5 ="
+screen = "(* 1E-3 5)"
+result = "0.005"
+
+[[case]]
+name = "exponent-on-a-whole-number"
+keys = "( + 1 SHIFT. 3 SPC 0 ="
+screen = "(+ 1E3 0)"
+result = "1000"
+
+[[case]]
+name = "exponent-types-e"
+keys = "( + 1 SHIFT. 3"
+screen = "(+ 1E3"
+
+[[case]]
+name = "exponent-after-a-decimal"
+keys = "6 . 0 2 2 SHIFT. 2 3"
+screen = "6.022E23"
+
+# E only directly after a number's digits; anywhere else it is ignored (with the cue).
+[[case]]
+name = "exponent-ignored-after-an-open-paren"
+keys = "( SHIFT."
+screen = "("
+
+[[case]]
+name = "exponent-ignored-after-an-operator"
+keys = "( + SHIFT."
+screen = "(+ "
+
+[[case]]
+name = "exponent-ignored-after-a-space"
+keys = "( + 1 SPC SHIFT."
+screen = "(+ 1 "
+
+[[case]]
+name = "exponent-ignored-after-a-close-paren"
+keys = "( + ( + 1 SPC 1 ) SHIFT."
+screen = "(+ (+ 1 1)"
+
+[[case]]
+name = "exponent-ignored-on-an-empty-entry"
+keys = "SHIFT."
+screen = ""
+
+[[case]]
+name = "exponent-ignored-after-the-point"
+keys = "( + 1 . SHIFT."
+screen = "(+ 1."
+
+[[case]]
+name = "exponent-ignored-after-ans"
+keys = "( + ANS SHIFT."
+screen = "(+ ans"
+
+[[case]]
+name = "exponent-ignored-after-a-slash"
+keys = "( + 3 ÷ SHIFT."
+screen = "(+ 3/"
+
+[[case]]
+name = "exponent-only-once"
+keys = "( + 1 SHIFT. SHIFT."
+screen = "(+ 1E"
+
+[[case]]
+name = "negative-exponent-sign-only-once"
+keys = "( + 1 SHIFT. SHIFT− SHIFT−"
+screen = "(+ 1E-"
+
+[[case]]
+name = "second-point-after-the-exponent-is-ignored"
+keys = "( + 1 SHIFT. 2 ."
+screen = "(+ 1E2"
+
+[[case]]
+name = "del-takes-the-e-away"
+keys = "( + 1 SHIFT. DEL"
+screen = "(+ 1"
+
+[[case]]
+name = "exponent-without-digits-is-an-error"
+keys = "( + 1 SHIFT. ="
+screen = "(+ 1E)"
+
+[[session]]
+name = "exponent-then-scientific-view"
+
+[[session.case]]
+name = "multiply"
+keys = "( × 6.022 SHIFT. 23 SPC 2 ="
+screen = "(* 6.022E23 2)"
+result = "1204400000000000000000000"
+
+[[session.case]]
+name = "shift-equals-shows-scientific"
+keys = "SHIFT ="
+result = "1.2044E24"
+
+# ---- R§3.1 SHOULD: a second `.` in one number is ignored ---------------------------------------
+[[case]]
+name = "second-point-is-ignored"
+keys = "1 . 5 . 2 5"
+screen = "1.525"
+
+[[case]]
+name = "second-point-straight-after-the-first"
+keys = "1 . ."
+screen = "1."
+
+[[case]]
+name = "second-point-in-the-second-number"
+keys = "( + 1 . 5 SPC 2 . 5 . 5"
+screen = "(+ 1.5 2.55"
+
+[[case]]
+name = "a-point-after-a-space-starts-a-new-number"
+keys = "( + 1 . 5 SPC ."
+screen = "(+ 1.5 ."
+
+# `.5` and `5.` are read errors (DIVERGENCES 36): the screen keeps the entry.
+[[case]]
+name = "point-first-keeps-the-entry"
+keys = "( + . 5 ="
+screen = "(+ .5)"
+
+[[case]]
+name = "point-last-keeps-the-entry"
+keys = "( + 5 . ="
+screen = "(+ 5.)"
+
+# ---- R§3.3 repeat = ----------------------------------------------------------------------------
+# Compound interest at 5%, exactly the spec's example; each repeat is a new history entry.
+[[session]]
+name = "repeat-compound-interest"
+
+[[session.case]]
+name = "start-with-1000"
+keys = "1000 ="
+screen = "1000"
+result = "1000"
+
+[[session.case]]
+name = "multiply-by-1-05"
+keys = "( × ANS SPC 1.05 ="
+screen = "(* ans 1.05)"
+result = "1050"
+
+[[session.case]]
+name = "first-repeat"
+keys = "="
+screen = "(* ans 1.05)"
+result = "1102.5"
+
+[[session.case]]
+name = "second-repeat"
+keys = "="
+screen = "(* ans 1.05)"
+result = "1157.625"
+history = 4
+
+[[session.case]]
+name = "each-repeat-is-a-history-entry"
+keys = "CCW"
+screen = "(* ans 1.05)"
+result = "1102.5"
+
+# An entry that does not use `ans` repeats to the same result.
+[[session]]
+name = "repeat-without-ans"
+
+[[session.case]]
+name = "add"
+keys = "( + 1 SPC 2 ="
+screen = "(+ 1 2)"
+result = "3"
+
+[[session.case]]
+name = "repeat"
+keys = "="
+screen = "(+ 1 2)"
+result = "3"
+history = 2
+
+[[session.case]]
+name = "repeat-again"
+keys = "="
+screen = "(+ 1 2)"
+result = "3"
+history = 3
+
+# Repeat counts up with Continue-style `ans` too: a running sum.
+[[session]]
+name = "repeat-running-sum"
+
+[[session.case]]
+name = "start"
+keys = "( + 1 SPC 2 ="
+result = "3"
+
+[[session.case]]
+name = "add-ten"
+keys = "( + ANS SPC 1 0 ="
+screen = "(+ ans 10)"
+result = "13"
+
+[[session.case]]
+name = "repeat"
+keys = "="
+screen = "(+ ans 10)"
+result = "23"
+
+[[session.case]]
+name = "repeat-again"
+keys = "="
+screen = "(+ ans 10)"
+result = "33"
+
+# Repeat keeps Continue from answer armed (it is a result with an empty entry).
+[[session]]
+name = "repeat-then-continue"
+
+[[session.case]]
+name = "start"
+keys = "( + 1 SPC 2 ="
+result = "3"
+
+[[session.case]]
+name = "add-ten"
+keys = "( + ANS SPC 1 0 ="
+result = "13"
+
+[[session.case]]
+name = "repeat"
+keys = "="
+result = "23"
+
+[[session.case]]
+name = "operator-continues-from-the-repeated-answer"
+keys = "+"
+screen = "(+ ans "
+
+# Does nothing after AC, after an error, or after any other key.
+[[case]]
+name = "no-repeat-after-ac"
+keys = "( + 1 SPC 2 = AC ="
+screen = ""
+result = ""
+
+[[case]]
+name = "no-repeat-after-another-key"
+keys = "( + 1 SPC 2 = ANS DEL DEL DEL ="
+screen = ""
+result = ""
+
+[[case]]
+name = "no-repeat-after-a-cancelled-entry-with-an-open-paren"
+keys = "( + 1 SPC 2 = ( DEL ="
+screen = ""
+result = ""
+
+[[case]]
+name = "no-repeat-after-an-error-on-a-fresh-device"
+keys = "( 1 = DEL DEL DEL ="
+screen = ""
+
+[[case]]
+name = "no-repeat-after-an-error-with-an-earlier-result"
+keys = "( + 1 SPC 1 = ( 1 = DEL DEL DEL ="
+screen = ""
+
+[[case]]
+name = "no-repeat-on-a-fresh-device"
+keys = "="
+screen = ""
+result = ""
+
+# A repeat entry that does not refer to `ans` just shows the same result (harmless, expected).
+[[case]]
+name = "repeat-of-a-constant-entry"
+keys = "( × 6 SPC 7 = = ="
+screen = "(* 6 7)"
+result = "42"
+history = 3
+
+# Repeat after M+ / M-: it re-evaluates the INNER entry and does not touch m (lead ruling).
+[[session]]
+name = "repeat-after-m-plus"
+
+[[session.case]]
+name = "add-to-memory"
+keys = "( × 3 SPC 2.49 M+"
+screen = "(m+ (* 3 2.49))"
+result = "7.47"
+
+[[session.case]]
+name = "repeat-shows-the-inner-entry-again"
+keys = "="
+screen = "(* 3 2.49)"
+result = "7.47"
+
+[[session.case]]
+name = "memory-was-not-added-twice"
+keys = "MR ="
+screen = "@m"
+result = "7.47"
+
+[[session]]
+name = "repeat-after-m-minus"
+
+[[session.case]]
+name = "put-ten-in"
+keys = "1 0 M+"
+screen = "(m+ 10)"
+result = "10"
+
+[[session.case]]
+name = "take-1-50-off"
+keys = "1.50 SHIFT M+"
+screen = "(m- 1.50)"
+result = "1.5"
+
+[[session.case]]
+name = "repeat-shows-the-inner-entry-again"
+keys = "="
+screen = "1.50"
+result = "1.5"
+
+[[session.case]]
+name = "memory-was-not-subtracted-twice"
+keys = "MR ="
+screen = "@m"
+result = "8.5"
+
+# ---- R§7 display rules, as keys ----------------------------------------------------------------
+[[case]]
+name = "trailing-zeros-are-not-shown"
+keys = "( + 1000.00 SPC 50.00 ="
+screen = "(+ 1000.00 50.00)"
+result = "1050"
+
+[[case]]
+name = "interest-step-is-a-whole-number"
+keys = "( × 1.05 SPC 1000 ="
+screen = "(* 1.05 1000)"
+result = "1050"
+
+[[case]]
+name = "negative-decimal-literal"
+keys = "( × SHIFT− 2.49 SPC 2 ="
+screen = "(* -2.49 2)"
+result = "-4.98"
+
+[[case]]
+name = "money-point-one-plus-point-two"
+keys = "( + 0.1 SPC 0.2 ="
+screen = "(+ 0.1 0.2)"
+result = "0.3"
+
+[[case]]
+name = "big-number-via-pow"
+keys = "( SHIFT × 2 SPC 1 0 0 ="
+screen = "(pow 2 100)"
+result = "1267650600228229401496703205376"
+
+# ---- BigInt `N` is hidden on the screen only (§14.6, DIVERGENCES row 41) -----------------------
+# The pad has no letters, so strings and vectors are covered in calc-core/tests/editor_rev5.rs.
+[[case]]
+name = "bigint-n-hidden-whole-ratio-sum"
+keys = "( + 1 ÷ 2 SPC 1 ÷ 2 ="
+screen = "(+ 1/2 1/2)"
+result = "1"
+
+[[case]]
+name = "bigint-n-hidden-whole-ratio-product"
+keys = "( × 8 0 SPC 1 5 ÷ 1 0 0 ="
+screen = "(* 80 15/100)"
+result = "12"
+
+[[case]]
+name = "bigint-n-hidden-overflow-promotion"
+keys = "( + 9223372036854775807 SPC 1 ="
+screen = "(+ 9223372036854775807 1)"
+result = "9223372036854775808"
+
+[[session]]
+name = "bigint-n-hidden-in-every-view"
+
+[[session.case]]
+name = "exact"
+keys = "( × 2 SPC ( + 1 SPC 1 ÷ 2 ="
+screen = "(* 2 (+ 1 1/2))"
+result = "3"
+
+[[session.case]]
+name = "next-view"
+keys = "SHIFT ="
+result = "3E0"
+
+[[session.case]]
+name = "back-to-exact"
+keys = "SHIFT ="
+result = "3"
+
+[[case]]
+name = "too-big-is-an-error-not-a-crash"
+keys = "( SHIFT × 1 0 SPC 1 0 0 0 0 0 ="
+screen = "(pow 10 100000)"
+result = "too big"
+
+[[case]]
+name = "pow-needs-a-whole-exponent"
+keys = "( SHIFT × 2 SPC 0 . 5 ="
+screen = "(pow 2 0.5)"
+result = "pow needs a whole exponent"
+
+[[case]]
+name = "sqrt-of-two-is-twelve-digits"
+keys = "( √ 2 ="
+screen = "(sqrt 2)"
+result = "1.41421356237"
+
+[[case]]
+name = "sqrt-of-a-negative-is-an-error"
+keys = "( √ SHIFT− 4 ="
+screen = "(sqrt -4)"
+result = "sqrt of a negative number"
+
+[[case]]
+name = "percent-of-a-decimal"
+keys = "( SHIFT ÷ 8 . 5 ="
+screen = "(% 8.5)"
+result = "0.085"
+
+[[case]]
+name = "square-of-a-decimal"
+keys = "( SHIFT √ 1 . 1 ="
+screen = "(sq 1.1)"
+result = "1.21"
+
+# ---- R§8, R§16: persistence across a simulated power cycle -------------------------------------
+# `ans`, `m` and the last 50 history entries survive; the entry being typed does not have to.
+[[session]]
+name = "persist-ans"
+
+[[session.case]]
+name = "make-an-answer"
+keys = "( + 40 SPC 2 ="
+screen = "(+ 40 2)"
+result = "42"
+
+[[session.case]]
+name = "ans-is-still-there"
+keys = "( + ANS SPC 1 ="
+screen = "(+ ans 1)"
+result = "43"
+power_cycle_before = true
+
+[[session]]
+name = "persist-memory"
+
+[[session.case]]
+name = "put-sixty-in-memory"
+keys = "6 0 M+"
+screen = "(m+ 60)"
+result = "60"
+
+[[session.case]]
+name = "memory-is-still-there"
+keys = "MR ="
+screen = "@m"
+result = "60"
+power_cycle_before = true
+
+[[session.case]]
+name = "and-can-be-subtracted-from"
+keys = "AC 1 2 SHIFT M+"
+screen = "(m- 12)"
+result = "12"
+
+[[session.case]]
+name = "and-survives-a-second-power-cycle"
+keys = "AC MR ="
+screen = "@m"
+result = "48"
+power_cycle_before = true
+
+[[session]]
+name = "persist-history"
+
+[[session.case]]
+name = "first"
+keys = "( + 1 SPC 1 ="
+result = "2"
+
+[[session.case]]
+name = "second"
+keys = "( × 2 SPC 3 ="
+result = "6"
+
+[[session.case]]
+name = "newest-entry-after-power-off"
+keys = "AC CCW"
+screen = "(* 2 3)"
+result = "6"
+power_cycle_before = true
+
+[[session.case]]
+name = "older-entry-after-power-off"
+keys = "CCW"
+screen = "(+ 1 1)"
+result = "2"
+
+# Not asserted, because the spec is silent: whether the entry being typed, and whether Continue
+# from answer, survive a power cycle (R§8.1 persists `ans`, `m` and history only).

@@ -1,0 +1,24 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: ASK-0049 ("Snake wraps": only the snake's own body kills); CONTRACT.md §4.4 steps 2-3;
+;; §10 "a 4-frame dither flash on death", [:sfx :die] if sound is present. The body runs across
+;; the left/right edge; the head, heading west at x 0, wraps to x 31 into its own body.
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:food [9 9] :score 4 :dir :w
+                           :body [[0 6] [1 6] [1 7] [0 7] [31 7] [31 6] [30 6]]
+                           :occupied #{[0 6] [1 6] [1 7] [0 7] [31 7] [31 6] [30 6]}}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1200 :caps {:sound true}}
+   :expect {:effects [[:sfx :die] [:store/put :snake/save {:v 1 :best 4}]] :subs {:frames 20}
+            :view [[:text 0 0 "st dead sc 4 best 4 len 7"] [:text 0 8 "head 0,6 dir w turns -"] [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 4 fits yes"]]}}
+  {:event [:frame] :cx {:now 1250}}
+  {:event [:frame] :cx {:now 1300}}
+  {:event [:frame] :cx {:now 1350}
+   :expect {:view [[:text 0 0 "st dead sc 4 best 4 len 7"] [:text 0 8 "head 0,6 dir w turns -"] [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 1 fits yes"]]}}
+  {:event [:frame] :cx {:now 1400} :expect {:effects [] :subs {:frames 0}}}
+  ;; A click after death: a new game, the best kept.
+  {:event [:wheel/click] :cx {:now 2000}
+   :expect {:subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 4 len 3"] [:text 0 8 "head 16,7 dir e turns -"] [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

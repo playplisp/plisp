@@ -1,0 +1,196 @@
+# Key transcripts: R§3.1 spacing rules (docs/CONTRACTS.md §12.3 rule 1, §12.7).
+# `screen` = line 1, `result` = line 2 of calc_device::screen_text. Either may be omitted.
+# Operator and function keys insert their symbol plus one trailing space, so several screens
+# below end in a space on purpose.
+
+# --- operators bring their trailing space ---
+[[case]]
+name = "space-auto-after-add"
+keys = "( +"
+screen = "(+ "
+
+[[case]]
+name = "space-auto-after-sub"
+keys = "( −"
+screen = "(- "
+
+[[case]]
+name = "space-auto-after-mul"
+keys = "( ×"
+screen = "(* "
+
+[[case]]
+name = "space-auto-after-div"
+keys = "( ÷"
+screen = "(/ "
+
+[[case]]
+name = "operator-never-inserts-a-paren"
+keys = "+"
+screen = "+ "
+
+# --- SPC rules ---
+[[case]]
+name = "spc-after-space-does-nothing"
+keys = "( + SPC"
+screen = "(+ "
+
+[[case]]
+name = "spc-repeated-after-space"
+keys = "( + SPC SPC SPC 1"
+screen = "(+ 1"
+
+[[case]]
+name = "spc-after-open-paren-does-nothing"
+keys = "( SPC SPC +"
+screen = "(+ "
+
+[[case]]
+name = "spc-at-start-does-nothing"
+keys = "SPC"
+screen = ""
+
+[[case]]
+name = "spc-at-start-then-digit"
+keys = "SPC 1"
+screen = "1"
+
+[[case]]
+name = "spc-after-number-inserts-a-space"
+keys = "1 SPC"
+screen = "1 "
+
+[[case]]
+name = "spc-between-numbers"
+keys = "( + 1 SPC 2"
+screen = "(+ 1 2"
+
+[[case]]
+name = "spc-twice-after-number"
+keys = "1 SPC SPC 2"
+screen = "1 2"
+
+[[case]]
+name = "spc-after-close-paren-inserts-a-space"
+# DEL counts it: one DEL removes the inserted space; if SPC did nothing it would remove `)`.
+keys = "( + ( + 1 SPC 2 ) SPC DEL"
+screen = "(+ (+ 1 2)"
+
+[[case]]
+name = "spc-after-close-paren-then-number"
+keys = "( + ( + 1 SPC 2 ) SPC 3"
+screen = "(+ (+ 1 2) 3"
+
+# --- SHIFT + minus types a negative sign, attached ---
+[[case]]
+name = "shift-minus-has-no-trailing-space"
+keys = "SHIFT−"
+screen = "-"
+
+[[case]]
+name = "shift-minus-after-operator"
+keys = "( + SHIFT−"
+screen = "(+ -"
+
+[[case]]
+name = "negative-literal-attaches"
+keys = "( × SHIFT− 5 SPC 3 ="
+screen = "(* -5 3)"
+result = "-15"
+
+[[case]]
+name = "negative-literal-in-sum"
+keys = "( + SHIFT− 5 SPC 2 ="
+screen = "(+ -5 2)"
+result = "-3"
+
+[[case]]
+name = "two-negative-literals"
+keys = "( + SHIFT− 5 SPC SHIFT− 3 ="
+screen = "(+ -5 -3)"
+result = "-8"
+
+[[case]]
+name = "negation-is-a-call"
+keys = "( − 5 ="
+screen = "(- 5)"
+result = "-5"
+
+[[case]]
+name = "subtraction-two-args"
+keys = "( − 5 SPC 3 ="
+screen = "(- 5 3)"
+result = "2"
+
+# --- DEL removes exactly one character; the auto-space is a character ---
+[[case]]
+name = "del-removes-the-auto-space-as-one-char"
+keys = "( + DEL"
+screen = "(+"
+
+[[case]]
+name = "del-twice-after-operator"
+keys = "( + DEL DEL"
+screen = "("
+
+[[case]]
+name = "del-removes-one-digit"
+keys = "1 2 3 DEL"
+screen = "12"
+
+[[case]]
+name = "del-removes-one-of-two-chars"
+keys = "( + 1 SPC 2 DEL DEL"
+screen = "(+ 1"
+
+[[case]]
+name = "del-removes-a-spc-space"
+keys = "( + 1 SPC DEL"
+screen = "(+ 1"
+
+[[case]]
+name = "del-on-empty-does-nothing"
+keys = "DEL"
+screen = ""
+
+# --- whitespace carries no structure ---
+[[case]]
+name = "spc-is-harmless-habit"
+keys = "( + SPC 1 SPC 2 ="
+screen = "(+ 1 2)"
+result = "3"
+
+[[case]]
+name = "trailing-space-before-eq-ignored"
+keys = "( + 1 SPC 2 SPC ="
+result = "3"
+
+[[case]]
+name = "trailing-space-before-close-ignored"
+keys = "( + 1 SPC 2 SPC ) ="
+result = "3"
+
+[[case]]
+name = "multi-digit-numbers"
+keys = "( + 1 2 SPC 3 4 ="
+screen = "(+ 12 34)"
+result = "46"
+
+# --- forms (R§3.1 table) ---
+[[case]]
+name = "form-explicit-close"
+keys = "( + 1 SPC 2 ) ="
+screen = "(+ 1 2)"
+result = "3"
+
+[[case]]
+name = "form-nesting-needs-no-spc-before-open"
+keys = "( + 1 SPC ( × 2 SPC 3 ="
+screen = "(+ 1 (* 2 3))"
+result = "7"
+
+[[case]]
+name = "form-no-spc-after-close-display-adds-one"
+keys = "( × ( + 1 SPC 2 ) 3 ="
+screen = "(* (+ 1 2) 3)"
+result = "9"

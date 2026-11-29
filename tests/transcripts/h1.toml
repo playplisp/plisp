@@ -1,0 +1,75 @@
+# H1 golden transcripts. Every expectation is confirmed against babashka with `+` -> `+'`.
+
+[[case]]
+name = "one-plus-one"
+form = "(+ 1 1)"
+expect = "2"
+
+[[case]]
+name = "plus-no-args"
+form = "(+)"
+expect = "0"
+
+[[case]]
+name = "plus-three"
+form = "(+ 1 2 3)"
+expect = "6"
+
+[[case]]
+name = "nested"
+form = "(+ 1 (+ 2 3))"
+expect = "6"
+
+[[case]]
+name = "multi-digit"
+form = "(+ 123 4567)"
+expect = "4690"
+
+[[case]]
+name = "negative"
+form = "(+ -5 3)"
+expect = "-2"
+
+[[case]]
+name = "overflow-bigint"
+form = "(+ 9223372036854775807 1)"
+expect = "9223372036854775808N"
+
+[[case]]
+name = "bigint-contagion"
+form = "(+ 9223372036854775807 1 -1)"
+expect = "9223372036854775807N"
+
+[[case]]
+name = "empty-list"
+form = "()"
+expect = "()"
+
+[[case]]
+name = "unbalanced-open"
+form = "(+ 1 1"
+expect_error = "read"
+# On the device `=` closes the open form (R§3.1), so it evaluates.
+device = "2"
+
+[[case]]
+name = "stray-close"
+form = ")"
+expect_error = "read"
+device = "?? extra )"
+
+[[case]]
+name = "trailing-input"
+form = "1 2"
+expect_error = "read"
+device = "?? start with ("
+
+[[case]]
+name = "empty-input"
+form = ""
+expect_error = "read"
+
+[[case]]
+name = "unknown-symbol"
+form = "(foo)"
+expect_error = "eval"

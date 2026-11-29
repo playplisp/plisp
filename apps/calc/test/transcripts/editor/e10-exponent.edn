@@ -1,0 +1,28 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: §14.5 exponent entry; editor.rs Action::Exponent (E after Int or Dec only) and
+;; Action::Insert ("-" once after E; no "." in an exponent).
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:insert "6"]}
+  {:event [:insert "."]}
+  {:event [:insert "0"]}
+  {:event [:insert "2"]}
+  {:event [:insert "2"]
+   :expect {:view [[:text 0 0 "6.022|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:exponent]
+   :expect {:view [[:text 0 0 "6.022E|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:exponent]
+   :expect {:view [[:text 0 0 "6.022E|"] [:text 0 10 ""] [:text 0 20 "cue"]]}}
+  {:event [:insert "-"]
+   :expect {:view [[:text 0 0 "6.022E-|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:insert "-"]
+   :expect {:view [[:text 0 0 "6.022E-|"] [:text 0 10 ""] [:text 0 20 "cue"]]}}
+  {:event [:insert "3"]
+   :expect {:view [[:text 0 0 "6.022E-3|"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:insert "."]
+   :expect {:view [[:text 0 0 "6.022E-3|"] [:text 0 10 ""] [:text 0 20 "cue"]]}}
+  {:event [:exponent]
+   :expect {:view [[:text 0 0 "6.022E-3|"] [:text 0 10 ""] [:text 0 20 "cue"]]}}]}

@@ -1,0 +1,3 @@
+;; ap:spec pending table (apps/runner/CONTRACT.md 9.5): case id -> reason.
+{;; SHIFT+HOLD-C is AC in Rust; here the system takes the hold and is OFF (contract request WS-PL-7)
+ "shift-hold-c-is-ac-not-off" :system-off}

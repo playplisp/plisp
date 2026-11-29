@@ -1,0 +1,30 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §4 "Hop" (96 sub/tick up, gravity 16: heights 96, 176, 240, 288, 320,
+;; 336, 336, 320, 288, 240, 176, 96, 0; a key in the air is ignored) and §5 ([:sfx :hop] when
+;; :sound is present); CONTRACT.md §4.3 step 1, §6.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :cx    {:caps {:sound true}}
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:gap 100000}]}
+  {:event [:wheel/click] :cx {:now 1000} :expect {:effects [[:sfx :hop]]}}
+  {:event [:frame] :cx {:now 1100}}
+  {:event [:key :k/eq] :cx {:now 1120}
+   :expect {:effects []
+            :view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next 1150"] [:text 0 16 "cacti -"] [:text 0 24 "dist 64 gap 99936 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1200}}
+  {:event [:frame] :cx {:now 1300}
+   :expect {:view [[:text 0 0 "st running sc 3 best 0 spd 32"] [:text 0 8 "y 336 vy 0 tick 6 next 1350"] [:text 0 16 "cacti -"] [:text 0 24 "dist 192 gap 99808 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1350}
+   :expect {:view [[:text 0 0 "st running sc 3 best 0 spd 32"] [:text 0 8 "y 336 vy -16 tick 7 next 1400"] [:text 0 16 "cacti -"] [:text 0 24 "dist 224 gap 99776 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1400}}
+  {:event [:frame] :cx {:now 1500}}
+  {:event [:frame] :cx {:now 1600}
+   :expect {:view [[:text 0 0 "st running sc 6 best 0 spd 32"] [:text 0 8 "y 96 vy -96 tick 12 next 1650"] [:text 0 16 "cacti -"] [:text 0 24 "dist 384 gap 99616 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1650}
+   :expect {:effects []
+            :view [[:text 0 0 "st running sc 6 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 13 next 1700"] [:text 0 16 "cacti -"] [:text 0 24 "dist 416 gap 99584 ground 52 fits yes"]]}}
+  {:event [:key :k/d1] :cx {:now 1660}
+   :expect {:effects [[:sfx :hop]]
+            :view [[:text 0 0 "st running sc 6 best 0 spd 32"] [:text 0 8 "y 0 vy 96 tick 13 next 1700"] [:text 0 16 "cacti -"] [:text 0 24 "dist 416 gap 99584 ground 52 fits yes"]]}}]}

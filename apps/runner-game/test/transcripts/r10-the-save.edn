@@ -1,0 +1,15 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §5 ("Save {:v 1 :best n} under :runner/save … on [:app/suspend] and
+;; [:power/sleeping]"); docs/design/clojure-apps.md §8.3 rule 4 (migrate); CONTRACT.md §7.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :cx    {:saved {:runner/save {:v 1 :best 30}}}
+ :steps
+ [{:init {}
+   :expect {:effects []
+            :view [[:text 0 0 "st ready sc 0 best 30 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 52 fits yes"]]}}
+  {:event [:power/sleeping] :expect {:effects [[:store/put :runner/save {:v 1 :best 30}]]}}
+  {:init {} :cx {:saved {:runner/save {:v 2 :best 30}}}
+   :expect {:view [[:text 0 0 "st ready sc 0 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 52 fits yes"]]}}
+  {:init {} :cx {:saved {:runner/save [1 2 3]}}
+   :expect {:view [[:text 0 0 "st ready sc 0 best 0 spd 32"] [:text 0 8 "y 0 vy 0 tick 0 next -"] [:text 0 16 "cacti -"] [:text 0 24 "dist 0 gap 512 ground 52 fits yes"]]}}]}

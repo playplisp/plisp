@@ -1,0 +1,12 @@
+;; CRT1-T0 red for CRT1-T7 (apps/pet/CONTRACT.md). Harness: plisp.pet.harness/probe-app (§8).
+;; Source: pet-app-mvp.md "Fairness rules" ("A gap the calculator can't measure … counts as sleep.
+;; Unknown time never hurts the pet"); docs/design/clojure-apps.md §3.2 (:wall-gap?); CONTRACT.md
+;; §3.6, §6.1.
+;; The saved pet is the contract's literal child "Scoot" (CONTRACT.md §8: laid at 0, hatched at
+;; 120000, at t 7200000: hunger 2, happy 2; next call 10920000, when happy reaches 0).
+{:app   plisp.pet.harness/probe-app
+ :paths ["apps/pet/src" "apps/pet/test"]
+ :cx    {:now 7200000 :saved {:pet/save {:v 1 :pet {:t 7200000 :stage :child :species :mote :name "Scoot" :form nil :generation 1 :laid-at 0 :born 120000 :seed 1006696762 :hunger 2 :happy 2 :hunger-drain 2820000 :happy-drain 120000 :hunger-zero nil :happy-zero nil :hunger-noted? false :happy-noted? false :poops [] :poops-noted 0 :poop-due [] :sick? false :sick-for nil :snacks [0 0] :mistakes 0 :young-mistakes 0 :lights? true :asleep? false :night-noted? false :wall-offset nil :bedtime 1260 :waketime 420 :cause nil :died-at nil :memorial []} :alarm-at 10920000 :badge nil}}}
+ :steps
+ [{:init {} :cx {:now 99000000 :wall-gap? true}
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu root @Feed scr -"] [:text 0 16 "alarm 102720000 badge - idle -"] [:text 0 24 "fx alarm 102720000 badge-clear"] [:text 0 32 "t 99000000 gen 1 bed 1260 sleep n lights y fits yes"]]}}]}

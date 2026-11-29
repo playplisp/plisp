@@ -1,0 +1,23 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: rps-design.md §3 ("1 / 2 / 3: throw rock / paper / scissors"), §5 ([:sfx :win] if
+;; :sound); CONTRACT.md §3, §4.2 (the throw never changes :calc-pick), §6.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :scissors}]}
+  {:event [:input/digit 1] :cx {:now 1000 :caps {:sound true}}
+   :expect {:effects [[:sfx :win]] :subs {:frames 0 :timer 2500}
+            :view [[:text 0 0 "st reveal round 1 you 1 calc 0"] [:text 0 8 "pick rock calc-pick scissors result win"] [:text 0 16 "cursor 0 until 2500"] [:text 0 24 "record 0-0 fits yes"]]}}
+  ;; While a round is shown, a digit only moves on: it is not a throw.
+  {:event [:input/digit 2] :cx {:now 1100}
+   :expect {:effects []}}
+  {:event [:harness/merge {:calc-pick :scissors}]}
+  ;; :caps from step 2 stays in the cx (apps/runner/CONTRACT.md §2).
+  {:event [:input/digit 2] :cx {:now 1200}
+   :expect {:effects [[:sfx :lose]]
+            :view [[:text 0 0 "st reveal round 2 you 1 calc 1"] [:text 0 8 "pick paper calc-pick scissors result lose"] [:text 0 16 "cursor 0 until 2700"] [:text 0 24 "record 0-0 fits yes"]]}}
+  ;; Digits other than 1-3 do nothing.
+  {:event [:input/digit 7] :cx {:now 1300}
+   :expect {:effects []
+            :view [[:text 0 0 "st reveal round 2 you 1 calc 1"] [:text 0 8 "pick paper calc-pick scissors result lose"] [:text 0 16 "cursor 0 until 2700"] [:text 0 24 "record 0-0 fits yes"]]}}]}

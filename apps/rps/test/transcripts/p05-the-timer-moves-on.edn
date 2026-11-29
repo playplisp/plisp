@@ -1,0 +1,17 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: rps-design.md §3 ("1.5 s with no input: next round"); CONTRACT.md §3 ([:timer] when
+;; now >= :reveal-until), §6. DEPENDS ON THE rand DOUBLE: seed 12345 draws paper, scissors.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :scissors :seed 12345}]}
+  {:event [:input/digit 1] :cx {:now 1000}}
+  {:event [:timer] :cx {:now 2499}
+   :expect {:view [[:text 0 0 "st reveal round 1 you 1 calc 0"] [:text 0 8 "pick rock calc-pick scissors result win"] [:text 0 16 "cursor 0 until 2500"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:timer] :cx {:now 2500}
+   :expect {:subs {:frames 0 :timer nil}
+            :view [[:text 0 0 "st choose round 2 you 1 calc 0"] [:text 0 8 "pick - calc-pick paper result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/digit 1] :cx {:now 3000}}
+  {:event [:timer] :cx {:now 4500}
+   :expect {:view [[:text 0 0 "st choose round 3 you 1 calc 1"] [:text 0 8 "pick - calc-pick scissors result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}]}

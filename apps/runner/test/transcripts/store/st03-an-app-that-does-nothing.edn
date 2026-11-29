@@ -1,0 +1,21 @@
+;; CRT1-T0 red for CRT1-T2 (apps/runner/CONTRACT.md §10.4, §10.9).
+;; Source: CADR-0058 Decision 2 and 6, and the Consequences line "A test of an app that does
+;; nothing extra passes with no extra steps": the event arrives by itself, the app returns
+;; [m []] (docs/design/clojure-apps.md §3.3) and keeps its newest model. `{:refuse true}` gives
+;; the reason :refused (§10.4).
+{:app   plisp.saver.app/saver
+ :paths ["apps/runner/test-apps/saver/src"]
+ :store {}
+ :steps
+ [{:init {} :expect {:model {:k1 nil :k2 nil} :store {}}}
+  {:event [:put :k1 :x] :store {:refuse true}
+   :expect {:model {:k1 :x :k2 nil} :store {} :carried [[:store/put :k1 :x]]
+            :refused [[:k1] :refused]}
+   :expect-store {:events [[:store/refused [:k1] :refused]] :model {:k1 :x :k2 nil} :effects []}}
+  ;; A step with no store effect and no retry rule: no transaction; the carry stays.
+  {:event [:noop] :store {:refuse true}
+   :expect {:store {} :carried [[:store/put :k1 :x]] :refused nil :notices []}
+   :expect-store {:events []}}
+  ;; A delete rides with the carry.
+  {:event [:del :k2]
+   :expect {:store {:k1 :x} :carried [] :notices []}}]}

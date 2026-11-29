@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>calc-sim</title>
+  <link data-trunk rel="rust" href="Cargo.toml" data-bin="calc-sim" data-wasm-opt="0" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #0a0614; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+  </style>
+  <!-- keys.js keeps the browser from acting on the keys the simulator owns (it was an inline
+       script; the embed page cannot have one). -->
+  <script data-trunk src="keys.js"></script>
+  <!-- The embed (docs/design/sim-embed-api.md §2): embed.html is a plain page with no inline
+       script or style, so it runs under script-src 'self' 'wasm-unsafe-eval'. Trunk copies it
+       and its files as they are; it loads the unhashed calc-sim.js and calc-sim_bg.wasm
+       (Trunk.toml: filehash = false). -->
+  <link data-trunk rel="copy-file" href="embed.html" />
+  <link data-trunk rel="copy-file" href="embed.css" />
+  <link data-trunk rel="copy-file" href="embed-start.js" />
+  <!-- Web sound: the page side (audio-page.js makes the AudioContext on the first input) and the
+       AudioWorklet module. Trunk.toml's hooks add calc_audio_web.wasm. -->
+  <script data-trunk src="audio-page.js"></script>
+  <link data-trunk rel="copy-file" href="audio-worklet.js" />
+</head>
+<body>
+  <canvas id="calc_canvas" tabindex="0" autofocus></canvas>
+</body>
+</html>

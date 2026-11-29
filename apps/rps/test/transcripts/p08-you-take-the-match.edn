@@ -1,0 +1,13 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: rps-design.md §1, §5; CONTRACT.md §4.3 (:won + 1), §6.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :cx    {:saved {:rps/save {:v 1 :won 4 :lost 2}}}
+ :steps
+ [{:init {}
+   :expect {:effects []}}
+  {:event [:harness/merge {:calc-pick :rock :you 2 :calc 2 :round 5}]}
+  {:event [:input/digit 2] :cx {:now 1000}}
+  {:event [:timer] :cx {:now 2500}
+   :expect {:effects [[:store/put :rps/save {:v 1 :won 5 :lost 2}]]
+            :view [[:text 0 0 "st over round 5 you 3 calc 2"] [:text 0 8 "pick paper calc-pick rock result win"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 5-2 fits yes"]]}}]}

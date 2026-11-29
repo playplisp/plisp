@@ -1,0 +1,17 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: docs/design/clojure-apps.md §8.3 rule 4 ("migrate upgrades old saves on load");
+;; CONTRACT.md §7 (anything that is not {:v 1 :best n} reads as {:v 1 :best 0}, never a crash).
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :cx    {:saved {:snake/save {:v 9 :best 40 :extra [1 2]}}}
+ :steps
+ [{:init {}
+   :expect {:effects []
+            :view [[:text 0 0 "st ready sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:init {} :cx {:saved {:snake/save "junk"}}
+   :expect {:view [[:text 0 0 "st ready sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:init {} :cx {:saved {:snake/save {:v 1 :best -3}}}
+   :expect {:view [[:text 0 0 "st ready sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

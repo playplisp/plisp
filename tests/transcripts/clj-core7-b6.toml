@@ -1,0 +1,64 @@
+# CORE-7 batch B6, the part without metadata (`docs/workstreams/WS-RT/clojure-core-coverage.md`
+# §2): `gensym` `type` `read-string` `clojure-version` `format` `printf`
+# (`calc-core/src/corelib/textmore.rs`). Expectations follow Clojure 1.12; `lab run h1` compares
+# each with Babashka, which reads a decimal literal as a BigDecimal (`1.5M`).
+
+[[case]]
+name = "b6-gensym"
+form = "(let [a (gensym) b (gensym \"x\") c (gensym 'y)] [(symbol? a) (= a (gensym)) (subs (str a) 0 3) (subs (str b) 0 1) (subs (str c) 0 1) (not= b (gensym \"x\"))])"
+expect = "[true false \"G__\" \"x\" \"y\" true]"
+
+[[case]]
+name = "b6-type"
+form = "[(pr-str (type 1)) (pr-str (type \"a\")) (pr-str (type :a)) (pr-str (type [1])) (pr-str (type 'a)) (pr-str (type 1/2)) (type nil) (= (type 1) (type 2))]"
+expect = "[\"java.lang.Long\" \"java.lang.String\" \"clojure.lang.Keyword\" \"clojure.lang.PersistentVector\" \"clojure.lang.Symbol\" \"clojure.lang.Ratio\" nil true]"
+
+[[case]]
+name = "b6-read-string"
+form = "[(read-string \"(+ 1 2)\") (read-string \"[a :b \\\"c\\\" 1/2]\") (read-string \"1 2 3\") (read-string \"{:a 1}\") (first (read-string \"(* 6 7)\"))]"
+expect = "[(+ 1 2) [a :b \"c\" 1/2] 1 {:a 1} *]"
+
+[[case]]
+name = "b6-clojure-version"
+form = "(string? (clojure-version))"
+expect = "true"
+
+[[case]]
+name = "b6-format-strings"
+form = "[(format \"%s and %s\" 1 :a) (format \"%5s|%-5s|\" \"ab\" \"cd\") (format \"%.2s\" \"hello\") (format \"%S\" \"hi\") (format \"%s\" nil) (format \"%s\" [1 \"a\"]) (format \"100%%%n\")]"
+expect = "[\"1 and :a\" \"   ab|cd   |\" \"he\" \"HI\" \"null\" \"[1 \\\"a\\\"]\" \"100%\\n\"]"
+
+[[case]]
+name = "b6-format-integers"
+form = "[(format \"%d\" 42) (format \"%5d|%-5d|%05d\" 42 42 -42) (format \"%+d % d\" 5 5) (format \"%,d\" 1234567) (format \"%x %X %o\" 255 255 8) (format \"%x\" -1)]"
+expect = "[\"42\" \"   42|42   |-0042\" \"+5  5\" \"1,234,567\" \"ff FF 10\" \"ffffffffffffffff\"]"
+
+[[case]]
+name = "b6-format-a-bigint-as-d"
+form = "(format \"%d\" (bigint 5))"
+expect_error = "eval"
+
+[[case]]
+name = "b6-format-decimals"
+form = "[(format \"%.2f\" 3.14159) (format \"%f\" 1.5) (format \"%.0f\" 2.5) (format \"%.1f\" -0.05) (format \"%8.3f|\" 1.5) (format \"%,.2f\" 1234567.891) (format \"%.1f\" -0.04) (format \"%+.0f\" -0.4)]"
+expect = "[\"3.14\" \"1.500000\" \"3\" \"-0.1\" \"   1.500|\" \"1,234,567.89\" \"-0.0\" \"-0\"]"
+
+[[case]]
+name = "b6-format-other"
+form = "[(format \"%b %b %b\" nil false 0) (format \"%c\" \\a) (format \"%2$s %1$s\" :a :b)]"
+expect = "[\"false false true\" \"a\" \":b :a\"]"
+
+[[case]]
+name = "b6-format-a-long-as-f"
+form = "(format \"%.2f\" 3)"
+expect_error = "eval"
+
+[[case]]
+name = "b6-format-missing-argument"
+form = "(format \"%s %s\" 1)"
+expect_error = "eval"
+
+[[case]]
+name = "b6-printf"
+form = "(with-out-str (printf \"%d-%s\" 7 \"x\"))"
+expect = "\"7-x\""

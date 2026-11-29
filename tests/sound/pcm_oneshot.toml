@@ -1,0 +1,11 @@
+# Stream B one-shot: a 32-byte square-ish blip in slot A at 2 kHz (16 ms), both sides.
+name = "pcm_oneshot"
+script = '''
+output speaker
+cmd pcmdata 0 7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f
+cmd pcmdata 16 81818181818181818181818181818181
+cmd pcmplay 0 0 32 2000 0 0x8000
+render 4410
+cmd pcmplay 1 0 32 1000 0 0x4000   # slot B, an octave lower and quieter
+render 4410
+'''

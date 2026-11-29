@@ -1,0 +1,95 @@
+# CORE-7 batch B5 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): atoms, volatiles and
+# delays (`calc-core/src/corelib/state.rs`, `forms/state.rs`). Expectations follow Clojure 1.12;
+# `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "b5-swap-and-reset-vals"
+setup = ["(def a (atom 1))"]
+form = "[(swap-vals! a inc) (swap-vals! a + 10) (reset-vals! a :x) @a]"
+expect = "[[1 2] [2 12] [12 :x] :x]"
+
+[[case]]
+name = "b5-compare-and-set"
+setup = ["(def a (atom :a))"]
+form = "[(compare-and-set! a :b 1) @a (compare-and-set! a :a 2) @a (compare-and-set! a 2 3) @a]"
+expect = "[false :a true 2 true 3]"
+
+[[case]]
+name = "b5-compare-and-set-validates-first"
+setup = ["(def a (atom 1 :validator pos?))"]
+form = "[(try (compare-and-set! a 5 -1) (catch Exception e (ex-message e))) @a]"
+expect = "[\"Invalid reference state\" 1]"
+
+[[case]]
+name = "b5-watches"
+setup = ["(def a (atom 1))", "(def log (atom []))", "(add-watch a :k (fn [k r o n] (swap! log conj [k o n (= r a)])))"]
+form = "(do (swap! a + 5) (reset! a 0) (swap-vals! a dec) (remove-watch a :k) (reset! a 100) @log)"
+expect = "[[:k 1 6 true] [:k 6 0 true] [:k 0 -1 true]]"
+
+[[case]]
+name = "b5-watch-replaced-by-key"
+setup = ["(def a (atom 0))", "(def log (atom []))", "(add-watch a :k (fn [k r o n] (swap! log conj :first)))", "(add-watch a :k (fn [k r o n] (swap! log conj :second)))", "(add-watch a :j (fn [k r o n] (swap! log conj :j)))"]
+form = "(do (reset! a 1) (sort @log))"
+expect = "(:j :second)"
+
+[[case]]
+name = "b5-add-watch-returns-the-atom"
+setup = ["(def a (atom 0))"]
+form = "[(= a (add-watch a :k (fn [k r o n] nil))) (= a (remove-watch a :k)) (= a (remove-watch a :none))]"
+expect = "[true true true]"
+
+[[case]]
+name = "b5-validator"
+setup = ["(def a (atom 1))"]
+form = "[(set-validator! a pos?) (= pos? (get-validator a)) (try (reset! a -1) (catch Exception e (ex-message e))) @a (swap! a inc) (set-validator! a nil) (get-validator a) (reset! a -1)]"
+expect = "[nil true \"Invalid reference state\" 1 2 nil nil -1]"
+
+[[case]]
+name = "b5-validator-checks-the-current-value"
+setup = ["(def a (atom -1))"]
+form = "[(try (set-validator! a pos?) (catch Exception e (ex-message e))) (get-validator a)]"
+expect = "[\"Invalid reference state\" nil]"
+
+[[case]]
+name = "b5-atom-with-a-validator"
+setup = ["(def b (atom 5 :validator pos?))"]
+form = "[(try (swap! b - 10) (catch Exception e (ex-message e))) @b (try (atom -5 :validator pos?) (catch Exception e (ex-message e)))]"
+expect = "[\"Invalid reference state\" 5 \"Invalid reference state\"]"
+
+[[case]]
+name = "b5-refused-store-fires-no-watch"
+setup = ["(def a (atom 1 :validator pos?))", "(def log (atom []))", "(add-watch a :k (fn [k r o n] (swap! log conj n)))"]
+form = "(do (try (reset! a 0) (catch Exception e nil)) (reset! a 2) @log)"
+expect = "[2]"
+
+[[case]]
+name = "b5-volatiles"
+setup = ["(def v (volatile! 1))"]
+form = "[(volatile? v) (volatile? (atom 1)) (volatile? 1) (vswap! v + 2 3) (vreset! v :x) @v]"
+expect = "[true false false 6 :x :x]"
+
+[[case]]
+name = "b5-vswap-of-an-atom"
+form = "(vswap! (atom 1) inc)"
+expect_error = "eval"
+
+[[case]]
+name = "b5-delay-runs-once"
+setup = ["(def n (atom 0))", "(def d (delay (swap! n inc) :done))"]
+form = "[(delay? d) (realized? d) @n @d @d (force d) @n (realized? d)]"
+expect = "[true false 0 :done :done :done 1 true]"
+
+[[case]]
+name = "b5-force-of-a-non-delay"
+form = "[(force 3) (force nil) (delay? 3) (delay? (atom 1))]"
+expect = "[3 nil false false]"
+
+[[case]]
+name = "b5-realized-lazy-seq"
+form = "(let [s (map inc [1 2]) before (realized? s)] (first s) [before (realized? s)])"
+expect = "[false true]"
+
+[[case]]
+name = "b5-realized-of-a-vector"
+form = "(realized? [1])"
+expect_error = "eval"

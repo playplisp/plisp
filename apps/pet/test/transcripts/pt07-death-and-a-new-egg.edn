@@ -1,0 +1,16 @@
+;; CRT1-T0 red for CRT1-T7 (apps/pet/CONTRACT.md). Harness: plisp.pet.harness/probe-app (§8).
+;; Source: pet-app-mvp.md "Death" (of hunger: Hunger at 0 for 12 awake hours; its line goes into
+;; the Memorial; "A wheel press offers New egg"; the generation count carries over), "The root
+;; changes with the situation" ("Dead: Memorial and New egg only"); CONTRACT.md §3.5, §4.1.
+;; The saved pet is the contract's literal child "Scoot" (CONTRACT.md §8: laid at 0, hatched at
+;; 120000, at t 7200000: hunger 2, happy 2; next call 10920000, when happy reaches 0).
+{:app   plisp.pet.harness/probe-app
+ :paths ["apps/pet/src" "apps/pet/test"]
+ :cx    {:now 7200000 :saved {:pet/save {:v 1 :pet {:t 7200000 :stage :child :species :mote :name "Scoot" :form nil :generation 1 :laid-at 0 :born 120000 :seed 1006696762 :hunger 2 :happy 2 :hunger-drain 2820000 :happy-drain 120000 :hunger-zero nil :happy-zero nil :hunger-noted? false :happy-noted? false :poops [] :poops-noted 0 :poop-due [] :sick? false :sick-for nil :snacks [0 0] :mistakes 0 :young-mistakes 0 :lights? true :asleep? false :night-noted? false :wall-offset nil :bedtime 1260 :waketime 420 :cause nil :died-at nil :memorial []} :alarm-at 10920000 :badge nil}}}
+ :steps
+ [{:init {}}
+  {:event [:frame] :cx {:now 57720000}
+   :expect {:view [[:text 0 0 "st dead h 0 j 0 p 0 sick n m 2"] [:text 0 8 "menu root @Memorial scr -"] [:text 0 16 "alarm - badge - idle -"] [:text 0 24 "fx save alarm-clear"] [:text 0 32 "t 57720000 gen 1 bed 1260 sleep n lights y fits yes"]]}}
+  {:event [:input/next 1]}
+  {:event [:input/select]
+   :expect {:view [[:text 0 0 "st egg h 4 j 4 p 0 sick n m 0"] [:text 0 8 "menu root @- scr -"] [:text 0 16 "alarm 68640000 badge - idle 57730000"] [:text 0 24 "fx save alarm 68640000"] [:text 0 32 "t 57720000 gen 2 bed 1260 sleep n lights y fits yes"]]}}]}

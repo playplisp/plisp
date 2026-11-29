@@ -1,0 +1,28 @@
+;; APR2-T0 red for APR2-T4, then APR2-T3 (harness: plisp.calc.harness/session-app; events are
+;; key-level intents and eval answers fed by hand; view = text, shown and history-pos, history,
+;; ans). apps/calc/CONTRACT.md §6.
+;; Source: editing.toml session "replay-steps" (SHIFT ANS = newest, again = older); §12.3 rule 9;
+;; editor.rs `replay` (stops at the oldest).
+{:app plisp.calc.harness/session-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "text |"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 0 last -"] [:text 0 30 "ans -"]] :effects [] :subs {}}}
+  {:event [:insert "1"]}
+  {:event [:eval]
+   :expect {:effects [[:eval/start 1 "1" {}]]}}
+  {:event [:eval/done 1 {:printed "1", :vars {:ans "1"}}]}
+  {:event [:insert "2"]}
+  {:event [:eval]
+   :expect {:effects [[:eval/start 2 "2" {}]]}}
+  {:event [:eval/done 2 {:printed "2", :vars {:ans "2"}}]}
+  {:event [:replay]
+   :expect {:view [[:text 0 0 "text 2|"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 2"] [:text 0 30 "ans 2"]]
+            :effects []}}
+  {:event [:replay]
+   :expect {:view [[:text 0 0 "text 1|"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 2"] [:text 0 30 "ans 2"]]}}
+  {:event [:replay]
+   :expect {:view [[:text 0 0 "text 1|"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 2"] [:text 0 30 "ans 2"]]}}
+  {:event [:insert "0"]
+   :expect {:view [[:text 0 0 "text 10|"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 2"] [:text 0 30 "ans 2"]]}}
+  {:event [:replay]
+   :expect {:view [[:text 0 0 "text 2|"] [:text 0 10 "shown - pos -"] [:text 0 20 "history 2 last 2"] [:text 0 30 "ans 2"]]}}]}

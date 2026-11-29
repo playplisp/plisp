@@ -1,0 +1,125 @@
+//! Code images (runtime roadmap 4.1, CADR-0088 F3): code read on the host at build time and kept
+//! as `static` `Form` trees, so loading it costs no heap for the code itself. On the device a
+//! `static` is in flash (XIP); elsewhere it is in `.rodata`.
+//!
+//! An image is built for a source text: one entry per top-level form of the text. The app host
+//! takes the image form of each part it loads, and reads the part itself only where there is no
+//! entry (a form the generator cannot make static: a BigInt, ratio or decimal literal).
+//!
+//! The generated images are `image_libs.rs` (the prelude, plisp.game and the baked apps), written
+//! by `UPDATE_IMAGES=1 cargo test -p calc-core --test code_image`; the same test fails when the
+//! file is stale. The seam is the same for a later cell image (CADR-0088 F2): `load_libs` and
+//! `eval_file` in `clojure_app` are the places the host takes an image, and `share` the one
+//! place the evaluator asks whether code is in one.
+
+use crate::value::{Form, Slice, Text};
+
+/// A `static` holder for image data. `Form` is not `Sync` (its heap kind holds an `Rc`), but an
+/// image holds only the static kind of `Text` and `Slice`, which no clone or drop writes to.
+#[repr(transparent)]
+pub struct Img<T>(pub T);
+
+// SAFETY: image data is built only of static-kind `Text` and `Slice` values and plain numbers;
+// nothing in it is ever written, counted or freed.
+unsafe impl<T> Sync for Img<T> {}
+
+/// One source text's image: one entry per top-level form of the text, in the order
+/// `clojure_app::top_level_forms` splits it (`None` where the generator could not make the form
+/// static).
+pub struct Image {
+    pub forms: &'static [Option<Form>],
+    /// Every container's children, side by side: each `List`, `Vector` and `Set` of the image is
+    /// a range of this array.
+    pub nodes: &'static [Form],
+    /// Every map's pairs, side by side.
+    pub pairs: &'static [(Form, Form)],
+    /// For each top-level `defn` arity whose locals clearing rewrites its body (CADR-0065):
+    /// its parameters, its body, and the cleared body, made on the host (`cleared`).
+    pub clears: &'static [(Slice<Form>, Slice<Form>, Slice<Form>)],
+}
+
+// SAFETY: as for `Img`: the forms are image data.
+unsafe impl Sync for Image {}
+
+impl Image {
+    /// True if `s` is a non-empty run inside `all`.
+    fn holds<T>(all: &[T], s: &[T]) -> bool {
+        let a = all.as_ptr() as usize;
+        let x = s.as_ptr() as usize;
+        !s.is_empty() && a <= x && x + core::mem::size_of_val(s) <= a + core::mem::size_of_val(all)
+    }
+}
+
+/// The children `at..at + n` of an image's node or pair array, as a static `Slice`. The
+/// generated file calls it with the address of the array they are part of.
+pub const fn sub<T: 'static, const N: usize>(
+    base: *const Img<[T; N]>,
+    at: usize,
+    n: usize,
+) -> Slice<T> {
+    // SAFETY: the generator only names ranges inside the array `base` points at, and image
+    // arrays are `static`.
+    Slice::from_static(unsafe { core::slice::from_raw_parts((base as *const T).add(at), n) })
+}
+
+// The generated file names these three short.
+#[allow(unused_imports)]
+use {Form as F, Slice as S, Text as T};
+
+include!("image_libs.rs");
+
+/// The built-in images, in the order of `clojure_app::LIBS`: the prelude, plisp.game, plisp.turns,
+/// plisp.live, plisp.view.
+pub fn libs() -> [&'static Image; 5] {
+    [&PRELUDE_IMAGE, &GAME_IMAGE, &TURNS_IMAGE, &LIVE_IMAGE, &VIEW_IMAGE]
+}
+
+/// FNV-1a over `text` without its CR bytes, so a CRLF checkout finds the same image.
+pub fn hash(text: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.bytes().filter(|&b| b != b'\r') {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// The image of a baked app file whose text (as the app host loads it) is `text`, if one was
+/// built (the apps calc-sim and the benchmark bake). Its forms follow the split of `text` with
+/// `^:private` removed, as `eval_file` splits it.
+pub fn app(text: &str) -> Option<&'static Image> {
+    if APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let h = hash(text);
+    APPS.iter().find(|(k, _)| *k == h).map(|(_, i)| *i)
+}
+
+/// For the benchmark: the app images are not looked in, so a game loads as an app that is in no
+/// image does (its functions are found by value, whatever its text). The libraries stay.
+#[doc(hidden)]
+pub static APPS_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+fn images() -> impl Iterator<Item = &'static Image> {
+    let n = if APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) { 0 } else { APPS.len() };
+    libs().into_iter().chain(APPS[..n].iter().map(|(_, i)| *i))
+}
+
+/// `s` as a `Slice` that shares it, if it is a run of children inside a code image (a `fn` body
+/// from an image is): no copy, no heap. `None` for children on the heap.
+pub fn share(s: &[Form]) -> Option<Slice<Form>> {
+    images().any(|i| Image::holds(i.nodes, s)).then(|| {
+        // SAFETY: `s` lies inside an image array, which is `static`.
+        Slice::from_static(unsafe { &*(s as *const [Form]) })
+    })
+}
+
+/// The cleared body an image made on the host for an arity with parameters `ps` and body `body`
+/// and no captured scope (a top-level `defn`), if one did: the same forms `fnarity::clear_body`
+/// would build, in flash. Found by value, so a copy of the image's forms finds it too.
+pub fn cleared(ps: &[Form], body: &[Form]) -> Option<Slice<Form>> {
+    images()
+        .flat_map(|i| i.clears.iter())
+        .find(|(p, b, _)| **p == *ps && **b == *body)
+        .map(|(_, _, c)| c.clone())
+}

@@ -1,0 +1,629 @@
+# Memory-spike triggers (docs/design/memory-spike-test-matrix.md §5), as transcripts: h1 runs them
+# on calc-host, h3a on QEMU. Every session is named by its T-ID (docs/CONTRACTS.md §18.9). The
+# expectations are the contract's: `!! out of memory`, `!! stack overflow` (S-104), a clean next
+# form. They are red until the guard rails land (MS1..MS6); they never encode today's panic.
+# Cases that need the heap-measured side (leaks, history, baseline bounds) live in `lab run mem`.
+# `(pow 2 16000)` is a 2 KB BigInt (calculator-only, DIVERGENCES row 32); an out-of-memory or a
+# depth error that Clojure cannot match carries row 42.
+
+# ---------------------------------------------------------------- 5.1 stack
+
+[[session]]
+name = "T-S1"
+
+[[session.case]]
+name = "defn-f"
+form = "(defn f [n] (if (zero? n) 0 (inc (f (dec n)))))"
+expect = "#'user/f"
+
+[[session.case]]
+name = "f-110"
+form = "(f 110)"
+expect = "110"
+
+[[session]]
+name = "T-S2"
+
+[[session.case]]
+name = "defn-f"
+form = "(defn f [n] (if (zero? n) 0 (inc (f (dec n)))))"
+expect = "#'user/f"
+
+[[session.case]]
+name = "f-118"
+form = "(f 118)"
+expect_error = "stack"
+oracle = "divergence: 42"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+[[session.case]]
+name = "f-100000"
+form = "(f 100000)"
+expect_error = "stack"
+
+[[session.case]]
+name = "next-form-again"
+form = "(+ 2 2)"
+expect = "4"
+
+[[session]]
+name = "T-S3"
+
+[[session.case]]
+name = "defn-fact"
+form = "(defn fact [n] (if (zero? n) 1 (*' n (fact (dec n)))))"
+expect = "#'user/fact"
+
+[[session.case]]
+name = "fact-100"
+form = "(fact 100)"
+expect = "93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000N"
+
+# 255 nested forms (17 lines of 15; the reader's limit is 256): the eval budget must say stack.
+# bb copes with it, so the case carries row 42.
+[[session]]
+name = "T-S4"
+
+[[session.case]]
+name = "nest-255"
+form = """\
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ \
+(+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ 1\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))\
+)))))))))))))))"""
+expect_error = "stack"
+oracle = "divergence: 42"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+# Mutual recursion through swap! (the COST_SWAP path): a depth error, not a crash.
+[[session]]
+name = "T-S5"
+
+[[session.case]]
+name = "def-a"
+form = "(def a (atom 0))"
+expect = "#'user/a"
+
+[[session.case]]
+name = "defn-h"
+form = "(defn h [x] (swap! a h))"
+expect = "#'user/h"
+
+[[session.case]]
+name = "swap-loop"
+form = "(h 0)"
+expect_error = "stack"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+# A recursion whose every level calls the heaviest built-in (a 2 KB BigInt pow) and drops it:
+# the depth error comes, never the MSPLIM backstop.
+[[session]]
+name = "T-S6"
+
+[[session.case]]
+name = "defn-p"
+form = "(defn p [n] (if (zero? (pow 2 16383)) 0 (p n)))"
+expect = "#'user/p"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "deep-heavy-leaf"
+form = "(p 1)"
+expect_error = "stack"
+oracle = "divergence: 42"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+# ---------------------------------------------------------------- 5.2 heap inside one form
+# g: a k-wide vector per level (the matrix §5 g).
+
+[[session]]
+name = "T-H1"
+
+[[session.case]]
+name = "defn-g-400"
+form = """(defn g [n] (if (zero? n) 0 ((fn [v] (inc (g (dec n)))) [\
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n])))"""
+expect = "#'user/g"
+
+[[session.case]]
+name = "g-12"
+form = "(g 12)"
+expect = "12"
+
+[[session]]
+name = "T-H2"
+
+[[session.case]]
+name = "defn-g-200"
+form = """(defn g [n] (if (zero? n) 0 ((fn [v] (inc (g (dec n)))) [\
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n])))"""
+expect = "#'user/g"
+
+[[session.case]]
+name = "g-100"
+form = "(g 100)"
+expect_error = "oom"
+oracle = "divergence: 42"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+[[session]]
+name = "T-H3"
+
+[[session.case]]
+name = "defn-g-400"
+form = """(defn g [n] (if (zero? n) 0 ((fn [v] (inc (g (dec n)))) [\
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n \
+n n n n n n n n n n n n n n n n n n n n])))"""
+expect = "#'user/g"
+
+[[session.case]]
+name = "g-60"
+form = "(g 60)"
+expect_error = "oom"
+oracle = "divergence: 42"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+# Needs range and reduce (S-103): G13, the lazy headline form.
+[[session]]
+name = "T-H4"
+
+[[session.case]]
+name = "reduce-range-100000"
+form = "(reduce + (range 100000))"
+expect = "4999950000"
+pending = "needs range, reduce"
+
+# Needs vec (S-103): the bulk builder reserves first (G12).
+[[session]]
+name = "T-H6"
+
+[[session.case]]
+name = "vec-range-100000"
+form = "(vec (range 100000))"
+expect_error = "oom"
+oracle = "divergence: 42"
+pending = "needs range, reduce"
+
+[[session.case]]
+name = "into-range-100000"
+form = "(into [] (range 100000))"
+expect_error = "oom"
+oracle = "divergence: 42"
+pending = "needs range, reduce"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+pending = "needs range, reduce"
+
+# Vec doubling (F4): 8192 passes, 16384 is an OOM, never a panic.
+[[session]]
+name = "T-H7"
+
+[[session.case]]
+name = "count-8192"
+form = "(count (vec (range 8192)))"
+expect = "8192"
+pending = "needs range, reduce"
+
+[[session.case]]
+name = "count-16384"
+form = "(count (vec (range 16384)))"
+expect_error = "oom"
+oracle = "divergence: 42"
+pending = "needs range, reduce"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+pending = "needs range, reduce"
+
+# ---------------------------------------------------------------- 5.3 heap across forms
+# Two 90 KB blocks fit under the soft limit; the third cannot. The calculator keeps running, and
+# a nil def frees memory for the next def (T-X1, T-X2).
+
+[[session]]
+name = "T-X1"
+
+[[session.case]]
+name = "def-a1"
+form = "(def a1 (pow 2 16000))"
+expect = "#'user/a1"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-c1"
+form = """(def c1 [\
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"""
+expect = "#'user/c1"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-c2"
+form = """(def c2 [\
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"""
+expect = "#'user/c2"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-c3-oom"
+form = """(def c3 [\
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"""
+expect_error = "oom"
+oracle = "divergence: 42"
+
+# T-X2: the calculator still runs. (That the nil def really frees memory at a heap filled to the
+# first refused 2 KB def is proven by `lab run mem` T-X1/baseline: the counts here differ per target.)
+[[session.case]]
+name = "still-alive"
+form = "(+ 1 1)"
+expect = "2"
+
+[[session.case]]
+name = "free-a1"
+form = "(def a1 nil)"
+expect = "#'user/a1"
+
+[[session.case]]
+name = "next-def-succeeds"
+form = "(def a2 (pow 2 16000))"
+expect = "#'user/a2"
+oracle = "divergence: 32"
+
+# T-X3: fill to OOM, then a power cycle (the idle save and the reload): a working calculator.
+[[session]]
+name = "T-X3"
+
+[[session.case]]
+name = "memory-plus"
+form = "(m+ 7)"
+expect = "7"
+
+[[session.case]]
+name = "def-c1"
+form = """(def c1 [\
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"""
+expect = "#'user/c1"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-c2"
+form = """(def c2 [\
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"""
+expect = "#'user/c2"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-c3-oom"
+form = """(def c3 [\
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) \
+(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"""
+expect_error = "oom"
+oracle = "divergence: 42"
+
+[[session.case]]
+name = "reload-works"
+form = "(+ 1 1)"
+expect = "2"
+power_cycle_before = true
+
+[[session.case]]
+name = "memory-survives"
+form = "@m"
+expect = "7"
+
+[[session.case]]
+name = "reload-works-again"
+form = "(+ 2 2)"
+expect = "4"
+
+# ---------------------------------------------------------------- 5.4 fragmentation
+# 24 two-bigint vectors, every odd one freed, then one vector that needs a larger block than any
+# hole: OOM or success, here success (the heap has room). h3a reports the `MEM frag` lines.
+
+[[session]]
+name = "T-F1"
+
+[[session.case]]
+name = "def-b1"
+form = "(def b1 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b1"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b2"
+form = "(def b2 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b2"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b3"
+form = "(def b3 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b3"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b4"
+form = "(def b4 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b4"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b5"
+form = "(def b5 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b5"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b6"
+form = "(def b6 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b6"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b7"
+form = "(def b7 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b7"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b8"
+form = "(def b8 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b8"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b9"
+form = "(def b9 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b9"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b10"
+form = "(def b10 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b10"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b11"
+form = "(def b11 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b11"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "def-b12"
+form = "(def b12 [(pow 2 16000) (pow 2 16000)])"
+expect = "#'user/b12"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "nil-b1"
+form = "(def b1 nil)"
+expect = "#'user/b1"
+
+[[session.case]]
+name = "nil-b3"
+form = "(def b3 nil)"
+expect = "#'user/b3"
+
+[[session.case]]
+name = "nil-b5"
+form = "(def b5 nil)"
+expect = "#'user/b5"
+
+[[session.case]]
+name = "nil-b7"
+form = "(def b7 nil)"
+expect = "#'user/b7"
+
+[[session.case]]
+name = "nil-b9"
+form = "(def b9 nil)"
+expect = "#'user/b9"
+
+[[session.case]]
+name = "nil-b11"
+form = "(def b11 nil)"
+expect = "#'user/b11"
+
+[[session.case]]
+name = "def-bigv"
+form = "(def bigv [(pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000) (pow 2 16000)])"
+expect = "#'user/bigv"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"
+
+# ---------------------------------------------------------------- 5.5 cycles
+# The leak itself is audited in `lab run mem` (T-L3, S-108); these two only show that printing
+# a self-reference is bounded (print depth 64, row 21).
+
+[[session]]
+name = "T-L1"
+
+[[session.case]]
+name = "def-x-x"
+form = "(def x (def x 1))"
+expect = "#'user/x"
+
+[[session.case]]
+name = "x"
+form = "x"
+expect = "#'user/x"
+
+[[session]]
+name = "T-L2"
+
+[[session.case]]
+name = "def-a"
+form = "(def a (atom 1))"
+expect = "#'user/a"
+
+[[session.case]]
+name = "reset-self"
+form = "(reset! a a)"
+expect = "#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+oracle = "divergence: 21"
+
+[[session.case]]
+name = "deref-self"
+form = "@a"
+expect = "#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#atom[#]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+oracle = "divergence: 21"
+
+[[session.case]]
+name = "next-form"
+form = "(+ 1 1)"
+expect = "2"

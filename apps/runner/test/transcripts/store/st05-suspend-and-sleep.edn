@@ -1,0 +1,31 @@
+;; CRT1-T0 red for CRT1-T2 (apps/runner/CONTRACT.md §10.3, §10.5).
+;; Source: CADR-0058 Decision 4 (the host retries the carried writes alone after [:app/suspend]
+;; and [:power/sleeping] calls that return no store effect; a retry gives the shell event only)
+;; and Decision 5 (a refusal at [:power/sleeping] or [:app/suspend] waits for [:app/resume]).
+{:app   plisp.saver.app/saver-react
+ :paths ["apps/runner/test-apps/saver/src"]
+ :store {:k1 :a0 :k2 :b0}
+ :steps
+ [{:init {}}
+  {:event [:put :k1 :a1] :store {:refuse true}
+   :expect-store {:events [[:store/refused [:k1] :refused]]}}
+  ;; Suspend returns no effect: a retry of the carry alone, refused: notice only, no app event.
+  {:event [:app/suspend] :store {:refuse true}
+   :expect {:effects [] :store {:k1 :a0 :k2 :b0} :carried [[:store/put :k1 :a1]]
+            :refused [[:k1] :refused]
+            :notices [[:sys/store-refused :plisp/saver-react [:k1] :refused]]}
+   :expect-store {:events []}}
+  ;; The next retry commits: no event, no notice.
+  {:event [:app/suspend]
+   :expect {:store {:k1 :a1 :k2 :b0} :carried [] :refused nil :notices []}
+   :expect-store {:events []}}
+  ;; Sleeping saves both keys; refused: the app event is held, not delivered now.
+  {:event [:power/sleeping] :store {:refuse true}
+   :expect {:store {:k1 :a1 :k2 :b0} :carried [[:store/put :k1 :a1] [:store/put :k2 :b0]]
+            :refused [[:k1 :k2] :refused]}
+   :expect-store {:events []}}
+  {:event [:noop] :expect-store {:events [] :before []}}
+  ;; The held event is delivered just before [:app/resume].
+  {:event [:app/resume]
+   :expect {:model {:k1 :a1 :k2 :b0 :refusals [[[:k1] :refused] [[:k1 :k2] :refused]]}}
+   :expect-store {:before [[:store/refused [:k1 :k2] :refused]] :events []}}]}

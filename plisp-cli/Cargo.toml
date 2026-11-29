@@ -1,0 +1,22 @@
+[package]
+name = "plisp-cli"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# The `plisp` command (docs/design/plisp-command.md).
+[[bin]]
+name = "plisp"
+path = "src/main.rs"
+
+[features]
+# The simulator window. Off by default so that `cargo test` stays fast; release builds turn it on:
+# cargo build --release -p plisp-cli --features sim
+sim = ["dep:calc-sim", "dep:eframe"]
+
+[dependencies]
+calc-core = { workspace = true }
+calc-sim = { path = "../calc-sim", optional = true }
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts"], optional = true }
+rustyline = { version = "19", default-features = false, features = ["with-file-history", "derive"] }
+ctrlc = "3.5"

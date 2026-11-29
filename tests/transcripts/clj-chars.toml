@@ -1,0 +1,432 @@
+# Characters (CADR-0069) and hex integers, CLC1-T4. Every expected value was taken from `bb`.
+
+[[case]]
+name = "chars-01"
+form = '''\a'''
+expect = '''\a'''
+
+[[case]]
+name = "chars-02"
+form = '''[\a \( \) \space \newline \tab \return \backspace \formfeed \o101 \\ \" \' \;]'''
+expect = '''[\a \( \) \space \newline \tab \return \backspace \formfeed \A \\ \" \' \;]'''
+
+[[case]]
+name = "chars-03"
+form = '''[\a\b]'''
+expect = '''[\a \b]'''
+
+[[case]]
+name = "chars-04"
+form = '''\u0041'''
+expect = '''\A'''
+
+[[case]]
+name = "chars-05"
+form = '''(str \a \b)'''
+expect = '''"ab"'''
+
+[[case]]
+name = "chars-06"
+form = '''(str [\a])'''
+expect = '''"[\\a]"'''
+
+[[case]]
+name = "chars-07"
+form = '''(pr-str \a)'''
+expect = '''"\\a"'''
+
+[[case]]
+name = "chars-08"
+form = '''(str nil \a 1)'''
+expect = '''"a1"'''
+
+[[case]]
+name = "chars-09"
+form = '''(seq "ab")'''
+expect = '''(\a \b)'''
+
+[[case]]
+name = "chars-10"
+form = '''(first "ab")'''
+expect = '''\a'''
+
+[[case]]
+name = "chars-11"
+form = '''(last "ab")'''
+expect = '''\b'''
+
+[[case]]
+name = "chars-12"
+form = '''(nth "ab" 1)'''
+expect = '''\b'''
+
+[[case]]
+name = "chars-13"
+form = '''(get "ab" 1)'''
+expect = '''\b'''
+
+[[case]]
+name = "chars-14"
+form = '''(get "ab" 5)'''
+expect = '''nil'''
+
+[[case]]
+name = "chars-15"
+form = '''(let [[a b & c] "wxyz"] [a b c])'''
+expect = '''[\w \x (\y \z)]'''
+
+[[case]]
+name = "chars-16"
+form = '''(= \a "a")'''
+expect = '''false'''
+
+[[case]]
+name = "chars-17"
+form = '''(= \a \a)'''
+expect = '''true'''
+
+[[case]]
+name = "chars-18"
+form = '''(identical? \a \a)'''
+expect = '''true'''
+
+[[case]]
+name = "chars-19"
+form = '''(compare \a \c)'''
+expect = '''-2'''
+
+[[case]]
+name = "chars-20"
+form = '''(compare \c \a)'''
+expect = '''2'''
+
+[[case]]
+name = "chars-21"
+form = '''(compare [\a] [\b])'''
+expect = '''-1'''
+
+[[case]]
+name = "chars-22"
+form = '''(sort [\c \a \b])'''
+expect = '''(\a \b \c)'''
+
+[[case]]
+name = "chars-23"
+form = '''(sort "cab")'''
+expect = '''(\a \b \c)'''
+
+[[case]]
+name = "chars-24"
+form = '''[(char? \a) (char? "a") (string? \a) (number? \a) (coll? \a)]'''
+expect = '''[true false false false false]'''
+
+[[case]]
+name = "chars-25"
+form = '''[(char 97) (char \a) (char 97.5)]'''
+expect = '''[\a \a \a]'''
+
+[[case]]
+name = "chars-26"
+form = '''[(int \a) (long \a)]'''
+expect = '''[97 97]'''
+
+[[case]]
+name = "chars-27"
+form = '''(map int "ab")'''
+expect = '''(97 98)'''
+
+[[case]]
+name = "chars-28"
+form = '''(get {\a 1} \a)'''
+expect = '''1'''
+
+[[case]]
+name = "chars-29"
+form = '''({\a 1} \a)'''
+expect = '''1'''
+
+[[case]]
+name = "chars-30"
+form = '''(contains? #{\a} \a)'''
+expect = '''true'''
+
+[[case]]
+name = "chars-31"
+form = '''[(case \a \a 1 2) (case \b (\a \b) 1 2) (case "a" \a 1 2)]'''
+expect = '''[1 1 2]'''
+
+[[case]]
+name = "chars-32"
+form = '''(apply str (reverse "abc"))'''
+expect = '''"cba"'''
+
+[[case]]
+name = "chars-33"
+form = '''(frequencies "aab")'''
+expect = '''{\a 2, \b 1}'''
+
+[[case]]
+name = "chars-34"
+form = '''(set "aa")'''
+expect = '''#{\a}'''
+
+[[case]]
+name = "chars-35"
+form = '''(vec "ab")'''
+expect = '''[\a \b]'''
+
+[[case]]
+name = "chars-36"
+form = '''(into [] "ab")'''
+expect = '''[\a \b]'''
+
+[[case]]
+name = "chars-37"
+form = '''(cons \a "b")'''
+expect = '''(\a \b)'''
+
+[[case]]
+name = "chars-38"
+form = '''(concat "a" "b")'''
+expect = '''(\a \b)'''
+
+[[case]]
+name = "chars-39"
+form = '''(partition 2 "abcd")'''
+expect = '''((\a \b) (\c \d))'''
+
+[[case]]
+name = "chars-40"
+form = '''(rest "ab")'''
+expect = '''(\b)'''
+
+[[case]]
+name = "chars-41"
+form = '''(interpose \, "ab")'''
+expect = '''(\a \, \b)'''
+
+[[case]]
+name = "chars-42"
+form = '''(some #{\a} "cba")'''
+expect = '''\a'''
+
+[[case]]
+name = "chars-43"
+form = '''(zipmap "ab" [1 2])'''
+expect = '''{\a 1, \b 2}'''
+
+[[case]]
+name = "chars-44"
+form = '''(rand-nth "a")'''
+expect = '''\a'''
+
+[[case]]
+name = "chars-45"
+form = '''(reduce str "abc")'''
+expect = '''"abc"'''
+
+[[case]]
+name = "chars-46"
+form = '''(map-indexed vector "ab")'''
+expect = '''([0 \a] [1 \b])'''
+
+[[case]]
+name = "chars-47"
+form = '''(quote \a)'''
+expect = '''\a'''
+
+[[case]]
+name = "chars-48"
+form = '''(butlast "abc")'''
+expect = '''(\a \b)'''
+
+[[case]]
+name = "chars-49"
+form = '''(every? char? "ab")'''
+expect = '''true'''
+
+[[case]]
+name = "chars-50"
+form = '''(let [c \(] (if (= c \() [c \) \)] :no))'''
+expect = '''[\( \) \)]'''
+
+[[case]]
+name = "chars-51"
+form = '''(clojure.string/join \, [1 2])'''
+expect = '''"1,2"'''
+
+[[case]]
+name = "chars-52"
+form = '''(clojure.string/upper-case \a)'''
+expect = '''"A"'''
+
+[[case]]
+name = "chars-53"
+form = '''(keyword (str \a))'''
+expect = ''':a'''
+
+[[case]]
+name = "chars-54"
+form = '''(keyword \a)'''
+expect = '''nil'''
+
+[[case]]
+name = "chars-55"
+form = '''(int \é)'''
+expect = '''233'''
+
+[[case]]
+name = "chars-56"
+form = '''[0x1F -0xff +0x10 0XaB 0x00]'''
+expect = '''[31 -255 16 171 0]'''
+
+[[case]]
+name = "chars-57"
+form = '''[0x7FFFFFFFFFFFFFFF -0x8000000000000000]'''
+expect = '''[9223372036854775807 -9223372036854775808]'''
+
+[[case]]
+name = "chars-58"
+form = '''0xFFFFFFFFFFFFFFFF'''
+expect = '''18446744073709551615N'''
+
+[[case]]
+name = "chars-59"
+form = '''(<= 0x80 0x9F)'''
+expect = '''true'''
+
+[[case]]
+name = "chars-60"
+form = '''(do (declare later) (defn early [] (later)) (defn later [] \x) (early))'''
+expect = '''\x'''
+
+[[case]]
+name = "chars-61"
+form = '''(char -1)'''
+expect_error = "eval"
+error_contains = "Value out of range for char: -1"
+
+[[case]]
+name = "chars-62"
+form = '''(char 70000)'''
+expect_error = "eval"
+error_contains = "Value out of range for char: 70000"
+
+[[case]]
+name = "chars-63"
+form = '''(char "a")'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-64"
+form = '''(char nil)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-65"
+form = '''(int "a")'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-66"
+form = '''(inc \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-67"
+form = '''(< \a \b)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-68"
+form = '''(compare \a "a")'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-69"
+form = '''(name \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-70"
+form = '''(symbol \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-71"
+form = '''(count \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-72"
+form = '''(seq \a)'''
+expect_error = "eval"
+error_contains = "Don't know how to create ISeq from: java.lang.Character"
+
+[[case]]
+name = "chars-73"
+form = '''(\a {\a 1})'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-74"
+form = '''(nth "ab" 9)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-75"
+form = '''(clojure.string/blank? \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-76"
+form = '''(clojure.string/includes? "abc" \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-77"
+form = '''(clojure.string/starts-with? "abc" \a)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-78"
+form = '''(clojure.string/split "a,b" \,)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-79"
+form = '''(subs \a 0)'''
+expect_error = "eval"
+
+[[case]]
+name = "chars-80"
+form = '''\ab'''
+expect_error = "read"
+error_contains = "Unsupported character"
+
+[[case]]
+name = "chars-81"
+form = '''\u12'''
+expect_error = "read"
+error_contains = "Unsupported character"
+
+[[case]]
+name = "chars-82"
+form = '''\o400'''
+expect_error = "read"
+error_contains = "Unsupported character"
+
+[[case]]
+name = "chars-83"
+form = '''0x'''
+expect_error = "read"
+
+[[case]]
+name = "chars-84"
+form = '''0xG'''
+expect_error = "read"
+
+[[case]]
+name = "ns-refer-clojure-exclude"
+form = "(do (ns calc.x (:refer-clojure :exclude [apply])) nil)"
+expect = "nil"

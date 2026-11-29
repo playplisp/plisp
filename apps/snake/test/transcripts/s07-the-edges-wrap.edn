@@ -1,0 +1,26 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: ASK-0049 (the maintainer, 2026-11-20: "Snake wraps"; it supersedes docs/design/
+;; clojure-apps.md §10 "Walls kill (classic)"): the head leaves one edge and comes in at the
+;; opposite edge, on the same row or column. CONTRACT.md §4.4 step 2. One wrap at each edge.
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:wheel/click] :cx {:now 1000}}
+  ;; East edge -> x 0.
+  {:event [:harness/merge {:food [9 9] :dir :e :body [[31 7] [30 7] [29 7]] :occupied #{[31 7] [30 7] [29 7]}}]}
+  {:event [:frame] :cx {:now 1200 :caps {:sound true}}
+   :expect {:effects [] :subs {:frames 20}
+            :view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 0,7 dir e turns -"] [:text 0 16 "board 32x15 next 1400"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; West edge -> x 31.
+  {:event [:harness/merge {:dir :w :body [[0 7] [1 7] [2 7]] :occupied #{[0 7] [1 7] [2 7]}}]}
+  {:event [:frame] :cx {:now 1400}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 31,7 dir w turns -"] [:text 0 16 "board 32x15 next 1600"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; North edge -> y 14.
+  {:event [:harness/merge {:dir :n :body [[5 0] [5 1] [5 2]] :occupied #{[5 0] [5 1] [5 2]}}]}
+  {:event [:frame] :cx {:now 1600}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 5,14 dir n turns -"] [:text 0 16 "board 32x15 next 1800"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; South edge -> y 0.
+  {:event [:harness/merge {:dir :s :body [[5 14] [5 13] [5 12]] :occupied #{[5 14] [5 13] [5 12]}}]}
+  {:event [:frame] :cx {:now 1800}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 5,0 dir s turns -"] [:text 0 16 "board 32x15 next 2000"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

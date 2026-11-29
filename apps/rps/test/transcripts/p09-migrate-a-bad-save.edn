@@ -1,0 +1,15 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: docs/design/clojure-apps.md §8.3 rule 4; CONTRACT.md §7.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :cx    {:saved {:rps/save {:v 1 :won 3 :lost -1}}}
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :rock}]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:init {} :cx {:saved {:rps/save {:v 1 :won 3 :lost 1}}}}
+  {:event [:harness/merge {:calc-pick :rock}]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 3-1 fits yes"]]}}
+  {:init {} :cx {:saved {:rps/save nil}}}
+  {:event [:harness/merge {:calc-pick :rock}]
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick rock result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}]}

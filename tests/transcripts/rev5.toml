@@ -1,0 +1,817 @@
+# H1 transcripts for spec revision 5 (docs/CONTRACTS.md §14.8): one session per R§7 row, the R§2
+# jobs, memory as an atom (R§8.2), errors. Every expectation that Clojure can agree with is checked
+# against babashka (tools/oracle.bb: decimals/exponents read as BigDecimal, the calculator PRELUDE
+# loaded). Cases that need calculator-only built-ins (% sq pow sqrt) or differ from Clojure carry
+# `oracle = "divergence: <row of docs/DIVERGENCES.md>"` and are checked against calc-core only.
+#
+# `pending = "<reason>"` marks core work that is not there yet (§12.7). The reason names the feature
+# (decimal, ratio, atom, sqrt, sq, pow, %) so `lab pending` can classify it. A pending case that
+# passes is reported as passing.
+#
+# Rules this file relies on:
+# * `power_cycle_before = true`: the device is switched off and on again before this case. H1 runs
+#   the --type path with a shared `--state` file; the oracle and --eval run continuously (state
+#   survives a power cycle, so they must agree).
+# * Whole-number results of ratio arithmetic are BigInt, as in Clojure (`(+ 1/2 1/2)` is `1N`;
+#   lead ruling, so DIVERGENCES row 37 is retired).
+
+# ---- R§7 row 1: integers have arbitrary precision; overflow promotes and never errors ----------
+[[session]]
+name = "r7-integers"
+
+[[session.case]]
+name = "three-elevens"
+form = "(* 99999999999 99999999999 99999999999)"
+expect = "999999999970000000000299999999999N"
+
+[[session.case]]
+name = "two-to-the-32-squared"
+form = "(* 4294967296 4294967296)"
+expect = "18446744073709551616N"
+
+[[session.case]]
+name = "two-to-the-100-by-multiplying"
+form = "(* 1024 1024 1024 1024 1024 1024 1024 1024 1024 1024)"
+expect = "1267650600228229401496703205376N"
+
+[[session.case]]
+name = "underflow-promotes"
+form = "(- -9223372036854775808 1)"
+expect = "-9223372036854775809N"
+
+[[session.case]]
+name = "inc-promotes"
+form = "(inc 9223372036854775807)"
+expect = "9223372036854775808N"
+
+# ---- R§7 row 2: decimal literals are exact (DIVERGENCES 27); row "no trailing zeros" (28) ---------
+[[session]]
+name = "r7-decimals"
+
+[[session.case]]
+name = "point-one-plus-point-two"
+form = "(+ 0.1 0.2)"
+expect = "0.3"
+
+[[session.case]]
+name = "three-terms"
+form = "(+ 0.1 0.2 0.3)"
+expect = "0.6"
+
+[[session.case]]
+name = "subtract"
+form = "(- 0.3 0.1)"
+expect = "0.2"
+
+[[session.case]]
+name = "product-is-exact"
+form = "(* 1.1 1.1)"
+expect = "1.21"
+
+[[session.case]]
+name = "three-times-two-forty-nine"
+form = "(* 3 2.49)"
+expect = "7.47"
+
+[[session.case]]
+name = "whole-result-has-no-point"
+form = "(+ 1.5 2.5)"
+expect = "4"
+
+[[session.case]]
+name = "interest-step"
+form = "(* 1.05 1000)"
+expect = "1050"
+
+[[session.case]]
+name = "zero-has-no-point"
+form = "(- 1.5 1.5)"
+expect = "0"
+
+[[session.case]]
+name = "negative-literal"
+form = "(+ -2.49 2.49)"
+expect = "0"
+
+[[session.case]]
+name = "negative-times-integer"
+form = "(* -2.49 2)"
+expect = "-4.98"
+
+[[session.case]]
+name = "leading-zero-decimal"
+form = "(+ 010.5 0)"
+expect = "10.5"
+
+[[session.case]]
+name = "tiny-product"
+form = "(* 0.000001 0.000001)"
+expect = "0.000000000001"
+
+[[session.case]]
+name = "trailing-zeros-are-not-shown"
+form = "(+ 1000.00 50.00)"
+expect = "1050"
+
+[[session.case]]
+name = "trailing-zero-one-decimal"
+form = "(* 1.50 2)"
+expect = "3"
+
+[[session.case]]
+name = "trailing-zero-kept-digit-goes"
+form = "(+ 0.10 0.20)"
+expect = "0.3"
+
+[[session.case]]
+name = "terminating-decimal-with-ratio"
+form = "(+ 0.1 1/2)"
+expect = "0.6"
+
+[[session.case]]
+name = "big-money"
+form = "(+ 99999999999.99 0.01)"
+expect = "100000000000"
+
+# ---- R§7 row 3: division is exact; fraction literals -------------------------------------------
+[[session]]
+name = "r7-division"
+
+[[session.case]]
+name = "one-third"
+form = "(/ 1 3)"
+expect = "1/3"
+
+[[session.case]]
+name = "whole-quotient"
+form = "(/ 6 3)"
+expect = "2"
+
+[[session.case]]
+name = "three-arguments"
+form = "(/ 1 3 2)"
+expect = "1/6"
+
+[[session.case]]
+name = "reciprocal"
+form = "(/ 4)"
+expect = "1/4"
+
+[[session.case]]
+name = "sign-moves-to-the-top"
+form = "(/ 2 -4)"
+expect = "-1/2"
+
+[[session.case]]
+name = "one-third-plus-one-sixth"
+form = "(+ (/ 1 3) (/ 1 6))"
+expect = "1/2"
+
+[[session.case]]
+name = "twenty-two-sevenths"
+form = "(/ 22 7)"
+expect = "22/7"
+
+[[session.case]]
+name = "ratio-product"
+form = "(* 2 (/ 1 3))"
+expect = "2/3"
+
+[[session.case]]
+name = "ratio-difference"
+form = "(- (/ 1 2) (/ 1 3))"
+expect = "1/6"
+
+[[session.case]]
+name = "bill-split"
+form = "(/ 84.60 3)"
+expect = "28.2"
+
+[[session.case]]
+name = "bill-split-four-ways"
+form = "(/ 84.60 4)"
+expect = "21.15"
+
+[[session.case]]
+name = "divide-by-a-decimal"
+form = "(/ 1 0.5)"
+expect = "2"
+
+[[session.case]]
+name = "terminating-quotient-is-a-decimal"
+form = "(/ 1 8.0)"
+expect = "0.125"
+
+[[session.case]]
+name = "zero-numerator"
+form = "(/ 0 5)"
+expect = "0"
+
+[[session.case]]
+name = "ratio-literal"
+form = "3/4"
+expect = "3/4"
+
+[[session.case]]
+name = "ratio-literal-in-a-sum"
+form = "(+ 1 3/4)"
+expect = "7/4"
+
+[[session.case]]
+name = "negative-ratio-literal"
+form = "-3/4"
+expect = "-3/4"
+
+[[session.case]]
+name = "ratio-literal-product"
+form = "(* 2 3/4)"
+expect = "3/2"
+
+[[session.case]]
+name = "ratio-literal-reduces-to-an-integer"
+form = "6/3"
+expect = "2"
+
+# A whole-number result of ratio arithmetic is a BigInt in Clojure and here: `1N`.
+[[session.case]]
+name = "ratios-summing-to-a-whole-number"
+form = "(+ 1/2 1/2)"
+expect = "1N"
+
+[[session.case]]
+name = "ratio-times-its-reciprocal"
+form = "(* 3 (/ 1 3))"
+expect = "1N"
+
+# Clojure throws on a non-terminating BigDecimal quotient; the calculator gives the exact ratio.
+[[session.case]]
+name = "non-terminating-decimal-quotient"
+form = "(/ 1 3.0)"
+expect = "1/3"
+oracle = "divergence: 31"
+
+[[session.case]]
+name = "ratio-plus-decimal-not-terminating"
+form = "(+ 1/3 0.5)"
+expect = "5/6"
+oracle = "divergence: 31"
+
+# ---- R§7 row "division by zero" ----------------------------------------------------------------
+[[session]]
+name = "r7-divide-by-zero"
+
+[[session.case]]
+name = "integer"
+form = "(/ 1 0)"
+expect_error = "eval"
+error_contains = "÷ by zero"
+
+[[session.case]]
+name = "decimal-numerator"
+form = "(/ 1.5 0)"
+expect_error = "eval"
+error_contains = "÷ by zero"
+
+[[session.case]]
+name = "ratio-literal-with-zero-denominator"
+form = "3/0"
+expect_error = "eval"
+error_contains = "÷ by zero"
+
+[[session.case]]
+name = "the-session-survives"
+form = "(+ 1 1)"
+expect = "2"
+
+# ---- R§7 row "(% x)" (DIVERGENCES 32) -----------------------------------------------------------
+[[session]]
+name = "r7-percent"
+
+[[session.case]]
+name = "twenty-percent"
+form = "(% 20)"
+expect = "1/5"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "percent-of-a-decimal"
+form = "(% 8.5)"
+expect = "0.085"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "tax-on-two-hundred"
+form = "(* 200 (% 8))"
+expect = "16N"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "fifty-percent"
+form = "(% 50)"
+expect = "1/2"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "zero-percent"
+form = "(% 0)"
+expect = "0"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "percent-takes-one-argument"
+form = "(% 1 2)"
+expect_error = "eval"
+oracle = "divergence: 32"
+
+# ---- R§7 row "(sq x)" (DIVERGENCES 32) ----------------------------------------------------------
+[[session]]
+name = "r7-square"
+
+[[session.case]]
+name = "five"
+form = "(sq 5)"
+expect = "25"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "negative"
+form = "(sq -3)"
+expect = "9"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "a-ratio"
+form = "(sq 1/2)"
+expect = "1/4"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "a-decimal-is-exact"
+form = "(sq 1.1)"
+expect = "1.21"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "promotes"
+form = "(sq 99999999999)"
+expect = "9999999999800000000001N"
+oracle = "divergence: 32"
+
+# ---- R§7 row "(pow x n)" (DIVERGENCES 32, 34) ---------------------------------------------------
+[[session]]
+name = "r7-power"
+
+[[session.case]]
+name = "two-to-the-ten"
+form = "(pow 2 10)"
+expect = "1024"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "two-to-the-hundred"
+form = "(pow 2 100)"
+expect = "1267650600228229401496703205376N"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "negative-exponent-is-a-reciprocal"
+form = "(pow 2 -2)"
+expect = "1/4"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "zero-to-the-zero"
+form = "(pow 0 0)"
+expect = "1"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "decimal-base"
+form = "(pow 1.5 2)"
+expect = "2.25"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "ratio-base"
+form = "(pow 2/3 2)"
+expect = "4/9"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "zero-to-a-negative-power"
+form = "(pow 0 -1)"
+expect_error = "eval"
+error_contains = "÷ by zero"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "non-integer-exponent"
+form = "(pow 2 0.5)"
+expect_error = "eval"
+error_contains = "pow needs a whole exponent"
+oracle = "divergence: 34"
+
+# R§7 "Results too big for memory give the error too big, never a crash".
+[[session.case]]
+name = "too-big"
+form = "(pow 10 100000)"
+expect_error = "eval"
+error_contains = "too big"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "too-big-then-fine-again"
+form = "(pow 2 10)"
+expect = "1024"
+oracle = "divergence: 32"
+
+# ---- R§7 row "(sqrt x)" (DIVERGENCES 32, 33) ----------------------------------------------------
+[[session]]
+name = "r7-sqrt"
+
+[[session.case]]
+name = "perfect-square"
+form = "(sqrt 9)"
+expect = "3"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "zero"
+form = "(sqrt 0)"
+expect = "0"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "big-perfect-square"
+form = "(sqrt 1000000)"
+expect = "1000"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "ratio-of-squares"
+form = "(sqrt 1/4)"
+expect = "1/2"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "ratio-of-larger-squares"
+form = "(sqrt 16/9)"
+expect = "4/3"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "decimal-perfect-square"
+form = "(sqrt 0.25)"
+expect = "0.5"
+oracle = "divergence: 32"
+
+# Not a perfect square: a decimal of 12 significant digits, flagged approximate (the ≈ glyph).
+[[session.case]]
+name = "root-two"
+form = "(sqrt 2)"
+expect = "1.41421356237"
+oracle = "divergence: 33"
+
+[[session.case]]
+name = "root-three"
+form = "(sqrt 3)"
+expect = "1.73205080757"
+oracle = "divergence: 33"
+
+[[session.case]]
+name = "root-ten"
+form = "(sqrt 10)"
+expect = "3.16227766017"
+oracle = "divergence: 33"
+
+[[session.case]]
+name = "negative"
+form = "(sqrt -4)"
+expect_error = "eval"
+error_contains = "sqrt of a negative number"
+oracle = "divergence: 33"
+
+# ---- R§7 rows "-5 / (- 5)" and exponent literals (DIVERGENCES 29, 30) --------------------------
+[[session]]
+name = "r7-negatives-and-exponents"
+
+[[session.case]]
+name = "negation-call"
+form = "(- 5)"
+expect = "-5"
+
+[[session.case]]
+name = "negative-literal"
+form = "(* -5 3)"
+expect = "-15"
+
+[[session.case]]
+name = "avogadro-is-exact"
+form = "(+ 6.022E23 0)"
+expect = "602200000000000000000000"
+
+[[session.case]]
+name = "avogadro-doubled"
+form = "(* 6.022E23 2)"
+expect = "1204400000000000000000000"
+
+[[session.case]]
+name = "negative-exponent"
+form = "(* 1E-3 5)"
+expect = "0.005"
+
+[[session.case]]
+name = "integer-mantissa"
+form = "(+ 1E3 0)"
+expect = "1000"
+
+[[session.case]]
+name = "fraction-of-a-percent"
+form = "(+ 1.5E-2 0)"
+expect = "0.015"
+
+[[session.case]]
+name = "explicit-plus-in-the-exponent"
+form = "(+ 1E+3 0)"
+expect = "1000"
+
+[[session.case]]
+name = "lowercase-e-is-not-an-exponent"
+form = "(+ 1e3 0)"
+expect_error = "read"
+
+[[session.case]]
+name = "exponent-needs-digits"
+form = "1E"
+expect_error = "read"
+
+# ---- R§3.1 / R§7: `.5` and `5.` are read errors (DIVERGENCES 36) --------------------------------
+[[session]]
+name = "r7-bad-decimals"
+
+[[session.case]]
+name = "no-digit-before-the-point"
+form = "(+ .5 1)"
+expect_error = "read"
+
+[[session.case]]
+name = "no-digit-after-the-point"
+form = "(+ 5. 1)"
+expect_error = "read"
+
+# ---- R§8.2: memory is an atom whose functions are the PRELUDE (DIVERGENCES 39, 40) ------------
+[[session]]
+name = "r8-memory-atom"
+
+[[session.case]]
+name = "m-is-an-atom"
+form = "m"
+expect = "#atom[0]"
+
+[[session.case]]
+name = "deref-reads-zero"
+form = "@m"
+expect = "0"
+
+[[session.case]]
+name = "m-plus-returns-the-amount"
+form = "(m+ (* 3 2.49))"
+expect = "7.47"
+
+[[session.case]]
+name = "second-item"
+form = "(m+ (* 2 4.99))"
+expect = "9.98"
+
+[[session.case]]
+name = "coupon"
+form = "(m- 1.50)"
+expect = "1.5"
+
+[[session.case]]
+name = "total"
+form = "@m"
+expect = "15.95"
+
+[[session.case]]
+name = "split-four-ways"
+form = "(/ @m 4)"
+expect = "3.9875"
+
+[[session.case]]
+name = "memory-in-a-sum"
+form = "(+ @m 0.05)"
+expect = "16"
+
+[[session.case]]
+name = "mc-returns-zero"
+form = "(mc)"
+expect = "0"
+
+[[session.case]]
+name = "m-is-zero-again"
+form = "@m"
+expect = "0"
+
+[[session.case]]
+name = "m-plus-takes-a-ratio"
+form = "(m+ (/ 1 3))"
+expect = "1/3"
+
+[[session.case]]
+name = "ratios-add-up-in-memory"
+form = "(m+ (/ 1 6))"
+expect = "1/6"
+
+[[session.case]]
+name = "memory-holds-a-half"
+form = "@m"
+expect = "1/2"
+
+[[session.case]]
+name = "swap-on-m"
+form = "(swap! m * 4)"
+expect = "2N"
+
+[[session.case]]
+name = "reset-on-m"
+form = "(reset! m 5)"
+expect = "5"
+
+[[session.case]]
+name = "a-fresh-atom"
+form = "(atom 1)"
+expect = "#atom[1]"
+
+[[session.case]]
+name = "deref-is-at"
+form = "(deref m)"
+expect = "5"
+
+[[session.case]]
+name = "clear-for-the-next-job"
+form = "(mc)"
+expect = "0"
+
+# ---- R§2 job: budget countdown (start with $60, subtract each item) ----------------------------
+[[session]]
+name = "r2-budget"
+
+[[session.case]]
+name = "clear"
+form = "(mc)"
+expect = "0"
+
+[[session.case]]
+name = "start-with-sixty"
+form = "(m+ 60)"
+expect = "60"
+
+[[session.case]]
+name = "first-item"
+form = "(m- 12.40)"
+expect = "12.4"
+
+[[session.case]]
+name = "second-item"
+form = "(m- 7.85)"
+expect = "7.85"
+
+[[session.case]]
+name = "what-is-left"
+form = "@m"
+expect = "39.75"
+
+# ---- R§2 job: groceries (3 x 2.49, 2 x 4.99, a 1.50 coupon) ------------------------------------
+[[session]]
+name = "r2-grocery"
+
+[[session.case]]
+name = "clear"
+form = "(mc)"
+expect = "0"
+
+[[session.case]]
+name = "line-one"
+form = "(m+ (* 3 2.49))"
+expect = "7.47"
+
+[[session.case]]
+name = "line-two"
+form = "(m+ (* 2 4.99))"
+expect = "9.98"
+
+[[session.case]]
+name = "coupon"
+form = "(m- 1.50)"
+expect = "1.5"
+
+[[session.case]]
+name = "total"
+form = "@m"
+expect = "15.95"
+
+# ---- R§2 job: exact fractions, money, big numbers ----------------------------------------------
+[[session]]
+name = "r2-exact-fractions"
+
+[[session.case]]
+name = "third-plus-sixth"
+form = "(+ (/ 1 3) (/ 1 6))"
+expect = "1/2"
+
+[[session.case]]
+name = "typed-as-fraction-literals"
+form = "(+ 1/3 1/6)"
+expect = "1/2"
+
+[[session.case]]
+name = "three-quarters-and-a-half"
+form = "(+ 3/4 1/2)"
+expect = "5/4"
+
+[[session]]
+name = "r2-money"
+
+[[session.case]]
+name = "point-one-plus-point-two"
+form = "(+ 0.1 0.2)"
+expect = "0.3"
+
+[[session.case]]
+name = "price-with-tax"
+form = "(* 19.99 1.0825)"
+expect = "21.639175"
+
+[[session.case]]
+name = "change-from-a-twenty"
+form = "(- 20 17.43)"
+expect = "2.57"
+
+[[session]]
+name = "r2-big-numbers"
+
+[[session.case]]
+name = "two-to-the-hundred-by-pow"
+form = "(pow 2 100)"
+expect = "1267650600228229401496703205376N"
+oracle = "divergence: 32"
+
+[[session.case]]
+name = "define-fact"
+form = "(defn fact [n] (if (zero? n) 1 (* n (fact (dec n)))))"
+expect = "#'user/fact"
+
+[[session.case]]
+name = "thirty-factorial"
+form = "(fact 30)"
+expect = "265252859812191058636308480000000N"
+
+[[session.case]]
+name = "twenty-factorial-still-fits-in-a-long"
+form = "(fact 20)"
+expect = "2432902008176640000"
+
+# ---- R§8 persistence (R§16 "persistence across a simulated power cycle") -----------------------
+# Memory survives a power cycle. The oracle and --eval run straight through (they have no power),
+# --type and calc-qemu really power-cycle where `power_cycle_before` is set.
+[[session]]
+name = "r8-persist-memory"
+
+[[session.case]]
+name = "start-clean"
+form = "(mc)"
+expect = "0"
+
+[[session.case]]
+name = "put-something-in"
+form = "(m+ 7.47)"
+expect = "7.47"
+
+[[session.case]]
+name = "still-there-after-power-off"
+form = "@m"
+expect = "7.47"
+power_cycle_before = true
+
+[[session.case]]
+name = "subtract-after-power-off"
+form = "(m- 1.5)"
+expect = "1.5"
+
+[[session.case]]
+name = "and-again"
+form = "@m"
+expect = "5.97"
+power_cycle_before = true
+
+[[session.case]]
+name = "restored-after-third-power-off"
+form = "(+ @m 0.03)"
+expect = "6"
+power_cycle_before = true
+
+[[session.case]]
+name = "mc-after-power-off"
+form = "(mc)"
+expect = "0"

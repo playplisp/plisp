@@ -1,0 +1,27 @@
+;; CRT1-T0 red for CRT1-T2 (apps/runner/CONTRACT.md §10). Moves to
+;; apps/runner/test/transcripts/store/ when T2 wires the double into core.
+;; Source: CADR-0058 Decision 6, the table rows Start, Call A, Call B: a refused transaction is
+;; carried; the next transaction carries it, all or nothing (Decision 4).
+{:app   plisp.saver.app/saver
+ :paths ["apps/runner/test-apps/saver/src"]
+ :store {:k1 :a0 :k2 :b0}
+ :steps
+ [{:init {}
+   :expect {:model {:k1 :a0 :k2 :b0} :effects [] :store {:k1 :a0 :k2 :b0} :carried [] :notices []}}
+  ;; Call A: refused. The store keeps the old state; both writes are carried; the app gets the
+  ;; event as the next (synthetic) step; the shell gets the notice.
+  {:event [:put2 :a1 :b1] :store {:refuse :full}
+   :expect {:model {:k1 :a1 :k2 :b1}
+            :effects [[:store/put :k1 :a1] [:store/put :k2 :b1]]
+            :store {:k1 :a0 :k2 :b0}
+            :carried [[:store/put :k1 :a1] [:store/put :k2 :b1]]
+            :refused [[:k1 :k2] :full]
+            :notices [[:sys/store-refused :plisp/saver [:k1 :k2] :full]]}
+   :expect-store {:events [[:store/refused [:k1 :k2] :full]]
+                  :model {:k1 :a1 :k2 :b1} :effects [] :store {:k1 :a0 :k2 :b0}
+                  :carried [[:store/put :k1 :a1] [:store/put :k2 :b1]] :notices []}}
+  ;; Call B: commits k1=a2 with the carried k2=b1.
+  {:event [:put :k1 :a2]
+   :expect {:model {:k1 :a2 :k2 :b1} :effects [[:store/put :k1 :a2]]
+            :store {:k1 :a2 :k2 :b1} :carried [] :refused nil :notices []}
+   :expect-store {:events []}}]}

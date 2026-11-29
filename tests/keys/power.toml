@@ -1,0 +1,48 @@
+# Boot and power animations (docs/CONTRACTS.md §16). Tokens: BOOT (cold power-on: the boot
+# animation; its screen text is the Calculator it dithers in), PLUG, UNPLUG, BATTERY<n>, FULL (the
+# target's power source; a change needs WAIT >= 600 to be confirmed, 500 ms debounce).
+# The animations are status-strip overlays: the screen TEXT never changes, which is the point of
+# these cases (the shell takes no input from them and they never disturb the app or menu).
+# The pixels are P2's goldens; the event rules are unit-tested in calc-core (shell.rs).
+
+[[case]]
+name = "boot-screen-text-is-the-calculator"
+keys = "1 2 BOOT"
+screen = "12"
+
+[[case]]
+name = "boot-first-key-ends-it-and-is-delivered"
+keys = "BOOT 7"
+screen = "7"
+
+[[case]]
+name = "boot-first-gesture-ends-it-and-is-delivered"
+keys = "BOOT LONG"
+screen = "> Calculator"
+result = "1/3"
+
+[[case]]
+name = "boot-runs-out-on-its-own"
+keys = "1 2 BOOT WAIT1100"
+screen = "12"
+
+[[case]]
+name = "plug-and-unplug-leave-the-calculator-alone"
+keys = "1 PLUG WAIT700 2 UNPLUG WAIT700 3"
+screen = "123"
+
+[[case]]
+name = "battery-and-full-leave-the-calculator-alone"
+keys = "BATTERY5 FULL WAIT700 BATTERY80 4 2"
+screen = "42"
+
+[[case]]
+name = "plug-in-the-menu-leaves-the-menu-alone"
+keys = "LONG PLUG WAIT700"
+screen = "> Calculator"
+result = "1/3"
+
+[[case]]
+name = "a-flicker-inside-the-debounce-is-harmless"
+keys = "PLUG WAIT200 UNPLUG WAIT700 9"
+screen = "9"

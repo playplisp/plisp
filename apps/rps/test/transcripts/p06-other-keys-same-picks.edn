@@ -1,0 +1,16 @@
+;; CRT1-T0 red for CRT1-T6 (apps/rps/CONTRACT.md). Harness: plisp.rps.harness/probe-app (§8).
+;; Source: the pitch "It does not cheat"; rps-design.md §2 (the same seed with different keys
+;; gives the same sequence of calculator picks) (ASK-0047). The same seed as p05, other throws:
+;; the picks are still paper, then scissors.
+{:app   plisp.rps.harness/probe-app
+ :paths ["apps/rps/src" "apps/rps/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:calc-pick :scissors :seed 12345}]}
+  {:event [:input/digit 3] :cx {:now 1000}}
+  {:event [:timer] :cx {:now 2500}
+   :expect {:view [[:text 0 0 "st choose round 1 you 0 calc 0"] [:text 0 8 "pick - calc-pick paper result -"] [:text 0 16 "cursor 0 until -"] [:text 0 24 "record 0-0 fits yes"]]}}
+  {:event [:input/next 2]}
+  {:event [:input/select] :cx {:now 3000}}
+  {:event [:input/select] :cx {:now 3100}
+   :expect {:view [[:text 0 0 "st choose round 2 you 1 calc 0"] [:text 0 8 "pick - calc-pick scissors result -"] [:text 0 16 "cursor 2 until -"] [:text 0 24 "record 0-0 fits yes"]]}}]}

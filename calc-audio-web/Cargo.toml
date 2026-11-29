@@ -1,0 +1,13 @@
+[package]
+name = "calc-audio-web"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "The AudioWorklet's wasm: calc-audio's Engine behind raw extern \"C\" exports (CONTRACTS.md §19.11)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# No wasm-bindgen (§19.1): the worklet calls raw exports, so the module needs no JS glue.
+[dependencies]
+calc-audio = { workspace = true }

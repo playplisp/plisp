@@ -1,0 +1,121 @@
+# CORE-7 batch B6 part 2 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2, CADR-0167):
+# `meta` `with-meta` `vary-meta`, the metadata that `conj` `assoc` … keep, and `^meta` on
+# literals. Expectations follow Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "with-meta-on-each-collection"
+form = "[(meta [1]) (meta (with-meta [1] {:a 1})) (meta (with-meta {:k 1} {:a 1})) (meta (with-meta #{1} {:a 1})) (meta (with-meta (list 1) {:a 1})) (meta (with-meta (with-meta [1] {:a 1}) nil))]"
+expect = "[nil {:a 1} {:a 1} {:a 1} {:a 1} nil]"
+
+[[case]]
+name = "equality-and-printing-ignore-meta"
+form = "(let [v (with-meta [1 2] {:a 1})] [(= v [1 2]) (pr-str v) (meta (with-meta (fn [] 1) {:f true}))])"
+expect = "[true \"[1 2]\" {:f true}]"
+
+[[case]]
+name = "conj-assoc-and-friends-keep-meta"
+form = "(let [m {:t 1}] [(meta (conj (with-meta [1] m) 2)) (meta (assoc (with-meta {} m) :b 2)) (meta (dissoc (with-meta {:a 1} m) :a)) (meta (disj (with-meta #{1 2} m) 1)) (meta (into (with-meta [] m) [1])) (meta (empty (with-meta [1] m))) (meta (pop (with-meta [1 2] m))) (meta (merge (with-meta {} m) {:b 1})) (meta (select-keys (with-meta {:a 1} m) [:a])) (meta (update (with-meta {:a 1} m) :a inc))])"
+expect = "[{:t 1} {:t 1} {:t 1} {:t 1} {:t 1} {:t 1} {:t 1} {:t 1} {:t 1} {:t 1}]"
+
+[[case]]
+name = "more-kinds-keep-meta"
+form = "[(meta (conj (with-meta (list 1) {:a 1}) 0)) (meta (into (with-meta #{} {:a 1}) [1])) (meta (assoc (with-meta [1] {:a 1}) 0 2))]"
+expect = "[{:a 1} {:a 1} {:a 1}]"
+
+[[case]]
+name = "seq-functions-drop-meta"
+form = "(let [m {:t 1}] [(meta (seq (with-meta [1 2] m))) (meta (rest (with-meta [1 2] m))) (meta (map inc (with-meta [1] m))) (meta (vec (with-meta [1] m))) (meta (subvec (with-meta [1 2] m) 1))])"
+expect = "[nil nil nil nil nil]"
+
+[[case]]
+name = "reader-meta-on-literals"
+form = "[(meta ^:x [1]) (meta ^{:a 1 :b (+ 1 2)} {:k 1}) (meta ^:s #{1}) (let [f ^{:g 1} (fn [] 2)] [(f) (meta f)])]"
+expect = "[{:x true} {:a 1, :b 3} {:s true} [2 {:g 1}]]"
+
+[[case]]
+name = "vary-meta"
+form = "[(vary-meta (with-meta [1] {:a 1}) assoc :b 2) (meta (vary-meta (with-meta [1] {:a 1}) assoc :b 2)) (meta (vary-meta [1] merge {:c 3}))]"
+expect = "[[1] {:a 1, :b 2} {:c 3}]"
+
+[[case]]
+name = "type-hints-are-dropped"
+form = "(do (defn hinted ^String [^long x] (inc x)) [(hinted 1) (let [^String s \"a\"] s) ((fn [^long n] n) 3)])"
+expect = "[2 \"a\" 3]"
+
+[[case]]
+name = "with-meta-needs-a-map"
+form = "(try (with-meta [1] 5) (catch Exception e :error))"
+expect = ":error"
+
+# Part 2 (CADR-0167 Decisions 6 and 7): var and atom metadata, `alter-meta!`, `reset-meta!`.
+
+[[case]]
+name = "def-name-meta"
+form = "(do (def ^{:doc \"d\" :k 1} mx 1) [(:doc (meta (var mx))) (:k (meta (var mx))) (:name (meta (var mx)))])"
+expect = "[\"d\" 1 mx]"
+
+[[case]]
+name = "defn-docstring-attr-map-and-arglists"
+form = "(do (defn mf \"Adds one.\" {:added \"1.0\"} [x] (inc x)) [(mf 1) (:doc (meta (var mf))) (:added (meta (var mf))) (:arglists (meta (var mf)))])"
+expect = "[2 \"Adds one.\" \"1.0\" ([x])]"
+
+[[case]]
+name = "defn-arglists-of-each-arity"
+form = "(do (defn mg ([x] x) ([x y] y)) (:arglists (meta (var mg))))"
+expect = "([x] [x y])"
+
+[[case]]
+name = "defn-private"
+form = "(do (defn- mp [] 1) [(:private (meta (var mp))) (mp)])"
+expect = "[true 1]"
+
+[[case]]
+name = "private-and-dynamic-together"
+form = "(do (def ^:private ^:dynamic *mv* 1) [(:private (meta (var *mv*))) (:dynamic (meta (var *mv*))) (binding [*mv* 2] *mv*)])"
+expect = "[true true 2]"
+
+[[case]]
+name = "def-with-a-docstring"
+form = "(do (def md \"a doc\" 5) [md (:doc (meta (var md)))])"
+expect = "[5 \"a doc\"]"
+
+[[case]]
+name = "alter-meta-on-a-var"
+form = "(do (def ma 1) (alter-meta! (var ma) assoc :x 1) [(:x (meta (var ma))) (:name (meta (var ma)))])"
+expect = "[1 ma]"
+
+[[case]]
+name = "reset-meta-on-a-var"
+form = "(do (def mz 1) (reset-meta! (var mz) {:y 2}) (:y (meta (var mz))))"
+expect = "2"
+
+[[case]]
+name = "atom-meta"
+form = "(let [a (atom 0 :meta {:a 1})] [(meta a) (alter-meta! a assoc :b 2) (meta a) (reset-meta! a {:c 3}) (meta a) (do (reset! a 5) @a)])"
+expect = "[{:a 1} {:a 1, :b 2} {:a 1, :b 2} {:c 3} {:c 3} 5]"
+
+[[case]]
+name = "no-meta-on-scalars"
+form = "[(meta (atom 1)) (meta 1) (meta \"s\") (meta :k)]"
+expect = "[nil nil nil nil]"
+
+[[case]]
+name = "meta-on-a-defn-name"
+form = "(do (defn ^:foo mq [x] x) [(:foo (meta (var mq))) (mq 3)])"
+expect = "[true 3]"
+
+[[case]]
+name = "empty-set-and-persistent-drop-meta"
+form = "[(empty (with-meta (fn [] 1) {:a 1})) (meta (set (with-meta #{1} {:a 1}))) (meta (persistent! (transient (with-meta [1] {:a 1}))))]"
+expect = "[nil nil nil]"
+
+[[case]]
+name = "meta-on-params-patterns-and-quoted-literals"
+form = "(do (defn hp ^:x [a] a) [((fn ^:x [a] a) 1) (hp 2) (let [^:x [a b] [1 2]] a) ((fn [^:x {:keys [a]}] a) {:a 3}) (count '^:k [1 2])])"
+expect = "[1 2 1 3 2]"
+
+# WS-RT-17: a docstring and `:private` are kept as text on the var, and `meta` builds the map.
+[[case]]
+name = "defn-private-docstring-kept-as-text"
+form = "(do (defn- mp \"Doc.\" [x] x) (defn- mn [x] x) (alter-meta! (var mp) assoc :k 1) (def ^:private mv 1) [(select-keys (meta (var mp)) [:doc :private :k]) (select-keys (meta (var mn)) [:doc :private]) (:private (meta (var mv))) (mp 2)])"
+expect = "[{:doc \"Doc.\", :private true, :k 1} {:private true} true 2]"

@@ -1,0 +1,21 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "On 128×32: 32×7 cells under a 4 px score line … Size comes from :screen, never
+;; constants"; ASK-0049 (the snake wraps, here at the bottom edge of the 7-row board); the plan §3 ("One transcript per app also runs at 128×32").
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :cx    {:screen {:w 128 :h 32 :depth 1 :layout :tiny}}
+ :steps
+ [{:init {}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st ready sc 0 best 0 len 3"] [:text 0 8 "head 16,3 dir e turns -"]
+                   [:text 0 16 "board 32x7 next -"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:harness/merge {:food [0 0] :dir :s}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1200}}
+  {:event [:frame] :cx {:now 1400}}
+  {:event [:frame] :cx {:now 1600}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,6 dir s turns -"]
+                   [:text 0 16 "board 32x7 next 1800"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:frame] :cx {:now 1800}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,0 dir s turns -"]
+                   [:text 0 16 "board 32x7 next 2000"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

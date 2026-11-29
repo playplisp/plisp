@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+
+# Append-only logs: a merge keeps both sides instead of conflicting (WS-INT, until the per-record ledger split).
+docs/workstreams/*/HISTORY.md merge=union

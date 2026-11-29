@@ -1,0 +1,17 @@
+;; APR1-T0: the counter fixture's happy path (apps/runner/CONTRACT.md §2).
+{:app   plisp.counter.app/counter
+ :paths ["apps/runner/test-apps/counter/src"]
+ :cx    {:saved {:counter/n 2}}
+ :steps
+ [{:init {}
+   :expect {:model {:n 2 :w 128} :effects [] :subs {:frames 0}
+            :view [[:clear] [:text 0 0 "n=2" {:font :lcd5x7}] [:fill 0 10 8 4]]}}
+  {:event [:wheel/turn 3] :cx {:now 50}
+   :expect {:model {:n 5 :w 128} :effects [] :subs {:frames 20}}}
+  {:event [:key :k/d1] :cx {:now 100}
+   :expect {:effects [[:store/put :counter/n 5]]}}
+  {:event [:wheel/click]
+   :expect {:model {:n 0 :w 128} :effects [[:sfx :click]] :subs {:frames 0}
+            :view [[:clear] [:text 0 0 "n=0" {:font :lcd5x7}] [:fill 0 10 0 4]]}}
+  {:event [:unknown/event 1]
+   :expect {:model {:n 0 :w 128} :effects []}}]}

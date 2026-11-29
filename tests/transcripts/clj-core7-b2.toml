@@ -1,0 +1,239 @@
+# CORE-7 batch B2, part 1 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2): `cycle`
+# `repeatedly` `interleave` `take-nth` `drop-last` `reductions` `keep-indexed` `dedupe`
+# `partition-by` `split-at` `split-with` `nthnext` `nthrest` `ffirst` `fnext` `nfirst` `nnext`
+# `list*` `run!` `dorun` (`calc-core/src/corelib/seqmore.rs`). Expectations follow Clojure 1.12;
+# `lab run h1` compares each with Babashka. Effect counts use unchunked sources (`iterate`):
+# Clojure realises a `range` 32 items at a time (DIVERGENCES row 51).
+
+[[case]]
+name = "b2-cycle"
+form = "(take 7 (cycle [1 2 3]))"
+expect = "(1 2 3 1 2 3 1)"
+
+[[case]]
+name = "b2-cycle-empty"
+form = "[(cycle []) (cycle nil)]"
+expect = "[() ()]"
+
+[[case]]
+name = "b2-cycle-lazy-input"
+form = "(take 5 (cycle (map inc [0 1])))"
+expect = "(1 2 1 2 1)"
+
+[[case]]
+name = "b2-repeatedly"
+setup = ["(def n (atom 0))"]
+form = "(take 3 (repeatedly (fn [] (swap! n inc))))"
+expect = "(1 2 3)"
+
+[[case]]
+name = "b2-repeatedly-n"
+form = "[(repeatedly 3 (constantly :x)) (repeatedly 0 (constantly :x))]"
+expect = "[(:x :x :x) ()]"
+
+[[case]]
+name = "b2-repeatedly-is-lazy"
+setup = ["(def hits (atom 0))", "(def s (repeatedly (fn [] (swap! hits inc))))"]
+form = "@hits"
+expect = "0"
+
+[[case]]
+name = "b2-interleave"
+form = "(interleave [1 2 3] [:a :b :c :d])"
+expect = "(1 :a 2 :b 3 :c)"
+
+[[case]]
+name = "b2-interleave-three-infinite"
+form = "(take 6 (interleave (range) (repeat :x) (iterate inc 10)))"
+expect = "(0 :x 10 1 :x 11)"
+
+[[case]]
+name = "b2-interleave-arities"
+form = "[(interleave) (interleave [1 2]) (interleave [1] [])]"
+expect = "[() (1 2) ()]"
+
+[[case]]
+name = "b2-take-nth"
+form = "(take-nth 3 (range 10))"
+expect = "(0 3 6 9)"
+
+[[case]]
+name = "b2-take-nth-infinite"
+form = "(take 3 (take-nth 2 (range)))"
+expect = "(0 2 4)"
+
+[[case]]
+name = "b2-drop-last"
+form = "[(drop-last [1 2 3]) (drop-last 2 [1 2 3]) (drop-last 5 [1 2]) (drop-last 0 [1 2])]"
+expect = "[(1 2) (1) () (1 2)]"
+
+[[case]]
+name = "b2-drop-last-infinite"
+form = "(take 3 (drop-last 2 (range)))"
+expect = "(0 1 2)"
+
+[[case]]
+name = "b2-reductions"
+form = "(reductions + [1 2 3 4])"
+expect = "(1 3 6 10)"
+
+[[case]]
+name = "b2-reductions-init"
+form = "(reductions conj [] [1 2])"
+expect = "([] [1] [1 2])"
+
+[[case]]
+name = "b2-reductions-empty"
+form = "[(reductions + []) (reductions + 5 [])]"
+expect = "[(0) (5)]"
+
+[[case]]
+name = "b2-reductions-reduced"
+form = "(reductions (fn [a x] (if (> a 5) (reduced :done) (+ a x))) (range))"
+expect = "(0 1 3 6 :done)"
+
+[[case]]
+name = "b2-reductions-infinite"
+form = "(take 4 (reductions + (range)))"
+expect = "(0 1 3 6)"
+
+[[case]]
+name = "b2-keep-indexed"
+form = "(keep-indexed (fn [i x] (when (odd? i) x)) [:a :b :c :d])"
+expect = "(:b :d)"
+
+[[case]]
+name = "b2-keep-indexed-keeps-false"
+form = "(keep-indexed (fn [i x] (> i 0)) [:a :b])"
+expect = "(false true)"
+
+[[case]]
+name = "b2-dedupe"
+form = "(dedupe [1 1 2 2 2 1 3 3])"
+expect = "(1 2 1 3)"
+
+[[case]]
+name = "b2-dedupe-equiv"
+form = "(dedupe [1 1 2 [1] '(1)])"
+expect = "(1 2 [1])"
+
+[[case]]
+name = "b2-dedupe-infinite"
+form = "(take 3 (dedupe (mapcat (fn [x] (repeat 3 x)) (range))))"
+expect = "(0 1 2)"
+
+[[case]]
+name = "b2-partition-by"
+form = "(partition-by odd? [1 3 2 4 5])"
+expect = "((1 3) (2 4) (5))"
+
+[[case]]
+name = "b2-partition-by-identity"
+form = "(partition-by identity \"aabccc\")"
+expect = '''((\a \a) (\b) (\c \c \c))'''
+
+[[case]]
+name = "b2-partition-by-empty"
+form = "(partition-by odd? [])"
+expect = "()"
+
+[[case]]
+name = "b2-partition-by-infinite"
+form = "(take 2 (partition-by (fn [x] (quot x 3)) (range)))"
+expect = "((0 1 2) (3 4 5))"
+
+[[case]]
+name = "b2-split-at"
+form = "[(split-at 2 [1 2 3 4]) (split-at 9 [1]) (split-at 0 [])]"
+expect = "[[(1 2) (3 4)] [(1) ()] [() ()]]"
+
+[[case]]
+name = "b2-split-with"
+form = "(split-with odd? [1 3 4 5])"
+expect = "[(1 3) (4 5)]"
+
+[[case]]
+name = "b2-nthnext"
+form = "[(nthnext [1 2 3] 1) (nthnext [1 2 3] 3) (nthnext [1 2] 0) (nthnext [] 0) (nthnext nil 2)]"
+expect = "[(2 3) nil (1 2) nil nil]"
+
+# (nthrest nil 2) is nil in Clojure and here, () in bb (SCI), so the oracle cannot check it.
+[[case]]
+name = "b2-nthrest"
+form = "[(nthrest [1 2 3] 1) (nthrest [1 2 3] 3) (nthrest [1 2] 0) (nthrest [1] 5)]"
+expect = "[(2 3) () [1 2] ()]"
+
+[[case]]
+name = "b2-ffirst-fnext-nfirst-nnext"
+form = "[(ffirst [[1 2] [3]]) (fnext [1 2 3]) (nfirst [[1 2 3]]) (nnext [1 2 3]) (nnext [1 2]) (ffirst nil)]"
+expect = "[1 2 (2 3) (3) nil nil]"
+
+[[case]]
+name = "b2-list-star"
+form = "[(list* [1 2]) (list* 0 [1 2]) (list* 0 1 nil) (list* nil)]"
+expect = "[(1 2) (0 1 2) (0 1) nil]"
+
+[[case]]
+name = "b2-run"
+setup = ["(def acc (atom []))"]
+form = "[(run! (fn [x] (swap! acc conj x)) [1 2 3]) @acc]"
+expect = "[nil [1 2 3]]"
+
+[[case]]
+name = "b2-run-reduced"
+setup = ["(def acc (atom []))"]
+form = "(do (run! (fn [x] (if (= x 3) (reduced nil) (swap! acc conj x))) (range)) @acc)"
+expect = "[0 1 2]"
+
+[[case]]
+name = "b2-dorun"
+setup = ["(def hits (atom 0))"]
+form = "[(dorun (map (fn [_] (swap! hits inc)) (range 5))) @hits]"
+expect = "[nil 5]"
+
+[[case]]
+name = "b2-dorun-n"
+setup = ["(def hits (atom 0))"]
+form = "(do (dorun 2 (map (fn [_] (swap! hits inc)) (iterate inc 0))) @hits)"
+expect = "3"
+
+[[case]]
+name = "b2-dedupe-nil-and-false"
+form = "(dedupe [nil nil false false])"
+expect = "(nil false)"
+
+[[case]]
+name = "b2-dedupe-long-run"
+form = "(count (dedupe (concat (repeat 200000 1) [2])))"
+expect = "2"
+
+[[case]]
+name = "b2-partition-by-lazy-run"
+form = "(take 3 (first (partition-by identity (repeat 1))))"
+expect = "(1 1 1)"
+
+[[case]]
+name = "b2-partition-by-long-run"
+form = "(count (first (partition-by identity (repeat 20000 1))))"
+expect = "20000"
+
+[[case]]
+name = "b2-partition-by-calls-f-lazily"
+setup = ["(def calls (atom 0))"]
+form = "(do (ffirst (partition-by (fn [x] (swap! calls inc) 1) (iterate inc 0))) @calls)"
+expect = "1"
+
+[[case]]
+name = "b2-cycle-seqs-at-once"
+form = "(try (cycle 5) :no-error (catch Exception e :threw))"
+expect = ":threw"
+
+[[case]]
+name = "b2-take-nth-checks-when-realised"
+form = "(do (take-nth :a [1]) 1)"
+expect = "1"
+
+[[case]]
+name = "b2-dorun-tests-seq-first"
+form = "(dorun :a [])"
+expect = "nil"

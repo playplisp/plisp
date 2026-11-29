@@ -1,0 +1,16 @@
+;; APR2-T0 red for APR2-T1. Source: keys.rs SHIFT_PAIRS doc ("Keys not listed are unshifted:
+;; SHIFT then such a key consumes the latch and the key acts as its primary"; no "(" -> "[");
+;; editing.toml "shift-on-an-unshifted-digit-acts-primary", "shift-on-open-paren-acts-primary",
+;; "shift-on-add-acts-primary", "shift-on-spc-acts-primary".
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/d5] :expect {:model {:keys/shift? false :harness/intents [[:insert "5"]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/open] :expect {:model {:keys/shift? false :harness/intents [[:insert "("]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/add] :expect {:model {:keys/shift? false :harness/intents [[:op "+"]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/spc] :expect {:model {:keys/shift? false :harness/intents [[:spc]]}}}]}

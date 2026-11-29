@@ -1,0 +1,4 @@
+;; APR1-T0: a missing plisp-ref namespace is :load/missing-ref, reported on the first step.
+{:app   plisp.missingref.app/missingref
+ :paths ["apps/runner/test-apps/missing-ref/src"]
+ :steps [{:init {} :expect {:error :load/missing-ref}}]}

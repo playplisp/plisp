@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>calc-sim embed</title>
+  <!-- The calc-sim embed page (docs/design/sim-embed-api.md §2). A host puts it in a sandboxed
+       iframe and talks to it with postMessage only. Query: ?host=<origin> (an allowed origin
+       gets the first `ready` unasked), ?keys=0 (hide the drawn keypad and wheel), ?theme=<id>
+       (the site theme, before the first paint; embed API minor 4).
+       No inline script and no inline style: it is served under script-src 'self'
+       'wasm-unsafe-eval'. Trunk copies this file as it is (index.html: copy-file). -->
+  <link rel="stylesheet" href="./embed.css">
+  <script src="./keys.js"></script>
+  <script src="./audio-page.js"></script>
+  <script type="module" src="./embed-start.js"></script>
+</head>
+<body>
+  <canvas id="calc_canvas" data-embed="1" tabindex="0"></canvas>
+</body>
+</html>

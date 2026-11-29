@@ -1,0 +1,31 @@
+;; CRT1-T0 red for CRT1-T7 (apps/pet/CONTRACT.md). The REAL app: every step goes through the runner's draw
+;; checks (apps/runner/CONTRACT.md §4): the menu, a submenu, an action, a screen, night, death.
+;; Source: CONTRACT.md §5, §6.
+;; The saved pet is the contract's literal child "Scoot" (CONTRACT.md §8: laid at 0, hatched at
+;; 120000, at t 7200000: hunger 2, happy 2; next call 10920000, when happy reaches 0).
+{:app   plisp.pet.app/pet
+ :paths ["apps/pet/src"]
+ :cx    {:now 7200000 :saved {:pet/save {:v 1 :pet {:t 7200000 :stage :child :species :mote :name "Scoot" :form nil :generation 1 :laid-at 0 :born 120000 :seed 1006696762 :hunger 2 :happy 2 :hunger-drain 2820000 :happy-drain 120000 :hunger-zero nil :happy-zero nil :hunger-noted? false :happy-noted? false :poops [] :poops-noted 0 :poop-due [] :sick? false :sick-for nil :snacks [0 0] :mistakes 0 :young-mistakes 0 :lights? true :asleep? false :night-noted? false :wall-offset nil :bedtime 1260 :waketime 420 :cause nil :died-at nil :memorial []} :alarm-at 10920000 :badge nil}}}
+ :steps
+ [{:init {} :expect {:effects [[:alarm/set 10920000] [:badge/clear]] :subs {:frames 2 :timer nil}}}
+  {:event [:input/select]}
+  {:event [:input/select]}
+  {:event [:input/next 1]}
+  {:event [:input/select]}
+  {:event [:input/back]}
+  {:event [:input/next 5]}
+  {:event [:input/select]}
+  {:event [:input/select]}
+  {:event [:input/back]}
+  {:event [:frame] :cx {:now 7300000}}
+  {:event [:input/home]}
+  {:event [:input/next 3]}
+  {:event [:input/select]}
+  {:event [:input/next 1]}
+  {:event [:input/select]}
+  {:event [:frame] :cx {:now 60000000}}
+  {:event [:frame] :cx {:now 99000000}}
+  {:event [:input/next 1]}
+  {:event [:input/select] :expect {:subs {:frames 20 :timer 99010000}}}
+  {:event [:frame] :cx {:now 99060000}}
+  {:event [:frame] :cx {:now 99180000}}]}

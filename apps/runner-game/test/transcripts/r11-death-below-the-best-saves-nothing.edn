@@ -1,0 +1,13 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §5 ("on a new best at death"); CONTRACT.md §6.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :cx    {:saved {:runner/save {:v 1 :best 30}}}
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:gap 100000 :cacti [{:x 340 :kind :small}]}]}
+  {:event [:key :k/d1] :cx {:now 1000}}
+  {:event [:harness/merge {:vy 0}]}
+  {:event [:frame] :cx {:now 1050}
+   :expect {:effects [] :subs {:frames 0}
+            :view [[:text 0 0 "st dead sc 0 best 30 spd 32"] [:text 0 8 "y 0 vy 0 tick 1 next -"] [:text 0 16 "cacti s308"] [:text 0 24 "dist 32 gap 99968 ground 52 fits yes"]]}}]}

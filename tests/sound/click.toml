@@ -1,0 +1,11 @@
+# The system voice: a key click, then a key tone, each alone on the system bus.
+name = "click"
+script = '''
+output speaker
+cmd system click
+render 11025
+cmd system tone 0
+render 11025
+cmd system tone 12
+render 11025
+'''

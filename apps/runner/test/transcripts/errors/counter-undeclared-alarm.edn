@@ -1,0 +1,4 @@
+;; APR1-T0: :alarm/set without :alarm in :uses is :effect/not-allowed.
+{:app   plisp.counter.app/counter
+ :paths ["apps/runner/test-apps/counter/src"]
+ :steps [{:init {}} {:event [:key :k/d9] :expect {:error :effect/not-allowed}}]}

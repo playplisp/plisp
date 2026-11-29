@@ -1,0 +1,28 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "digits 2/4/6/8 steer absolutely"; CONTRACT.md §4.4 step 1 (a reverse is dropped
+;; when its move runs).
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:food [0 0]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:key :k/d4] :cx {:now 1100}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,7 dir e turns w"]
+                   [:text 0 16 "board 32x15 next 1200"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:frame] :cx {:now 1200}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 17,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next 1400"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:key :k/d2] :cx {:now 1300}}
+  {:event [:key :k/d4] :cx {:now 1310}}
+  {:event [:frame] :cx {:now 1400}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 17,8 dir s turns w"]
+                   [:text 0 16 "board 32x15 next 1600"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:frame] :cx {:now 1600}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,8 dir w turns -"]
+                   [:text 0 16 "board 32x15 next 1800"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  ;; Other keys do nothing.
+  {:event [:key :k/d5] :cx {:now 1700}
+   :expect {:effects []
+            :view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 16,8 dir w turns -"]
+                   [:text 0 16 "board 32x15 next 1800"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

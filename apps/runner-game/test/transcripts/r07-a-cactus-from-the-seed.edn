@@ -1,0 +1,15 @@
+;; CRT1-T0 red for CRT1-T5 (apps/runner-game/CONTRACT.md). Harness: plisp.runner-game.harness/probe-app (§8).
+;; Source: runner-design.md §4 "Cacti" (size (rand/int seed 2), gap 56 + 4·(rand/int seed' 11)
+;; px); CONTRACT.md §4.3 step 4. DEPENDS ON THE rand DOUBLE (xorshift32, apps/runner/CONTRACT.md
+;; §11.1): seed 12345 draws 1 (large) then 6 (gap 80 px = 1280 sub). Re-bless if WS-PL replaces
+;; the generator.
+{:app   plisp.runner-game.harness/probe-app
+ :paths ["apps/runner-game/src" "apps/runner-game/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:seed 12345 :gap 32}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 1050}
+   :expect {:view [[:text 0 0 "st running sc 0 best 0 spd 32"] [:text 0 8 "y 96 vy 80 tick 1 next 1100"] [:text 0 16 "cacti l2048"] [:text 0 24 "dist 32 gap 1280 ground 52 fits yes"]]}}
+  {:event [:frame] :cx {:now 1100}
+   :expect {:view [[:text 0 0 "st running sc 1 best 0 spd 32"] [:text 0 8 "y 176 vy 64 tick 2 next 1150"] [:text 0 16 "cacti l2016"] [:text 0 24 "dist 64 gap 1248 ground 52 fits yes"]]}}]}

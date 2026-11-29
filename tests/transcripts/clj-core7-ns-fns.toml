@@ -1,0 +1,59 @@
+# CORE-7 batch B8 part 3 (`docs/workstreams/WS-RT/clojure-core-coverage.md` §2, CADR-0166
+# Decision 7): the namespace functions (`calc-core/src/corelib/nsfns.rs`). A namespace is its
+# name symbol here, so each case prints through `ns-name`, `str` or `=`. Expectations follow
+# Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "find-and-name-namespaces"
+form = "(do (create-ns 'tlib.a) [(ns-name (the-ns 'tlib.a)) (ns-name (find-ns 'tlib.a)) (find-ns 'tlib.none) (str (ns-name (the-ns 'clojure.string)))])"
+expect = "[tlib.a tlib.a nil \"clojure.string\"]"
+
+[[case]]
+name = "intern-and-read-back"
+form = "(do (create-ns 'tlib.b) (intern 'tlib.b 'x 42) [tlib.b/x (var-get (intern 'tlib.b 'x)) (= (ns-resolve 'tlib.b 'x) (find-var 'tlib.b/x)) (find-var 'tlib.b/nope)])"
+expect = "[42 42 true nil]"
+
+[[case]]
+name = "ns-interns-and-publics"
+form = "(do (create-ns 'tlib.c) (intern 'tlib.c 'p 1) (intern 'tlib.c 'q 2) [(sort (keys (ns-interns 'tlib.c))) (= (ns-publics 'tlib.c) (ns-interns 'tlib.c)) (var-get (get (ns-publics 'tlib.c) 'q))])"
+expect = "[(p q) true 2]"
+
+[[case]]
+name = "resolve-a-var-a-core-name-and-nothing"
+form = "(do (def rv 1) [(= (resolve 'rv) #'rv) (some? (resolve 'inc)) (resolve 'not-here-at-all)])"
+expect = "[true true nil]"
+
+[[case]]
+name = "refer-only-and-rename"
+form = "(do (create-ns 'tlib.d) (intern 'tlib.d 'z 1) (intern 'tlib.d 'w 2) (refer 'tlib.d :only '[z] :rename '{z zz}) [zz (resolve 'w) (contains? (ns-refers *ns*) 'zz)])"
+expect = "[1 nil true]"
+
+[[case]]
+name = "alias-and-ns-aliases"
+form = "(do (create-ns 'tlib.e) (intern 'tlib.e 'v 7) (alias 'te 'tlib.e) [te/v (str (get (ns-aliases *ns*) 'te))])"
+expect = "[7 \"tlib.e\"]"
+
+[[case]]
+name = "ns-unmap-forgets-a-var"
+form = "(do (def gone 1) (ns-unmap *ns* 'gone) (resolve 'gone))"
+expect = "nil"
+
+[[case]]
+name = "remove-ns"
+form = "(do (create-ns 'tlib.f) (remove-ns 'tlib.f) (find-ns 'tlib.f))"
+expect = "nil"
+
+[[case]]
+name = "special-symbols"
+form = "[(special-symbol? 'if) (special-symbol? 'let) (special-symbol? 'def) (special-symbol? 'var)]"
+expect = "[true false true true]"
+
+[[case]]
+name = "find-var-needs-a-qualified-name"
+form = "(find-var 'plain)"
+expect_error = "eval"
+
+[[case]]
+name = "the-ns-of-a-missing-namespace"
+form = "(the-ns 'tlib.missing)"
+expect_error = "eval"

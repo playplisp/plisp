@@ -1,0 +1,133 @@
+# Key transcripts: `=` closes forms, hints, errors keep the entry (R§3.1 help list, R§9,
+# docs/CONTRACTS.md §12.3 rule 2).
+
+[[case]]
+name = "eq-closes-every-open-form"
+keys = "( + 1 SPC ( + 1 SPC ( + 1 SPC 1 ="
+screen = "(+ 1 (+ 1 (+ 1 1)))"
+result = "4"
+
+[[case]]
+name = "eq-on-empty-does-nothing"
+keys = "="
+screen = ""
+result = ""
+
+[[case]]
+name = "eq-closes-at-the-end-not-at-the-cursor"
+keys = "( + 1 SPC 2 CCW2 ="
+screen = "(+ 1 2)"
+result = "3"
+
+# --- hints (R§3.1: "start with (" and "extra )") ---
+[[case]]
+name = "hint-start-with-paren"
+keys = "+ 1 SPC 2 ="
+screen = "+ 1 2"
+result = "start with ("
+
+[[case]]
+name = "hint-start-with-paren-numbers-only"
+keys = "1 SPC 2 ="
+screen = "1 2"
+result = "start with ("
+
+[[case]]
+name = "hint-extra-close"
+keys = "( + 1 SPC 2 ) ) ="
+screen = "(+ 1 2))"
+result = "extra )"
+
+[[case]]
+name = "hint-extra-close-lone-paren"
+keys = ") ="
+screen = ")"
+result = "extra )"
+
+# Live hint while typing, before `=` (View.hint = ExtraClose while typing, §12.3).
+[[case]]
+name = "hint-extra-close-live"
+keys = "( + 1 SPC 2 ) )"
+screen = "(+ 1 2))"
+result = "extra )"
+
+[[case]]
+name = "ac-clears-hint"
+keys = "+ 1 SPC 2 = AC"
+screen = ""
+result = ""
+
+# A hint never evaluates: nothing enters history and `ans` is unchanged (§12.8 item 5).
+[[session]]
+name = "hint-does-not-eval"
+
+[[session.case]]
+name = "first-result"
+keys = "( + 1 SPC 1 ="
+screen = "(+ 1 1)"
+result = "2"
+
+[[session.case]]
+name = "hint"
+keys = "AC + 1 SPC 2 ="
+screen = "+ 1 2"
+result = "start with ("
+
+[[session.case]]
+name = "ans-unchanged"
+keys = "AC ANS ="
+screen = "ans"
+result = "2"
+
+# Errors keep the entry (R§9) and leave `ans` unchanged.
+[[session]]
+name = "error-keeps-entry"
+
+[[session.case]]
+name = "result"
+keys = "( + 1 SPC 1 ="
+screen = "(+ 1 1)"
+result = "2"
+
+[[session.case]]
+name = "error-keeps-buffer"
+keys = "( + 1 SPC ( ) ="
+screen = "(+ 1 ())"
+
+[[session.case]]
+name = "error-entry-is-fixable"
+keys = "DEL DEL DEL 2 ="
+screen = "(+ 1 2)"
+result = "3"
+
+[[session.case]]
+name = "ans-is-the-last-success"
+keys = "AC ANS ="
+screen = "ans"
+result = "3"
+
+[[session]]
+name = "error-leaves-ans"
+
+[[session.case]]
+name = "result"
+keys = "( + 1 SPC 1 ="
+result = "2"
+
+[[session.case]]
+name = "error"
+keys = "( + 1 SPC ( ) ="
+screen = "(+ 1 ())"
+
+[[session.case]]
+name = "ans-still-2"
+keys = "AC ANS ="
+screen = "ans"
+result = "2"
+
+# Long result: screen_text is the full logical text, no scrolling (§12.5).
+[[case]]
+name = "long-result-full-text"
+keys = "( × 99999999999 SPC 99999999999 SPC 99999999999 ="
+screen = "(* 99999999999 99999999999 99999999999)"
+result = "999999999970000000000299999999999"

@@ -1,0 +1,14 @@
+[package]
+name = "calc-bench"
+description = "The runtime benchmark (CADR-0088): every baked game under the 256 KB meter, built for wasm32 so heap sizes are counted with 32-bit pointers, as on the device. Driven by tools/bench/run.mjs."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+calc-core = { workspace = true }
+calc-device = { workspace = true }

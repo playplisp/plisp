@@ -1,0 +1,12 @@
+# Pulse 2: an A4 (440 Hz) at 25 % duty, volume 12, held for one second.
+name = "pulse2"
+script = '''
+reg 0x26 0x80
+reg 0x24 0x77
+reg 0x25 0x22   # NR51 pulse 2 to both sides
+reg 0x16 0x40   # NR21 duty 25 %
+reg 0x17 0xC0   # NR22 volume 12, no envelope
+reg 0x18 0xD6   # NR23 period low
+reg 0x19 0x86   # NR24 trigger, period high
+render 44100
+'''

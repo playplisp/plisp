@@ -1,0 +1,28 @@
+# Protocols (CADR-0172 part 1): defprotocol, extend-type, extend-protocol, extend, satisfies?.
+# Built-in types use the names `type` gives and Clojure's short forms (String, Number, Object).
+# Expectations follow Clojure 1.12; `lab run h1` compares each with Babashka.
+
+[[case]]
+name = "extend-type-with-destructuring"
+form = "(do (defprotocol Shape (area [s]) (scale [s k])) (extend-type clojure.lang.PersistentVector Shape (area [[w h]] (* w h)) (scale [[w h] k] [(* k w) (* k h)])) [(area [2 3]) (scale [1 2] 3) (satisfies? Shape [1]) (satisfies? Shape 1)])"
+expect = "[6 [3 6] true false]"
+
+[[case]]
+name = "extend-protocol-parents-and-object"
+form = "(do (defprotocol Show (show [x])) (extend-protocol Show nil (show [_] \"nil!\") String (show [s] (str \"s:\" s)) Number (show [n] (str \"n:\" n)) Object (show [o] \"obj\")) [(show nil) (show \"a\") (show 1) (show 1/2) (show :k)])"
+expect = "[\"nil!\" \"s:a\" \"n:1\" \"n:1/2\" \"obj\"]"
+
+[[case]]
+name = "extend-with-a-map-and-arities"
+form = "(do (defprotocol P2 (m2 [x] [x y])) (extend String P2 {:m2 (fn ([x] 1) ([x y] 2))}) [(m2 \"a\") (m2 \"a\" 1)])"
+expect = "[1 2]"
+
+[[case]]
+name = "interfaces-as-parents"
+form = "(do (defprotocol Coll (kind [c])) (extend-protocol Coll clojure.lang.IPersistentMap (kind [_] :map) clojure.lang.Sequential (kind [_] :seq)) [(kind {}) (kind [1]) (kind '(1)) (kind (map inc [1]))])"
+expect = "[:map :seq :seq :seq]"
+
+[[case]]
+name = "a-later-extend-replaces"
+form = "(do (defprotocol P3 (m3 [x])) (extend-type Long P3 (m3 [x] 1)) (extend-type Long P3 (m3 [x] 2)) (m3 5))"
+expect = "2"

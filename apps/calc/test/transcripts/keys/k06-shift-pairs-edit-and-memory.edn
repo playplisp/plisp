@@ -1,0 +1,16 @@
+;; APR2-T0 red for APR2-T1. Source: keys.rs SHIFT_PAIRS: C -> Clear (AC), Del -> Undo,
+;; Mr -> MemClear, MPlus -> MemSub, Ans -> Replay.
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/c] :expect {:model {:keys/shift? false :harness/intents [[:ac]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/del] :expect {:model {:keys/shift? false :harness/intents [[:undo]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/mr] :expect {:model {:keys/shift? false :harness/intents [[:mc]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/mplus] :expect {:model {:keys/shift? false :harness/intents [[:m-]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/ans] :expect {:model {:keys/shift? false :harness/intents [[:replay]]}}}]}

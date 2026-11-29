@@ -1,0 +1,311 @@
+# Key transcripts: R§8.2 memory keys, R§4 shifted inserts, and the math rules that need core work
+# (R§7). Text insertion is NOT pending: every `screen` here must already be right, because a
+# failed evaluation keeps the buffer on screen. Only the `result` lines need the core (§12.7).
+# Cases without `pending` check insertion only; cases with it check the value too.
+
+# --- keys that insert text (must pass now) ---
+[[case]]
+name = "mr-inserts-at-m"
+keys = "MR"
+screen = "@m"
+
+[[case]]
+name = "mr-inside-a-form"
+keys = "( ÷ MR SPC 4"
+screen = "(/ @m 4"
+
+[[case]]
+name = "sqrt-key-inserts-sqrt-space"
+keys = "( √"
+screen = "(sqrt "
+
+[[case]]
+name = "shift-sqrt-inserts-sq-space"
+keys = "( SHIFT √"
+screen = "(sq "
+
+[[case]]
+name = "shift-mul-inserts-pow-space"
+keys = "( SHIFT ×"
+screen = "(pow "
+
+[[case]]
+name = "shift-div-inserts-percent-space"
+keys = "( SHIFT ÷"
+screen = "(% "
+
+[[case]]
+name = "ans-key-inserts-ans"
+keys = "( + ANS"
+screen = "(+ ans"
+
+[[case]]
+name = "dot-key"
+keys = "1 . 5"
+screen = "1.5"
+
+# --- M+ / M-: the entry is wrapped, forms closed (insertion half) ---
+[[case]]
+name = "m-plus-wraps-entry"
+keys = "( × 3 SPC 2.49 M+"
+screen = "(m+ (* 3 2.49))"
+
+[[case]]
+name = "m-plus-wraps-a-bare-number"
+keys = "6 0 M+"
+screen = "(m+ 60)"
+
+[[case]]
+name = "m-minus-wraps-entry"
+keys = "1.50 SHIFT M+"
+screen = "(m- 1.50)"
+
+[[case]]
+name = "m-plus-after-result-uses-ans"
+keys = "( + 40 SPC 2 = M+"
+screen = "(m+ ans)"
+
+[[case]]
+name = "m-minus-after-result-uses-ans"
+keys = "( + 40 SPC 2 = SHIFT M+"
+screen = "(m- ans)"
+
+[[case]]
+name = "mc-is-mc-call"
+keys = "SHIFT MR"
+screen = "(mc)"
+
+[[case]]
+name = "mr-eq-reads-memory"
+keys = "MR ="
+screen = "@m"
+
+[[case]]
+name = "memory-in-calculation"
+keys = "( ÷ MR SPC 4 ="
+screen = "(/ @m 4)"
+
+# --- M+ / M-: the value half (pending: atoms are not in the core) ---
+[[case]]
+name = "m-plus-value-is-the-amount-added"
+keys = "( × 3 SPC 2.49 M+"
+screen = "(m+ (* 3 2.49))"
+result = "7.47"
+
+[[case]]
+name = "m-plus-after-result-value"
+keys = "( + 40 SPC 2 = M+"
+screen = "(m+ ans)"
+result = "42"
+
+[[case]]
+name = "m-minus-after-result-value"
+keys = "( + 40 SPC 2 = SHIFT M+"
+screen = "(m- ans)"
+result = "42"
+
+[[case]]
+name = "m-minus-value"
+keys = "1.50 SHIFT M+"
+screen = "(m- 1.50)"
+result = "1.5"
+
+[[case]]
+name = "mc-value-is-zero"
+keys = "SHIFT MR"
+screen = "(mc)"
+result = "0"
+
+# --- grocery job (R§2, R§8.2): 3 x 2.49, 2 x 4.99, coupon 1.50 ---
+[[session]]
+name = "casio-grocery"
+
+[[session.case]]
+name = "item-1"
+keys = "( × 3 SPC 2.49 M+"
+screen = "(m+ (* 3 2.49))"
+result = "7.47"
+
+[[session.case]]
+name = "item-2"
+keys = "AC ( × 2 SPC 4.99 M+"
+screen = "(m+ (* 2 4.99))"
+result = "9.98"
+
+[[session.case]]
+name = "coupon"
+keys = "AC 1.50 SHIFT M+"
+screen = "(m- 1.50)"
+result = "1.5"
+
+[[session.case]]
+name = "total"
+keys = "AC MR ="
+screen = "@m"
+result = "15.95"
+
+[[session.case]]
+name = "split-four-ways"
+keys = "AC ( ÷ MR SPC 4 ="
+screen = "(/ @m 4)"
+result = "3.9875"
+
+# --- budget job: start with 60, subtract each item ---
+[[session]]
+name = "casio-budget"
+
+[[session.case]]
+name = "clear"
+keys = "SHIFT MR"
+screen = "(mc)"
+result = "0"
+
+[[session.case]]
+name = "start-with-60"
+keys = "AC 6 0 M+"
+screen = "(m+ 60)"
+result = "60"
+
+[[session.case]]
+name = "item"
+keys = "AC 1 2 . 4 0 SHIFT M+"
+screen = "(m- 12.40)"
+result = "12.4"
+
+[[session.case]]
+name = "remaining"
+keys = "AC MR ="
+screen = "@m"
+result = "47.6"
+
+# --- the real Casio flow: no AC between items (each M+ result leaves the entry empty) ---
+[[session]]
+name = "casio-grocery-flow"
+
+[[session.case]]
+name = "item-1"
+keys = "( × 3 SPC 2.49 M+"
+screen = "(m+ (* 3 2.49))"
+result = "7.47"
+
+[[session.case]]
+name = "item-2"
+keys = "( × 2 SPC 4.99 M+"
+screen = "(m+ (* 2 4.99))"
+result = "9.98"
+
+[[session.case]]
+name = "coupon"
+keys = "1.50 SHIFT M+"
+screen = "(m- 1.50)"
+result = "1.5"
+
+[[session.case]]
+name = "total"
+keys = "MR ="
+screen = "@m"
+result = "15.95"
+
+[[session]]
+name = "casio-budget-flow"
+
+[[session.case]]
+name = "clear"
+keys = "SHIFT MR"
+screen = "(mc)"
+result = "0"
+
+[[session.case]]
+name = "start-with-60"
+keys = "6 0 M+"
+screen = "(m+ 60)"
+result = "60"
+
+[[session.case]]
+name = "item"
+keys = "1 2 . 4 0 SHIFT M+"
+screen = "(m- 12.40)"
+result = "12.4"
+
+[[session.case]]
+name = "remaining"
+keys = "MR ="
+screen = "@m"
+result = "47.6"
+
+# --- shifted functions: the value half (R§4 SHOULD rows, R§7) ---
+[[case]]
+name = "sqrt-perfect-square"
+keys = "( √ 9 ="
+screen = "(sqrt 9)"
+result = "3"
+
+[[case]]
+name = "sqrt-of-a-ratio-is-exact"
+keys = "( √ ( ÷ 1 SPC 4 ="
+screen = "(sqrt (/ 1 4))"
+result = "1/2"
+
+[[case]]
+name = "square-sq"
+keys = "( SHIFT √ 5 ="
+screen = "(sq 5)"
+result = "25"
+
+[[case]]
+name = "power-pow"
+keys = "( SHIFT × 2 SPC 1 0 ="
+screen = "(pow 2 10)"
+result = "1024"
+
+[[case]]
+name = "percent"
+keys = "( SHIFT ÷ 2 0 ="
+screen = "(% 20)"
+result = "1/5"
+
+# --- exact math (R§7) ---
+[[case]]
+name = "exact-decimals"
+keys = "( + 0.1 SPC 0.2 ="
+screen = "(+ 0.1 0.2)"
+result = "0.3"
+
+[[case]]
+name = "exact-ratio"
+keys = "( ÷ 1 SPC 3 ="
+screen = "(/ 1 3)"
+result = "1/3"
+
+[[case]]
+name = "ratio-sum-is-exactly-a-half"
+keys = "( + ( ÷ 1 SPC 3 ) SPC ( ÷ 1 SPC 6 ) ="
+screen = "(+ (/ 1 3) (/ 1 6))"
+result = "1/2"
+
+[[case]]
+name = "bill-split"
+keys = "( ÷ 84.60 SPC 3 ="
+screen = "(/ 84.60 3)"
+result = "28.2"
+
+[[case]]
+name = "division-by-zero"
+keys = "( ÷ 1 SPC 0 ="
+screen = "(/ 1 0)"
+result = "÷ by zero"
+
+# --- SHIFT+= cycles the result view (R§4, R§7: 12 digits and an ellipsis) ---
+[[session]]
+name = "cycle-view"
+
+[[session.case]]
+name = "exact"
+keys = "( ÷ 1 SPC 3 ="
+screen = "(/ 1 3)"
+result = "1/3"
+
+[[session.case]]
+name = "decimal"
+keys = "SHIFT ="
+result = "0.333333333333…"

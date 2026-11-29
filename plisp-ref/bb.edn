@@ -1,0 +1,9 @@
+{:paths ["src" "test"]
+ :tasks
+ {test {:doc "Run the plisp-ref unit tests"
+        :requires ([clojure.test :as t]
+                   [plisp.reader-test] [plisp.reader-rules-test]
+                   [plisp.rand-test] [plisp.hash-test] [plisp.view-test])
+        :task (let [r (t/run-tests 'plisp.reader-test 'plisp.reader-rules-test
+                                   'plisp.rand-test 'plisp.hash-test 'plisp.view-test)]
+                (System/exit (if (zero? (+ (:fail r) (:error r))) 0 1)))}}}

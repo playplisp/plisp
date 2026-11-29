@@ -1,0 +1,479 @@
+# Unit CLJ1-T11 (clj-apps-1, WS-RT): generic collections. `conj` `into` `count` `contains?`
+# `empty?` `nth` `vec` `vector` `list` `hash-set` `disj`, and the cartridge additions `set` `peek`
+# `pop` `take-last` `subvec` (CONTRACTS.md §17.7). Every expectation was checked against
+# `bb tools/oracle.bb`, except the cases marked `oracle = "divergence: N"`.
+# Order cases (WS-RT-4): a set prints in insertion order (CADR-0024); `conj` of an item the set
+# already holds keeps its place, a removed and re-added item goes to the end. bb prints a set in
+# hash order (DIVERGENCES row 57), so a set of 2 or more items is compared with `=` against the
+# oracle, and its printed order is checked in the divergence cases (calc-core only). A map of up to
+# 8 entries prints in insertion order in bb too.
+
+# ---- conj -----------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-conj-vector-goes-last"
+form = "(conj [1 2] 3)"
+expect = "[1 2 3]"
+
+[[case]]
+name = "t11-conj-list-goes-first"
+form = "(conj '(1 2) 3)"
+expect = "(3 1 2)"
+
+[[case]]
+name = "t11-conj-several-items"
+form = "[(conj [1] 2 3 4) (conj '(1) 2 3 4)]"
+expect = "[[1 2 3 4] (4 3 2 1)]"
+
+[[case]]
+name = "t11-conj-nil-makes-a-list"
+form = "[(conj nil 1) (conj nil 1 2) (conj nil)]"
+expect = "[(1) (2 1) nil]"
+
+[[case]]
+name = "t11-conj-no-collection-or-no-item"
+form = "[(conj) (conj [1 2]) (conj {:a 1}) (conj #{1})]"
+expect = "[[] [1 2] {:a 1} #{1}]"
+
+[[case]]
+name = "t11-conj-set-new-and-existing-item"
+form = "[(= #{1 2 3} (conj #{1 2} 3)) (= #{1 2} (conj #{1 2} 2)) (count (conj #{1 2} 1 1 1))]"
+expect = "[true true 2]"
+
+[[case]]
+name = "t11-conj-set-existing-item-keeps-place"
+form = "(conj #{1 2 3} 1)"
+expect = "#{1 2 3}"
+oracle = "divergence: 57"
+
+[[case]]
+name = "t11-conj-set-new-item-goes-last"
+form = "(conj #{3 1} 2)"
+expect = "#{3 1 2}"
+oracle = "divergence: 57"
+
+[[case]]
+name = "t11-conj-set-compound-item"
+form = "(contains? (conj #{} [1 2]) '(1 2))"
+expect = "true"
+
+[[case]]
+name = "t11-conj-map-entry"
+form = "(conj {:a 1} [:b 2])"
+expect = "{:a 1, :b 2}"
+
+[[case]]
+name = "t11-conj-map-existing-key-keeps-place"
+form = "(conj {:a 1 :b 2 :c 3} [:b 9])"
+expect = "{:a 1, :b 9, :c 3}"
+
+[[case]]
+name = "t11-conj-map-onto-map"
+form = "[(conj {:a 1} {:b 2 :a 3}) (conj {:a 1} nil) (conj {:a 1} [:b 2] [:c 3])]"
+expect = "[{:a 3, :b 2} {:a 1} {:a 1, :b 2, :c 3}]"
+
+[[case]]
+name = "t11-conj-map-bad-entry"
+form = "(conj {:a 1} [1 2 3])"
+expect_error = "eval"
+
+[[case]]
+name = "t11-conj-onto-a-lazy-seq"
+form = "(conj (map inc [1 2]) 0)"
+expect = "(0 2 3)"
+
+[[case]]
+name = "t11-conj-onto-a-string-or-number"
+form = "(conj 5 1)"
+expect_error = "eval"
+
+# ---- into -----------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-into-vector"
+form = "[(into [] '(1 2 3)) (into [0] #{4}) (into [1 2] [3 4])]"
+expect = "[[1 2 3] [0 4] [1 2 3 4]]"
+
+[[case]]
+name = "t11-into-list-reverses"
+form = "[(into '() [1 2 3]) (into '(0) [1 2])]"
+expect = "[(3 2 1) (2 1 0)]"
+
+[[case]]
+name = "t11-into-nil-and-empty-from"
+form = "[(into nil [1 2 3]) (into nil []) (into [1] nil) (into [1] []) (into [])  (into)]"
+expect = "[(3 2 1) nil [1] [1] [] []]"
+
+[[case]]
+name = "t11-into-one-argument"
+form = "[(into [1 2]) (into nil) (into {:a 1})]"
+expect = "[[1 2] nil {:a 1}]"
+
+[[case]]
+name = "t11-into-map-from-entries"
+form = "(into {} [[:a 1] [:b 2]])"
+expect = "{:a 1, :b 2}"
+
+[[case]]
+name = "t11-into-map-later-entry-wins-and-keeps-place"
+form = "(into {:a 1 :b 2} [[:b 20] [:c 3] [:a 10]])"
+expect = "{:a 10, :b 20, :c 3}"
+
+[[case]]
+name = "t11-into-map-from-a-map-and-from-a-map-seq"
+form = "[(into {} {:a 1 :b 2}) (into {:z 0} (map vec {:a 1 :b 2}))]"
+expect = "[{:a 1, :b 2} {:z 0, :a 1, :b 2}]"
+
+[[case]]
+name = "t11-into-map-bad-item"
+form = "(into {} [1 2])"
+expect_error = "eval"
+
+[[case]]
+name = "t11-into-set-dedupes"
+form = "[(= #{1 2 3} (into #{} [3 1 2 3 1])) (count (into #{} [1 1 1])) (= #{1 2 3} (into #{1} [2 3 1]))]"
+expect = "[true 1 true]"
+
+[[case]]
+name = "t11-into-set-keeps-insertion-order"
+form = "(into #{} [3 1 2 3 1])"
+expect = "#{3 1 2}"
+oracle = "divergence: 57"
+
+[[case]]
+name = "t11-into-from-a-string-and-a-lazy-seq"
+form = "[(into [] (map inc (range 5))) (count (into [] (range 1000))) (into [] (take 3 (range)))]"
+expect = "[[1 2 3 4 5] 1000 [0 1 2]]"
+
+[[case]]
+name = "t11-into-from-a-non-seq"
+form = "(into [] 5)"
+expect_error = "eval"
+
+# `identity` is a transducer (DIVERGENCES row 79, closed by CORE-7 B7).
+[[case]]
+name = "t11-into-with-a-transducer"
+form = "(into [] identity [1 2])"
+expect = "[1 2]"
+
+# ---- count ----------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-count-every-collection"
+form = "[(count nil) (count []) (count '(1 2)) (count [1 2 3]) (count {:a 1 :b 2}) (count #{1 2 3 4}) (count \"hello\") (count \"\")]"
+expect = "[0 0 2 3 2 4 5 0]"
+
+[[case]]
+name = "t11-count-a-lazy-seq"
+form = "[(count (map inc [1 2 3])) (count (range 10000)) (count (take 5 (range))) (count (filter zero? [0 1 0 2 0]))]"
+expect = "[3 10000 5 3]"
+
+[[case]]
+name = "t11-count-a-number"
+form = "(count 5)"
+expect_error = "eval"
+
+# ---- contains? ------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-contains-map-and-set"
+form = "[(contains? {:a 1} :a) (contains? {:a nil} :a) (contains? {:a 1} :b) (contains? #{1 2} 2) (contains? #{1 2} 3) (contains? #{nil} nil) (contains? nil :a)]"
+expect = "[true true false true false true false]"
+
+[[case]]
+name = "t11-contains-vector-is-by-index"
+form = "[(contains? [10 20 30] 0) (contains? [10 20 30] 2) (contains? [10 20 30] 3) (contains? [10 20 30] -1) (contains? [10 20 30] 30) (contains? [] 0) (contains? [10] :a)]"
+expect = "[true true false false false false false]"
+
+[[case]]
+name = "t11-contains-string-is-by-index"
+form = "[(contains? \"abc\" 2) (contains? \"abc\" 3)]"
+expect = "[true false]"
+
+[[case]]
+name = "t11-contains-compound-key"
+form = "[(contains? {[1 2] :v} '(1 2)) (contains? #{{:a 1}} {:a 1}) (contains? {[2 3] 1} (lazy-seq (cons 2 [3])))]"
+expect = "[true true true]"
+
+[[case]]
+name = "t11-contains-a-list-is-an-error"
+form = "(contains? '(1 2) 1)"
+expect_error = "eval"
+
+# ---- empty? ---------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-empty-every-collection"
+form = "[(empty? nil) (empty? []) (empty? '()) (empty? {}) (empty? #{}) (empty? \"\") (empty? [1]) (empty? {:a 1}) (empty? #{1}) (empty? \"a\")]"
+expect = "[true true true true true true false false false false]"
+
+[[case]]
+name = "t11-empty-a-lazy-seq"
+form = "[(empty? (lazy-seq nil)) (empty? (range)) (empty? (filter zero? [1 3])) (empty? (map inc [1]))]"
+expect = "[true false true false]"
+
+[[case]]
+name = "t11-empty-a-number"
+form = "(empty? 5)"
+expect_error = "eval"
+
+# ---- nth ------------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-nth-vector-and-list"
+form = "[(nth [10 20 30] 0) (nth [10 20 30] 2) (nth '(10 20 30) 1) (nth [10 20] 5 :none) (nth [10 20] -1 :none) (nth '(1) 3 :none)]"
+expect = "[10 30 20 :none :none :none]"
+
+[[case]]
+name = "t11-nth-nil"
+form = "[(nth nil 0) (nth nil 5) (nth nil 5 :d)]"
+expect = "[nil nil :d]"
+
+[[case]]
+name = "t11-nth-out-of-range"
+form = "(nth [1 2 3] 3)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-nth-negative"
+form = "(nth [1 2 3] -1)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-nth-lazy"
+form = "[(nth (range 10) 3) (nth (map inc [1 2 3]) 2) (nth (range 3) 9 :d) (nth (range) 100000)]"
+expect = "[3 4 :d 100000]"
+
+[[case]]
+name = "t11-nth-lazy-out-of-range"
+form = "(nth (range 3) 9)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-nth-map-or-set"
+form = "(nth {:a 1} 0)"
+expect_error = "eval"
+
+# A non-integer index (DIVERGENCES row 80): Clojure truncates it.
+[[case]]
+name = "t11-nth-non-integer-index"
+form = "(nth [10 20 30] 1.7)"
+expect_error = "eval"
+oracle = "divergence: 80"
+
+# ---- vec, vector, list, hash-set, set ---------------------------------------------------------------
+
+[[case]]
+name = "t11-vec"
+form = "[(vec nil) (vec [1 2]) (vec '(1 2)) (vec (map inc [1 2 3])) (vec (range 5)) (vec {:a 1}) (vec #{7})]"
+expect = "[[] [1 2] [1 2] [2 3 4] [0 1 2 3 4] [[:a 1]] [7]]"
+
+[[case]]
+name = "t11-vec-lazy-from-a-take"
+form = "(vec (take 4 (range)))"
+expect = "[0 1 2 3]"
+
+[[case]]
+name = "t11-vec-a-number"
+form = "(vec 5)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-vector-and-list"
+form = "[(vector) (vector 1 2 3) (vector nil [1]) (list) (list 1 2 3) (list nil '(1))]"
+expect = "[[] [1 2 3] [nil [1]] () (1 2 3) (nil (1))]"
+
+[[case]]
+name = "t11-hash-set"
+form = "[(hash-set) (= #{1 2 3} (hash-set 3 1 2)) (count (hash-set 1 1 1)) (= #{[1] nil} (hash-set [1] nil))]"
+expect = "[#{} true 1 true]"
+
+[[case]]
+name = "t11-hash-set-keeps-first-place"
+form = "(hash-set 3 1 3 2 1)"
+expect = "#{3 1 2}"
+oracle = "divergence: 57"
+
+[[case]]
+name = "t11-set"
+form = "[(set nil) (set []) (= #{1 2 3} (set [3 2 1 2])) (= #{1 2} (set '(1 2 2))) (= #{1 2} (set #{1 2})) (= #{1 2 3} (set (map inc [0 1 2])))]"
+expect = "[#{} #{} true true true true]"
+
+[[case]]
+name = "t11-set-of-a-map-and-of-a-lazy-seq"
+form = "[(= #{[:a 1]} (set {:a 1})) (count (set (take 5 (range)))) (= #{true false} (set (map zero? (range 6))))]"
+expect = "[true 5 true]"
+
+[[case]]
+name = "t11-set-keeps-insertion-order"
+form = "(set [3 1 2 3])"
+expect = "#{3 1 2}"
+oracle = "divergence: 57"
+
+[[case]]
+name = "t11-set-a-number"
+form = "(set 5)"
+expect_error = "eval"
+
+# ---- disj -----------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-disj"
+form = "[(= #{1 3} (disj #{1 2 3} 2)) (= #{3} (disj #{1 2 3} 1 2)) (= #{1 2} (disj #{1 2} 9)) (disj #{1} 1) (disj nil 1) (= #{1 2} (disj #{1 2}))]"
+expect = "[true true true #{} nil true]"
+
+[[case]]
+name = "t11-disj-then-conj-goes-last"
+form = "[(disj #{1 2 3} 2) (conj (disj #{1 2 3} 1) 1)]"
+expect = "[#{1 3} #{2 3 1}]"
+oracle = "divergence: 57"
+
+[[case]]
+name = "t11-disj-compound-item"
+form = "(count (disj #{[1 2] [3]} '(1 2)))"
+expect = "1"
+
+[[case]]
+name = "t11-disj-from-a-vector"
+form = "(disj [1 2] 1)"
+expect_error = "eval"
+
+# ---- peek and pop ---------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-peek"
+form = "[(peek [1 2 3]) (peek '(1 2 3)) (peek []) (peek '()) (peek nil)]"
+expect = "[3 1 nil nil nil]"
+
+[[case]]
+name = "t11-peek-a-lazy-seq-or-a-map"
+form = "(peek (map inc [1 2]))"
+expect_error = "eval"
+
+[[case]]
+name = "t11-peek-a-set"
+form = "(peek #{1})"
+expect_error = "eval"
+
+[[case]]
+name = "t11-pop"
+form = "[(pop [1 2 3]) (pop '(1 2 3)) (pop [1]) (pop '(1)) (pop nil)]"
+expect = "[[1 2] (2 3) [] () nil]"
+
+[[case]]
+name = "t11-pop-empty-vector"
+form = "(pop [])"
+expect_error = "eval"
+
+[[case]]
+name = "t11-pop-empty-list"
+form = "(pop '())"
+expect_error = "eval"
+
+[[case]]
+name = "t11-peek-pop-stack-and-queue-use"
+form = "(let [s (conj (conj [] :a) :b)] [(peek s) (pop s) (peek (pop s)) (peek (conj '() 1 2)) (pop (conj '() 1 2))])"
+expect = "[:b [:a] :a 2 (1)]"
+
+# ---- take-last and subvec -------------------------------------------------------------------------
+
+[[case]]
+name = "t11-take-last"
+form = "[(take-last 2 [1 2 3 4]) (take-last 5 [1 2]) (take-last 0 [1 2]) (take-last -1 [1 2]) (take-last 1 '(7 8 9)) (take-last 3 nil) (take-last 2 [])]"
+expect = "[(3 4) (1 2) nil nil (9) nil nil]"
+
+[[case]]
+name = "t11-take-last-lazy"
+form = "[(take-last 3 (range 10)) (take-last 2 (map inc (range 5))) (take-last 2 (range 20000))]"
+expect = "[(7 8 9) (4 5) (19998 19999)]"
+
+[[case]]
+name = "t11-take-last-string-and-set"
+form = "[(take-last 1 {:a 1 :b 2}) (take-last 2 #{5})]"
+expect = "[([:b 2]) (5)]"
+
+[[case]]
+name = "t11-subvec"
+form = "[(subvec [1 2 3 4 5] 2) (subvec [1 2 3 4 5] 1 3) (subvec [1 2 3] 0 0) (subvec [1 2 3] 3) (subvec [1 2 3] 0 3)]"
+expect = "[[3 4 5] [2 3] [] [] [1 2 3]]"
+
+[[case]]
+name = "t11-subvec-end-past-the-end"
+form = "(subvec [1 2 3] 1 4)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-subvec-start-after-end"
+form = "(subvec [1 2 3] 2 1)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-subvec-negative-start"
+form = "(subvec [1 2 3] -1)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-subvec-of-a-list"
+form = "(subvec '(1 2 3) 1)"
+expect_error = "eval"
+
+# ---- arity ----------------------------------------------------------------------------------------
+
+[[case]]
+name = "t11-arity-count"
+form = "(count [1] [2])"
+expect_error = "eval"
+
+[[case]]
+name = "t11-arity-contains"
+form = "(contains? {:a 1})"
+expect_error = "eval"
+
+[[case]]
+name = "t11-arity-nth"
+form = "(nth [1 2 3])"
+expect_error = "eval"
+
+# ---- an index past 32 bits: no wrap on a 32-bit target (h3a runs these on QEMU thumbv8m) -----------
+
+[[case]]
+name = "t11-index-nth-past-32-bits"
+form = "(nth [10 20] 4294967296)"
+expect_error = "eval"
+
+[[case]]
+name = "t11-index-nth-past-32-bits-default"
+form = "[(nth [10 20] 4294967296 :d) (nth [10 20] 4294967297 :d) (nth \"ab\" 4294967296 :d)]"
+expect = "[:d :d :d]"
+oracle = "divergence: 80"
+
+[[case]]
+name = "t11-index-contains-past-32-bits"
+form = "[(contains? [10 20] 4294967297) (contains? [10 20] 4294967296) (contains? \"ab\" 4294967296)]"
+expect = "[false false false]"
+oracle = "divergence: 80"
+
+[[case]]
+name = "t11-index-get-past-32-bits"
+form = "[(get [1 2] 4294967296) (get [1 2] 4294967297 :d)]"
+expect = "[nil :d]"
+oracle = "divergence: 80"
+
+# bb returns nil for an assoc past the end (DIVERGENCES row 66).
+[[case]]
+name = "t11-index-assoc-past-32-bits"
+form = "(assoc [1 2] 4294967296 9)"
+expect_error = "eval"
+oracle = "divergence: 66"
+
+# ---- callers: the functions as values, in realistic shapes -----------------------------------------
+
+[[case]]
+name = "t11-reduce-conj-and-map-count"
+form = "[(reduce conj [] [1 2 3]) (map count [[1] [1 2] {} \"abc\"]) (filter empty? [[] [1] {} #{}]) (apply vector [1 2 3]) (apply list [1 2])]"
+expect = "[[1 2 3] (1 2 0 3) ([] {} #{}) [1 2 3] (1 2)]"
+
+[[case]]
+name = "t11-state-update-shapes"
+form = "(let [st {:items [] :seen #{}}] (-> st (update :items conj :a) (update :items conj :b) (update :seen conj 1) (update :seen conj 1)))"
+expect = "{:items [:a :b], :seen #{1}}"

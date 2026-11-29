@@ -1,0 +1,13 @@
+{:app plisp.beam/beam
+ :paths ["apps/beam/src" "plisp-ref/src"]
+ :steps [{:init {} :expect {:effects []}}
+         {:event [:wheel/turn 1 :right] :expect {:effects []}}
+         {:event [:key :k/shift] :cx {:now 100}}
+         {:event [:key/up :k/shift] :cx {:now 150}}
+         {:event [:key :k/d2] :cx {:now 200} :expect {:effects []}}
+         {:event [:key :k/d2] :cx {:now 400}}
+         {:event [:key :k/d5] :cx {:now 500} :expect {:effects []}}
+         {:event [:key :k/eq] :cx {:now 600}
+          :expect {:effects [[:store/put :beam/beam
+                              {:units :us :type :ss :span 20000 :sup 15000 :sec 6 :e 29000000 :i 510000
+                               :loads [{:k :p :v 25000 :a 12000} {:k :w :v 1000 :a 0 :b 20000}] :v 1}]]}}]}

@@ -1,0 +1,41 @@
+{
+  "source": "calc-device KEYMAP + calc-core SHIFT_PAIRS (cargo run -p calc-device --example keymap_json)",
+  "rows": [
+    [
+      { "id": "Shift", "cap": "SHIFT", "shift": null, "kind": "shift" },
+      { "id": "C", "cap": "C", "shift": "AC", "kind": "clear" },
+      { "id": "Del", "cap": "DEL", "shift": "UNDO", "kind": "clear" },
+      { "id": "Mr", "cap": "MR", "shift": "MC", "kind": "fn" },
+      { "id": "MPlus", "cap": "M+", "shift": "M−", "kind": "fn" },
+      { "id": "Sqrt", "cap": "√", "shift": "x²", "kind": "op" }
+    ],
+    [
+      { "id": "Digit7", "cap": "7", "shift": null, "kind": "num" },
+      { "id": "Digit8", "cap": "8", "shift": null, "kind": "num" },
+      { "id": "Digit9", "cap": "9", "shift": null, "kind": "num" },
+      { "id": "Open", "cap": "(", "shift": null, "kind": "paren" },
+      { "id": "Close", "cap": ")", "shift": null, "kind": "paren" }
+    ],
+    [
+      { "id": "Digit4", "cap": "4", "shift": null, "kind": "num" },
+      { "id": "Digit5", "cap": "5", "shift": null, "kind": "num" },
+      { "id": "Digit6", "cap": "6", "shift": null, "kind": "num" },
+      { "id": "Mul", "cap": "×", "shift": "pow", "kind": "op" },
+      { "id": "Div", "cap": "÷", "shift": "%", "kind": "op" }
+    ],
+    [
+      { "id": "Digit1", "cap": "1", "shift": null, "kind": "num" },
+      { "id": "Digit2", "cap": "2", "shift": null, "kind": "num" },
+      { "id": "Digit3", "cap": "3", "shift": null, "kind": "num" },
+      { "id": "Add", "cap": "+", "shift": null, "kind": "op" },
+      { "id": "Sub", "cap": "−", "shift": "(−)", "kind": "op" }
+    ],
+    [
+      { "id": "Digit0", "cap": "0", "shift": "MUTE", "kind": "num" },
+      { "id": "Dot", "cap": ".", "shift": "E", "kind": "num" },
+      { "id": "Spc", "cap": "SPC", "shift": null, "kind": "fn" },
+      { "id": "Ans", "cap": "ANS", "shift": "REPLAY", "kind": "fn" },
+      { "id": "Eq", "cap": "=", "shift": "VIEW", "kind": "eq" }
+    ]
+  ]
+}

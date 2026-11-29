@@ -1,0 +1,15 @@
+;; CRT1-T0 red for CRT1-T4 (apps/snake/CONTRACT.md). Harness: plisp.snake.harness/probe-app (§8).
+;; Source: §10 "The view runs at :frames 20; the rules step when (:now cx) passes :next-step-at,
+;; catching up at most 2 steps per frame"; CONTRACT.md §4.3 (no backlog).
+{:app   plisp.snake.harness/probe-app
+ :paths ["apps/snake/src" "apps/snake/test"]
+ :steps
+ [{:init {}}
+  {:event [:harness/merge {:food [0 0]}]}
+  {:event [:wheel/click] :cx {:now 1000}}
+  {:event [:frame] :cx {:now 2000}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 18,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next 2200"] [:text 0 24 "food ok flash 0 fits yes"]]}}
+  {:event [:frame] :cx {:now 2399}
+   :expect {:view [[:text 0 0 "st playing sc 0 best 0 len 3"] [:text 0 8 "head 19,7 dir e turns -"]
+                   [:text 0 16 "board 32x15 next 2400"] [:text 0 24 "food ok flash 0 fits yes"]]}}]}

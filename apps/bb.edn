@@ -1,0 +1,16 @@
+{:paths ["runner/src" "runner/doubles" "../plisp-ref/src" "runner/test" "resistor/src" "resistor/test" "calc/src" "calc/test"
+         "snake/src" "snake/test" "runner-game/src" "runner-game/test" "rps/src" "rps/test"
+         "pet/src" "pet/test" "tally/src" "tally/test" "timer/src" "timer/test" "converter/src" "converter/test" "bits/src" "bits/test" "plot/src" "plot/test" "steps/src" "steps/test" "beam/src" "beam/test" "classic/src" "classic/test" "rpn/src" "rpn/test"]
+ :tasks
+ {ap:test     {:doc "WS-AP gate: unit tests and every transcript (apps/runner/CONTRACT.md §1)"
+               :requires ([plisp.runner.test-main :as tm])
+               :task (System/exit (apply tm/-main *command-line-args*))}
+  ap:run      {:doc "Run transcripts: ap:run [--bless] <file.edn>..."
+               :requires ([plisp.runner.core :as core])
+               :task (System/exit (apply core/-main *command-line-args*))}
+  ap:spec     {:doc "Run tests/keys/*.toml through the Clojure Calculator (apps/runner/CONTRACT.md §9)"
+               :requires ([plisp.runner.spec :as spec])
+               :task (System/exit (apply spec/-main *command-line-args*))}
+  ap:required {:doc "Write apps/runner/functions/required.edn"
+               :requires ([plisp.runner.lint :as lint])
+               :task (System/exit (apply lint/-main *command-line-args*))}}}

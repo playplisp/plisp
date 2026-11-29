@@ -1,0 +1,16 @@
+;; APR2-T0 red for APR2-T1. Source: keys.rs SHIFT_PAIRS: Eq -> CycleView, Sub -> Insert("-"),
+;; Sqrt -> Insert("sq "), Mul -> Insert("pow "), Div -> Insert("% "), Dot -> Exponent.
+{:app plisp.calc.harness/keys-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/eq] :expect {:model {:keys/shift? false :harness/intents [[:next-view]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/sqrt] :expect {:model {:keys/shift? false :harness/intents [[:insert "sq "]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/mul] :expect {:model {:keys/shift? false :harness/intents [[:insert "pow "]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/div] :expect {:model {:keys/shift? false :harness/intents [[:insert "% "]]}}}
+  {:event [:key :k/shift]}
+  {:event [:key :k/dot] :expect {:model {:keys/shift? false :harness/intents [[:exponent]]}}}]}

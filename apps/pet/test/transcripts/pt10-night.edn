@@ -1,0 +1,27 @@
+;; CRT1-T0 red for CRT1-T7 (apps/pet/CONTRACT.md). Harness: plisp.pet.harness/probe-app (§8).
+;; Source: pet-app-mvp.md "Pet rules" (Sleep from bedtime to wake time: meters frozen; Lights: turn
+;; them off within 30 min of bedtime), "The root changes with the situation" ("Asleep: Care opens on
+;; Lights"), "Care mistakes" (the lights still on 30 minutes after bedtime); CONTRACT.md §3.4, §4.1.
+;; The wall clock reads 21:10 at now 7200000 (offset 69000000).
+;; The saved pet is the contract's literal child "Scoot" (CONTRACT.md §8: laid at 0, hatched at
+;; 120000, at t 7200000: hunger 2, happy 2; next call 10920000, when happy reaches 0).
+{:app   plisp.pet.harness/probe-app
+ :paths ["apps/pet/src" "apps/pet/test"]
+ :cx    {:now 7200000 :saved {:pet/save {:v 1 :pet {:t 7200000 :stage :child :species :mote :name "Scoot" :form nil :generation 1 :laid-at 0 :born 120000 :seed 1006696762 :hunger 2 :happy 2 :hunger-drain 2820000 :happy-drain 120000 :hunger-zero nil :happy-zero nil :hunger-noted? false :happy-noted? false :poops [] :poops-noted 0 :poop-due [] :sick? false :sick-for nil :snacks [0 0] :mistakes 0 :young-mistakes 0 :lights? true :asleep? false :night-noted? false :wall-offset nil :bedtime 1260 :waketime 420 :cause nil :died-at nil :memorial []} :alarm-at 10920000 :badge nil}}}
+ :steps
+ [{:init {} :cx {:wall 76200000}
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu root @Feed scr -"] [:text 0 16 "alarm 46320000 badge lights idle -"] [:text 0 24 "fx alarm 46320000 badge lights"] [:text 0 32 "t 7200000 gen 1 bed 1260 sleep y lights y fits yes"]]}}
+  ;; Feeding is dimmed while it sleeps.
+  {:event [:input/select]
+   :expect {:effects [] :view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu root @Feed scr -"] [:text 0 16 "alarm 46320000 badge lights idle 7210000"] [:text 0 24 "fx -"] [:text 0 32 "t 7200000 gen 1 bed 1260 sleep y lights y fits yes"]]}}
+  {:event [:input/next 3]}
+  {:event [:input/select]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 0"] [:text 0 8 "menu <Care @Lights off scr -"] [:text 0 16 "alarm 46320000 badge lights idle 7210000"] [:text 0 24 "fx -"] [:text 0 32 "t 7200000 gen 1 bed 1260 sleep y lights y fits yes"]]}}
+  ;; 21:30 with the lights still on: one care mistake. Then the lights go off.
+  {:event [:frame] :cx {:now 8400000}
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 1"] [:text 0 8 "menu <Care @Lights off scr -"] [:text 0 16 "alarm 46320000 badge lights idle 7210000"] [:text 0 24 "fx -"] [:text 0 32 "t 8400000 gen 1 bed 1260 sleep y lights y fits yes"]]}}
+  {:event [:input/select]
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 1"] [:text 0 8 "menu <Care @Lights on scr -"] [:text 0 16 "alarm 46320000 badge - idle 8410000"] [:text 0 24 "fx save badge-clear"] [:text 0 32 "t 8400000 gen 1 bed 1260 sleep y lights n fits yes"]]}}
+  ;; 07:00: it wakes, the lights come on by themselves, the meters were frozen all night.
+  {:event [:frame] :cx {:now 42600000}
+   :expect {:view [[:text 0 0 "st child h 2 j 2 p 0 sick n m 1"] [:text 0 8 "menu <Care @Lights off scr -"] [:text 0 16 "alarm 46320000 badge - idle 8410000"] [:text 0 24 "fx -"] [:text 0 32 "t 42600000 gen 1 bed 1260 sleep n lights y fits yes"]]}}]}

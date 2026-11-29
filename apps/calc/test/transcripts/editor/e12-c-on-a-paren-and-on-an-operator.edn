@@ -1,0 +1,20 @@
+;; APR2-T0 red for APR2-T3 (harness: plisp.calc.harness/editor-app; view = text with "|" at
+;; the cursor, `editor/hint`, flags). apps/calc/CONTRACT.md §3.2, §7.
+;; Source: editor_rev6.rs c_on_a_space_or_paren_removes_the_token_just_before (c_on("(+ 1 2)", 1) ->
+;; ("(+ 1 )", 5)), c_on_the_last_argument_then_typing_gives_a_well_formed_entry,
+;; c_removes_an_operator_with_its_trailing_space (c_on("(+ 1 2)", 6) -> ("(1 2)", 1)); §14.10 #1-#2.
+{:app plisp.calc.harness/editor-app
+ :paths ["apps/calc/src" "apps/calc/test"]
+ :steps
+ [{:init {} :expect {:view [[:text 0 0 "|"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:set-text "(+ 1 2)"]}
+  {:event [:cursor -1]
+   :expect {:view [[:text 0 0 "(+ 1 2|)"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:c]
+   :expect {:view [[:text 0 0 "(+ 1 |)"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:insert "3"]
+   :expect {:view [[:text 0 0 "(+ 1 3|)"] [:text 0 10 ""] [:text 0 20 "edited"]]}}
+  {:event [:cursor -5]
+   :expect {:view [[:text 0 0 "(|+ 1 3)"] [:text 0 10 ""] [:text 0 20 ""]]}}
+  {:event [:c]
+   :expect {:view [[:text 0 0 "(|1 3)"] [:text 0 10 ""] [:text 0 20 "edited"]]}}]}
