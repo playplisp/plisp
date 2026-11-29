@@ -286,6 +286,10 @@ fn write_value(out: &mut Out, value: &Value, depth: usize) {
             match &**o {
                 Obj::Regex(r) => regex_text(out, r.source()),
                 Obj::Ex(e) => exception(out, e, depth),
+                // Never a program's value (it is only an `At` cell's `coll`, CADR-0175).
+                Obj::Chunk(_) => {
+                    let _ = out.write_str("#chunk");
+                }
                 // As an atom prints (`#atom[1]`): `#volatile[1]`, `#delay[1]`, and a delay not
                 // yet forced as `#delay[pending]` (Clojure prints `#object[clojure.lang.Delay …]`).
                 Obj::Place(p) => {
@@ -484,6 +488,16 @@ fn step(coll: &mut Value, at: &mut usize) -> Option<Option<Item>> {
                         *at = a;
                     }
                 }
+            }
+            // A chunk's items, then its rest (CADR-0175).
+            Value::Obj(_) if cur.as_chunk().is_some() => {
+                let c = cur.as_chunk().expect("checked");
+                if let Some(v) = c.items.get(*at) {
+                    *at += 1;
+                    return Some(Some(Item::Val(v.clone())));
+                }
+                *coll = c.rest.clone();
+                *at = 0;
             }
             _ => return None,
         }

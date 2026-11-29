@@ -19,6 +19,7 @@
 //! the cursor passed, and the realised cells behind the cursor are freed as it moves on.
 use super::{CoreFn, arity_err};
 use crate::eval::Cx;
+use crate::value::{CHUNK, LazyState};
 use crate::{Error, Result, Value, mem, seq};
 use alloc::vec::Vec;
 
@@ -161,6 +162,63 @@ fn head(cx: &mut Cx<'_>, coll: &Value) -> Result<Option<(Value, Value)>> {
     Ok(Some((x, r)))
 }
 
+/// A run of realised items at the head of a seq that Clojure chunks (CADR-0175): the rest of a
+/// chunk, or a vector's items up to the next multiple of `CHUNK` (as a vector's chunked seq).
+struct Run {
+    /// The vector or the chunk that holds the items.
+    holder: Value,
+    from: usize,
+    to: usize,
+    /// The seq after the run: `nil` or a lazy seq.
+    after: Value,
+}
+
+impl Run {
+    fn items(&self) -> &[Value] {
+        match &self.holder {
+            Value::Vector(v) => &v.items()[self.from..self.to],
+            h => h.as_chunk().map_or(&[], |c| &c.items[self.from..self.to]),
+        }
+    }
+}
+
+/// The run at the head of `s` (a value from `seq::seq`), or `None` when `s` is not chunked: a
+/// list, a map, a set, a string, a cons cell, an unchunked producer. Allocates at most the cursor
+/// after a vector's run.
+fn run_of(s: &Value) -> Result<Option<Run>> {
+    let Value::Lazy(l) = s else {
+        return Ok(None);
+    };
+    let st = l.cell.try_borrow().map_err(|_| crate::lazy::running())?;
+    let LazyState::At { coll, at } = &*st else {
+        return Ok(None);
+    };
+    let at = *at;
+    if let Value::Vector(v) = coll {
+        let len = v.items().len();
+        let to = ((at / CHUNK + 1) * CHUNK).min(len);
+        if at >= to {
+            return Ok(None);
+        }
+        let after = if to < len {
+            mem::check(CELL)?;
+            Value::seq_at(coll.clone(), to)
+        } else {
+            Value::Nil
+        };
+        return Ok(Some(Run { holder: coll.clone(), from: at, to, after }));
+    }
+    Ok(match coll.as_chunk() {
+        Some(c) if at < c.items.len() => Some(Run {
+            holder: coll.clone(),
+            from: at,
+            to: c.items.len(),
+            after: c.rest.clone(),
+        }),
+        _ => None,
+    })
+}
+
 /// `f` applied to one item.
 fn call1(cx: &mut Cx<'_>, f: &Value, x: Value) -> Result<Value> {
     let mut a = [x];
@@ -238,6 +296,23 @@ fn range_step(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     if range_done(cur, end, step) {
         return Ok(Value::Nil);
     }
+    // A finite range is chunked, as Clojure's `LongRange` (CADR-0175); `(range)` is not, nor is
+    // a step of 0, which Clojure makes a `Repeat` (realised one item at a time).
+    if let Some(e) = end.filter(|_| step != 0) {
+        let left = (e as i128 - cur as i128 + step as i128 - step.signum() as i128) / step as i128;
+        mem::check(CELL)?;
+        let mut items = mem::with_capacity(left.clamp(1, CHUNK as i128) as usize)?;
+        let mut c = cur;
+        loop {
+            items.push(Value::Int(c));
+            let next = c.checked_add(step).filter(|n| !range_done(*n, end, step));
+            match next {
+                Some(n) if items.len() < CHUNK => c = n,
+                Some(n) => return Value::chunk(items, range_cell(n, end, step)?),
+                None => return Value::chunk(items, Value::Nil),
+            }
+        }
+    }
     // `rest` is `nil` when the next value is past the end (or past `i64`): one cell fewer.
     let rest = match cur.checked_add(step) {
         Some(next) if !range_done(next, end, step) => range_cell(next, end, step)?,
@@ -273,7 +348,22 @@ fn map_step(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let [f, coll] = args else {
         return Err(arity_err("map", args.len()));
     };
-    let Some((x, r)) = head(cx, coll)? else {
+    let s = seq::seq(cx, coll)?;
+    // A chunked input gives a chunked output: `f` runs on the whole run (CADR-0175).
+    if let Some(run) = run_of(&s)? {
+        mem::check(CELL)?;
+        let mut ys = mem::with_capacity(run.to - run.from)?;
+        for x in run.items() {
+            cx.step()?;
+            ys.push(call1(cx, f, x.clone())?);
+        }
+        let tail = match run.after {
+            Value::Nil => Value::Nil,
+            after => lazy2(N_MAP, f.clone(), after)?,
+        };
+        return Value::chunk(ys, tail);
+    }
+    let Some((x, r)) = head(cx, &s)? else {
         return Ok(Value::Nil);
     };
     let y = call1(cx, f, x)?;
@@ -336,6 +426,30 @@ fn filter_run(cx: &mut Cx<'_>, pred: &Value, cur: &mut Value) -> Result<Value> {
         let s = seq::seq(cx, cur)?;
         if matches!(s, Value::Nil) {
             return Ok(Value::Nil);
+        }
+        // A chunked input: test the whole run, keep a chunk of what passed (CADR-0175). `cur`
+        // moves only past a run that is done, so an error restarts at this run.
+        if let Some(run) = run_of(&s)? {
+            let mut kept: Vec<Value> = Vec::new();
+            for x in run.items() {
+                cx.step()?;
+                if truthy(&call1(cx, pred, x.clone())?) {
+                    if kept.is_empty() {
+                        mem::reserve_exact(&mut kept, run.to - run.from)?;
+                    }
+                    kept.push(x.clone());
+                }
+            }
+            if kept.is_empty() {
+                *cur = run.after;
+                continue;
+            }
+            let tail = match run.after {
+                Value::Nil => Value::Nil,
+                after => lazy2(N_FILTER, pred.clone(), boxed(after)?)?,
+            };
+            *cur = s;
+            return Value::chunk(kept, tail);
         }
         let x = seq::first(cx, &s)?;
         let keep = call1(cx, pred, x.clone())?;

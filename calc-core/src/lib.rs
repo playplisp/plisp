@@ -25,6 +25,7 @@ pub mod eval;
 pub mod eval_service;
 pub mod expand;
 pub mod forms;
+pub(crate) mod hashidx;
 pub mod image;
 pub mod install;
 pub mod keys;

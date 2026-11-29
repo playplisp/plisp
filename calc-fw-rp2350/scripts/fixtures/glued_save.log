@@ -1,0 +1,15 @@
+# `SAVE 3 cccccccc` was complete, but its line end was lost and BOOT follows on the same line.
+# It is kept as that line (acked 3), so LOAD 2 is a rollback. Expect pull 1 FAIL: rollback, pull 2 PASS, exit 1.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+SAVE+ 2
+SAVE 2 bbbbbbbb
+SAVE+ 3
+SAVE 3 ccccccccBOOT
+LOAD 2 bbbbbbbb
+WEAK 0 8 322
+BOOT
+LOAD 2 bbbbbbbb
+WEAK 0 8 322

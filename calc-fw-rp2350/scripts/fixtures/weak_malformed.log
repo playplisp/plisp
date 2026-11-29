@@ -1,0 +1,15 @@
+# Malformed WEAK lines: boot 2 has a cut one ("WEAK 1 8", warned, ignored), boot 3 has k > m
+# (warned, ignored). Both boots also get the missing-WEAK warning. Verdicts PASS, exit 0.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+BOOT
+LOAD 1 9e3779b1
+WEAK 1 8
+BOOT
+LOAD 1 9e3779b1
+WEAK 9 8 322
+BOOT
+LOAD 1 9e3779b1
+WEAK 0 8 322

@@ -1,0 +1,16 @@
+# Pull 2: 3 is in flight, but LOAD says 4 (a state that was never started). Expect PASS, FAIL: newer, PASS.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362
+SAVE+ 3
+BOOT
+LOAD 4 78dde6c4
+SAVE+ 5
+SAVE 5 17156075
+BOOT
+LOAD 5 17156075

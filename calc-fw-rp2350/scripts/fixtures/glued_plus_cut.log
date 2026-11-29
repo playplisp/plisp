@@ -1,0 +1,34 @@
+# `SAVE+ 1` is cut from `SAVE+ 12` and glued to BOOT. Expected next SAVE+ is 12, so the prefix
+# "SAVE+ 1" is dropped as cut: no false out-of-order FAIL. Expect PASS, PASS, exit 0.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+SAVE+ 2
+SAVE 2 bbbbbbbb
+SAVE+ 3
+SAVE 3 cccccccc
+SAVE+ 4
+SAVE 4 dddddddd
+SAVE+ 5
+SAVE 5 eeeeeeee
+SAVE+ 6
+SAVE 6 ffffffff
+SAVE+ 7
+SAVE 7 11111111
+SAVE+ 8
+SAVE 8 22222222
+SAVE+ 9
+SAVE 9 33333333
+SAVE+ 10
+SAVE 10 44444444
+SAVE+ 11
+SAVE 11 55555555
+SAVE+ 1BOOT
+LOAD 11 55555555
+WEAK 0 8 322
+SAVE+ 12
+SAVE 12 66666666
+BOOT
+LOAD 12 66666666
+WEAK 0 8 322

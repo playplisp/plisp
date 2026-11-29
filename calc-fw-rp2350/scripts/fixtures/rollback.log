@@ -1,0 +1,21 @@
+# Pull 2 restores 3 after 4 was acked: a rollback. Expect PASS, FAIL: rollback, PASS.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+SAVE+ 3
+SAVE 3 daa66d13
+BOOT
+LOAD 3 daa66d13
+SAVE+ 4
+SAVE 4 78dde6c4
+BOOT
+LOAD 3 daa66d13
+SAVE+ 4
+SAVE 4 78dde6c4
+SAVE+ 5
+SAVE 5 17156075
+BOOT
+LOAD 5 17156075

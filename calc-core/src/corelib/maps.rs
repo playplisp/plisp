@@ -3,10 +3,11 @@
 //! T10.
 //!
 //! A map is its entries in insertion order (S-005, CADR-0024): `assoc` of an existing key keeps
-//! its place, `dissoc` then `assoc` puts the key at the end. Every change copies the entry vector
-//! (copy-on-write). The vector is reserved through `mem` before it is filled. A lookup is a
-//! linear `equiv` scan that counts one eval step per entry looked at (so cancel and the low-memory
-//! flag stop a scan of a large map). A key that is a collection is realised first (`realize_all`),
+//! its place, `dissoc` then `assoc` puts the key at the end. A change copies the entry vector
+//! (copy-on-write) unless nothing else holds the map. The vector is reserved through `mem` before
+//! it is filled. A lookup goes through the hash index past 8 entries (CADR-0175) and is a linear
+//! `equiv` scan up to 8; either counts one eval step per key compared (so cancel and the
+//! low-memory flag stop a long lookup). A key that is a collection is realised first (`realize_all`),
 //! so a lazy key compares by value, as in Clojure; the keys a map stores were realised when they
 //! went in. Nothing here recurses: the `*-in` functions walk their path in a loop and rebuild the
 //! path in a second loop, and the only call back into `cx` is `cx.call` (`update`, `update-in`),
@@ -15,7 +16,7 @@ use super::coll::to_index;
 use super::{CoreFn, arity_err};
 use crate::eval::Cx;
 use crate::seq::{self, type_name};
-use crate::value::Gc;
+use crate::value::{Gc, MapData, SetData};
 use crate::{Error, Result, Value, mem};
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -96,34 +97,21 @@ pub(super) fn prep_key(cx: &mut Cx<'_>, k: &Value) -> Result<()> {
     }
 }
 
-/// The index of the first entry whose key is `key` (already prepared). One step per entry when
-/// `cx` is given.
-pub(super) fn find_entry(
-    mut cx: Option<&mut Cx<'_>>,
-    entries: &[(Value, Value)],
-    key: &Value,
-) -> Result<Option<usize>> {
-    for (i, (k, _)) in entries.iter().enumerate() {
-        if let Some(c) = cx.as_mut() {
-            c.step()?;
-        }
-        if k.try_equiv(key)? {
-            return Ok(Some(i));
-        }
+/// The position of `key` (prepared) in a map, through its index past 8 entries (CADR-0175). One
+/// step per key compared when `cx` is given.
+pub(super) fn find_entry(cx: Option<&mut Cx<'_>>, m: &MapData, key: &Value) -> Result<Option<usize>> {
+    match cx {
+        Some(c) => m.find(key, &mut || c.step()),
+        None => m.find(key, &mut || Ok(())),
     }
-    Ok(None)
 }
 
-pub(super) fn find_item(mut cx: Option<&mut Cx<'_>>, items: &[Value], key: &Value) -> Result<Option<usize>> {
-    for (i, k) in items.iter().enumerate() {
-        if let Some(c) = cx.as_mut() {
-            c.step()?;
-        }
-        if k.try_equiv(key)? {
-            return Ok(Some(i));
-        }
+/// `map_find` for a set.
+pub(super) fn find_item(cx: Option<&mut Cx<'_>>, s: &SetData, item: &Value) -> Result<Option<usize>> {
+    match cx {
+        Some(c) => s.find(item, &mut || c.step()),
+        None => s.find(item, &mut || Ok(())),
     }
-    Ok(None)
 }
 
 /// `get` without the not-found default: `None` when the key is absent, or `coll` is not a map,
@@ -131,10 +119,10 @@ pub(super) fn find_item(mut cx: Option<&mut Cx<'_>>, items: &[Value], key: &Valu
 fn lookup_with(mut cx: Option<&mut Cx<'_>>, coll: &Value, key: &Value) -> Result<Option<Value>> {
     Ok(match coll {
         Value::Map(m) => {
-            find_entry(cx.as_deref_mut(), m.entries(), key)?.map(|i| m.entries()[i].1.clone())
+            find_entry(cx.as_deref_mut(), m, key)?.map(|i| m.entries()[i].1.clone())
         }
         Value::Set(s) => {
-            find_item(cx.as_deref_mut(), s.items(), key)?.map(|i| s.items()[i].clone())
+            find_item(cx.as_deref_mut(), s, key)?.map(|i| s.items()[i].clone())
         }
         Value::Vector(s) => match key {
             Value::Int(i) => to_index(*i).and_then(|a| s.items().get(a).cloned()),
@@ -166,22 +154,12 @@ pub fn get(coll: &Value, key: &Value) -> Option<Value> {
 
 // ---- building ------------------------------------------------------------------------------------
 
-/// Set `key` to `val` in an entry vector: replace in place, or append. `key` is prepared.
-fn put(cx: &mut Cx<'_>, out: &mut Vec<(Value, Value)>, key: Value, val: Value) -> Result<()> {
+/// Set `key` to `val` in a map being built: replace in place, or append. `key` is prepared.
+pub(super) fn put(cx: &mut Cx<'_>, out: &mut MapData, key: Value, val: Value) -> Result<()> {
     match find_entry(Some(cx), out, &key)? {
-        Some(i) => out[i].1 = val,
-        None => {
-            mem::reserve(out, 1)?;
-            out.push((key, val));
-        }
+        Some(i) => out.set(i, val),
+        None => out.push(key, val),
     }
-    Ok(())
-}
-
-fn copy_entries(entries: &[(Value, Value)], extra: usize) -> Result<Vec<(Value, Value)>> {
-    let mut out = mem::with_capacity(entries.len().saturating_add(extra))?;
-    out.extend(entries.iter().cloned());
-    Ok(out)
 }
 
 /// `assoc_pairs` on a vector or map that nothing else holds; false if something does. An error may
@@ -209,7 +187,7 @@ pub(super) fn assoc_in_place(cx: &mut Cx<'_>, coll: &mut Value, kvs: &mut [Value
             for kv in kvs.chunks_mut(2) {
                 let (k, v) = (take(&mut kv[0]), take(&mut kv[1]));
                 prep_key(cx, &k)?;
-                match find_entry(Some(cx), m.entries(), &k)? {
+                match find_entry(Some(cx), m, &k)? {
                     Some(i) => m.set(i, v)?,
                     None => m.push(k, v)?,
                 }
@@ -238,15 +216,15 @@ fn assoc_pairs(cx: &mut Cx<'_>, coll: &mut Value, kvs: &mut [Value]) -> Result<V
     match coll {
         Value::Nil | Value::Map(_) => {
             let mut out = match coll {
-                Value::Map(m) => copy_entries(m.entries(), pairs)?,
-                _ => mem::with_capacity(pairs)?,
+                Value::Map(m) => m.copy_with_room(pairs)?,
+                _ => MapData::with_capacity(pairs)?,
             };
             for kv in kvs.chunks_mut(2) {
                 let (k, v) = (take(&mut kv[0]), take(&mut kv[1]));
                 prep_key(cx, &k)?;
                 put(cx, &mut out, k, v)?;
             }
-            super::meta::carry(coll, Value::map(out))
+            super::meta::carry(coll, Ok(out.into_value()))
         }
         Value::Vector(s) => {
             let mut out = mem::with_capacity(s.items().len().saturating_add(pairs))?;
@@ -309,13 +287,13 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match coll {
         Value::Nil => Ok(Value::Nil),
         Value::Map(m) => {
-            let mut out: Option<Vec<(Value, Value)>> = None;
+            let mut out: Option<MapData> = None;
             for k in ks.iter() {
                 prep_key(cx, k)?;
-                let cur: &[(Value, Value)] = out.as_deref().unwrap_or(m.entries());
+                let cur: &MapData = out.as_ref().unwrap_or(m);
                 if let Some(i) = find_entry(Some(cx), cur, k)? {
                     if out.is_none() {
-                        out = Some(copy_entries(m.entries(), 0)?);
+                        out = Some(m.copy_with_room(0)?);
                     }
                     if let Some(v) = out.as_mut() {
                         v.remove(i);
@@ -323,7 +301,7 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                 }
             }
             match out {
-                Some(v) => super::meta::carry(coll, Value::map(v)),
+                Some(v) => super::meta::carry(coll, Ok(v.into_value())),
                 None => Ok(take(coll)),
             }
         }
@@ -343,7 +321,7 @@ fn update(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let (head, rest) = args.split_at_mut(1);
     if let Value::Map(g) = &mut head[0]
         && let Some(m) = Gc::get_mut(g)
-        && let Some(i) = find_entry(Some(cx), m.entries(), &rest[0])?
+        && let Some(i) = find_entry(Some(cx), m, &rest[0])?
     {
         let cur = m.lend(i);
         let was = cur.depth();
@@ -373,9 +351,9 @@ fn merge(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     if args.iter().all(|a| matches!(a, Value::Nil)) {
         return Ok(Value::Nil);
     }
-    let mut out: Vec<(Value, Value)> = match &args[0] {
-        Value::Map(m) => copy_entries(m.entries(), 0)?,
-        Value::Nil => Vec::new(),
+    let mut out: MapData = match &args[0] {
+        Value::Map(m) => m.copy_with_room(0)?,
+        Value::Nil => MapData::with_capacity(0)?,
         other => return cast(other, "clojure.lang.IPersistentMap"),
     };
     for a in args[1..].iter() {
@@ -395,7 +373,7 @@ fn merge(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             other => return cast(other, "java.util.Map$Entry"),
         }
     }
-    super::meta::carry(&args[0], Value::map(out))
+    super::meta::carry(&args[0], Ok(out.into_value()))
 }
 
 /// The entries of a map-like argument as keys or values (`which` 0 or 1).
@@ -450,7 +428,7 @@ fn select_keys(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         return Err(arity_err("select-keys", args.len()));
     };
     let keys = seq::to_vec(cx, take(ks))?;
-    let mut out: Vec<(Value, Value)> = Vec::new();
+    let mut out = MapData::with_capacity(0)?;
     for k in keys {
         match &*m {
             Value::Nil => {}
@@ -462,7 +440,7 @@ fn select_keys(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             other => return cast(other, "clojure.lang.IPersistentMap"),
         }
     }
-    super::meta::carry(m, Value::map(out))
+    super::meta::carry(m, Ok(out.into_value()))
 }
 
 /// `(get-in m ks)`, `(get-in m ks default)`.
@@ -554,13 +532,13 @@ fn hash_map(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         let k = crate::print(&args[args.len() - 1]);
         return err(format!("No value supplied for key: {k}"));
     }
-    let mut out: Vec<(Value, Value)> = mem::with_capacity(args.len() / 2)?;
+    let mut out = MapData::with_capacity(args.len() / 2)?;
     for kv in args.chunks_mut(2) {
         let (k, v) = (take(&mut kv[0]), take(&mut kv[1]));
         prep_key(cx, &k)?;
         put(cx, &mut out, k, v)?;
     }
-    Value::map(out)
+    Ok(out.into_value())
 }
 
 /// The callable-data hook: `cx.call` and list evaluation send Keyword, Map and Set heads here.

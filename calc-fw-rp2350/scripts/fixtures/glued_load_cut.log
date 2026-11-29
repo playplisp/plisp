@@ -1,0 +1,13 @@
+# A LOAD cut before its full crc, glued to the next BOOT (`LOAD 1 aaBOOT`): dropped as cut, so
+# pull 2 has no LOAD. Expect PASS, FAIL: missing LOAD, PASS; exit 1.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+BOOT
+LOAD 1 aaaaaaaa
+WEAK 0 8 322
+BOOT
+LOAD 1 aaBOOT
+LOAD 1 aaaaaaaa
+WEAK 0 8 322

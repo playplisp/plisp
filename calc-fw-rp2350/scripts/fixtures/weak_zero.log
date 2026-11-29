@@ -1,0 +1,16 @@
+# Weak-bit check: k = 0 on every boot. All PASS, exit 0, "no weak bits seen", no warnings.
+BOOT
+LOAD 0 00000000
+WEAK 0 8 322
+SAVE+ 1
+SAVE 1 9e3779b1
+BOOT
+LOAD 1 9e3779b1
+WEAK 0 8 322
+SAVE+ 2
+BOOT
+LOAD 2 3c6ef362
+WEAK 0 8 322
+BOOT
+LOAD 2 3c6ef362
+WEAK 0 8 322

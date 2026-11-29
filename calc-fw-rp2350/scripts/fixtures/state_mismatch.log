@@ -1,0 +1,15 @@
+# The firmware says the restored state is not the state of its counter (pull 1). The LOAD itself
+# is fine. Expect pull 1 FAIL: saved state does not match its counter, pull 2 PASS, exit 1.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+SAVE+ 2
+SAVE 2 bbbbbbbb
+BOOT
+LOAD 2 bbbbbbbb
+!! saved state is not the state of counter 2
+WEAK 0 8 322
+BOOT
+LOAD 2 bbbbbbbb
+WEAK 0 8 322

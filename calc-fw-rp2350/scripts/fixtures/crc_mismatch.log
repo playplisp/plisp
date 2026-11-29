@@ -1,0 +1,15 @@
+# Pull 2: LOAD 3 is the acked n but its crc differs from the acked one. Expect PASS, FAIL: crc mismatch, PASS.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362
+SAVE+ 3
+SAVE 3 daa66d13
+BOOT
+LOAD 3 deadbeef
+BOOT
+LOAD 3 deadbeef

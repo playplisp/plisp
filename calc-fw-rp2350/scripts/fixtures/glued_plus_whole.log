@@ -1,0 +1,11 @@
+# A whole `SAVE+ 12` glued to BOOT: 12 is the expected next n, so it is kept (in flight), and
+# LOAD 12 with another crc is a PASS. Expect PASS, PASS, exit 0, one mid-save pull.
+BOOT
+LOAD 11 55555555
+WEAK 0 8 322
+SAVE+ 12BOOT
+LOAD 12 66666666
+WEAK 0 8 322
+BOOT
+LOAD 12 66666666
+WEAK 0 8 322

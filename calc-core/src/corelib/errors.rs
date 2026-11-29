@@ -83,7 +83,7 @@ fn ex(v: &Value) -> Option<&Ex> {
     match v {
         Value::Obj(o) => match &**o {
             Obj::Ex(e) => Some(e),
-            Obj::Regex(_) | Obj::Place(_) => None,
+            Obj::Regex(_) | Obj::Place(_) | Obj::Chunk(_) => None,
         },
         _ => None,
     }

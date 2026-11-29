@@ -1,0 +1,21 @@
+# After LOAD 2 the first SAVE+ is 5, not 3: FAIL SAVE+ order on pull 2 only, exit 1. Also boot 1:
+# the first SAVE+ after LOAD none is 1 (fine).
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+SAVE+ 2
+SAVE 2 bbbbbbbb
+BOOT
+LOAD 2 bbbbbbbb
+WEAK 0 8 322
+SAVE+ 3
+SAVE 3 cccccccc
+BOOT
+LOAD 3 cccccccc
+WEAK 0 8 322
+SAVE+ 5
+SAVE 5 dddddddd
+BOOT
+LOAD 5 dddddddd
+WEAK 0 8 322

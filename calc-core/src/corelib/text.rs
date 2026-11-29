@@ -117,7 +117,7 @@ fn str_fn(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                             r.source().into()
                         }
                         Obj::Ex(e) => super::errors::describe(cx, e)?,
-                        Obj::Place(_) => printed(cx, other)?,
+                        Obj::Place(_) | Obj::Chunk(_) => printed(cx, other)?,
                     },
                     other => printed(cx, other)?,
                 };

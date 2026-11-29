@@ -386,6 +386,8 @@ fn state_of(v: Value) -> Result<LazyState> {
         Value::Map(m) => m.entries().is_empty(),
         Value::Set(s) => s.items().is_empty(),
         Value::Str(s) => s.is_empty(),
+        // A step's chunk (CADR-0175), never empty.
+        Value::Obj(_) if v.as_chunk().is_some() => false,
         _ => return Err(seq::not_seqable(&v)),
     };
     Ok(if empty {

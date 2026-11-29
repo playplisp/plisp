@@ -158,7 +158,7 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             let Value::Map(g) = &mut *held else {
                 return wrong(held, "ITransientMap");
             };
-            let at = maps::find_entry(Some(cx), g.entries(), k)?;
+            let at = maps::find_entry(Some(cx), g, k)?;
             if let (Some(i), Some(m)) = (at, Gc::get_mut(g)) {
                 m.remove(i);
             }
@@ -181,7 +181,7 @@ fn disj(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             let Value::Set(g) = &mut *held else {
                 return wrong(held, "ITransientSet");
             };
-            let at = maps::find_item(Some(cx), g.items(), k)?;
+            let at = maps::find_item(Some(cx), g, k)?;
             if let (Some(i), Some(s)) = (at, Gc::get_mut(g)) {
                 s.remove(i);
             }

@@ -1,0 +1,11 @@
+# Pull 1: SAVE+ 1 in flight, nothing ever acked, LOAD none: allowed. Mid-save yes.
+# Expect PASS (mid), PASS (LOAD 1) after a clean save.
+BOOT
+LOAD none
+SAVE+ 1
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+BOOT
+LOAD 1 9e3779b1

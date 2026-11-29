@@ -26,7 +26,7 @@ pub fn as_regex(v: &Value) -> Option<&Regex> {
     match v {
         Value::Obj(o) => match &**o {
             Obj::Regex(r) => Some(r),
-            Obj::Ex(_) | Obj::Place(_) => None,
+            Obj::Ex(_) | Obj::Place(_) | Obj::Chunk(_) => None,
         },
         _ => None,
     }

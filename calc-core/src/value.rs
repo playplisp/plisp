@@ -1,5 +1,6 @@
 //! Shared data shapes. Contract: docs/CONTRACTS.md §1 and §11.1 (bullet 2). Lead-owned: add or
 //! change variants only via a contract change.
+use crate::hashidx::{self, Index};
 use crate::{Error, Result};
 use alloc::boxed::Box;
 use alloc::string::{String, ToString};
@@ -566,6 +567,30 @@ pub enum Obj {
     Regex(crate::regex::Regex),
     /// A volatile or a delay (CORE-7 B5).
     Place(Place),
+    /// A chunk of a chunked seq (CADR-0175). Only ever the `coll` of an `At` cell: no program
+    /// sees it as a value.
+    Chunk(Chunk),
+}
+
+/// The most items in one chunk, as Clojure's chunked seqs.
+pub const CHUNK: usize = 32;
+
+/// Up to `CHUNK` realised items, then the rest of the seq (`nil` or a lazy seq). The cell
+/// `At { coll: <chunk>, at }` is the seq of `items[at..]` followed by `rest` (CADR-0175): a walk
+/// reads the items with no allocation, and `range`, `map` and `filter` make one chunk per 32 items
+/// instead of a cons cell and a pending cell per item. Never empty.
+#[derive(Debug)]
+pub struct Chunk {
+    pub(crate) items: Vec<Value>,
+    pub(crate) rest: Value,
+}
+
+impl Drop for Chunk {
+    fn drop(&mut self) {
+        while let Some(v) = take_slot(&mut self.rest).or_else(|| self.items.pop()) {
+            dismantle(v);
+        }
+    }
 }
 
 /// A volatile or a delay: one slot, as an atom has. A volatile's slot is its value. A delay's slot
@@ -611,13 +636,14 @@ const _: () = assert!(core::mem::size_of::<Value>() <= 16);
 // The heap objects of the batch 1 types on thumbv8m (CLJ1-T1, measured 2026-11-20). A lazy cell
 // is 40 B + 8 B of `Rc` counts = 48 B (gc-memo §2 estimated 44–48 B): the `RefCell` flag, padding
 // to 8, and `LazyState` (two `Value`s; the discriminant sits in a `Value` niche). A map or set is
-// its `Vec` (12 B), the cached depth and the metadata pointer (CADR-0167).
+// its `Vec` (12 B), the cached depth, the metadata pointer (CADR-0167) and the index pointer
+// (CADR-0175; null up to 8 entries).
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(core::mem::size_of::<LazySeq>() == 40);
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::size_of::<MapData>() == 20);
+const _: () = assert!(core::mem::size_of::<MapData>() == 24);
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::size_of::<SetData>() == 20);
+const _: () = assert!(core::mem::size_of::<SetData>() == 24);
 
 /// The metadata of a collection or fn (CADR-0167): a map, or `None`. 4 B on the device.
 pub type Meta = Option<Gc<MapData>>;
@@ -636,13 +662,17 @@ fn copy_vec<T: Clone>(v: &[T]) -> Result<Vec<T>> {
 }
 
 /// A map's entries, in insertion order, plus their cached nesting depth. Copy-on-write: `assoc`
-/// and `dissoc` build a new `MapData` (S-005). Lookup is a linear `equiv` scan.
+/// and `dissoc` on a shared map build a new `MapData` (S-005); on a map nothing else holds they
+/// change it in place. Past 8 entries a hash index finds a key (CADR-0175, `hashidx`); up to 8,
+/// lookup is a scan.
 #[derive(Debug)]
 pub struct MapData {
     entries: Vec<(Value, Value)>,
     depth: usize,
     /// The metadata (CADR-0167), `None` for none.
     meta: Meta,
+    /// Where each key is, past 8 entries (CADR-0175).
+    index: Option<Box<Index>>,
 }
 
 impl MapData {
@@ -651,11 +681,40 @@ impl MapData {
         &self.entries
     }
 
+    /// An empty map with room for `n` entries, to build with `push` and `into_value`.
+    pub(crate) fn with_capacity(n: usize) -> Result<MapData> {
+        Ok(MapData { entries: crate::mem::with_capacity(n)?, depth: 1, meta: None, index: None })
+    }
+
+    /// The map value. Its depth is already checked by `push`.
+    pub(crate) fn into_value(self) -> Value {
+        Value::Map(Gc::new(self))
+    }
+
+    /// The position of `key` (prepared: realised), through the index when there is one. `step`
+    /// runs once per key compared.
+    pub(crate) fn find(&self, key: &Value, step: &mut dyn FnMut() -> Result<()>) -> Result<Option<usize>> {
+        hashidx::find(self.index.as_deref(), &self.entries[..], key, step)
+    }
+
+    /// A copy with room for `extra` more entries, its room reserved through `mem` first.
+    pub(crate) fn copy_with_room(&self, extra: usize) -> Result<MapData> {
+        let mut entries = crate::mem::with_capacity(self.entries.len().saturating_add(extra))?;
+        entries.extend_from_slice(&self.entries);
+        Ok(MapData {
+            entries,
+            depth: self.depth,
+            meta: self.meta.clone(),
+            index: self.index.as_ref().map(|t| t.copy()).transpose()?,
+        })
+    }
+
     fn copy(&self) -> Result<MapData> {
         Ok(MapData {
             entries: copy_vec(&self.entries)?,
             depth: self.depth,
             meta: self.meta.clone(),
+            index: self.index.as_ref().map(|t| t.copy()).transpose()?,
         })
     }
 
@@ -696,6 +755,11 @@ impl MapData {
         let d = fits_in(&k)?.max(fits_in(&v)?);
         room(&mut self.entries)?;
         self.entries.push((k, v));
+        if let Err(e) = Index::added(&mut self.index, &self.entries[..], self.entries.len() - 1) {
+            // No room for the index: the entry goes too, so the map stays as it was.
+            self.entries.pop();
+            return Err(e);
+        }
         self.depth = self.depth.max(d);
         Ok(())
     }
@@ -703,6 +767,7 @@ impl MapData {
     /// Remove entry `i`, under the same rule; the others keep their order.
     pub(crate) fn remove(&mut self, i: usize) {
         let (k, v) = self.entries.remove(i);
+        Index::removed(&mut self.index, self.entries.len(), i);
         if 1 + k.depth().max(v.depth()) == self.depth {
             let deepest = self.entries.iter().map(|(k, v)| k.depth().max(v.depth())).max();
             self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(&self.meta));
@@ -717,6 +782,8 @@ pub struct SetData {
     depth: usize,
     /// The metadata (CADR-0167), `None` for none.
     meta: Meta,
+    /// Where each item is, past 8 items (CADR-0175).
+    index: Option<Box<Index>>,
 }
 
 impl SetData {
@@ -725,11 +792,39 @@ impl SetData {
         &self.items
     }
 
+    /// An empty set with room for `n` items, to build with `push` and `into_value`.
+    pub(crate) fn with_capacity(n: usize) -> Result<SetData> {
+        Ok(SetData { items: crate::mem::with_capacity(n)?, depth: 1, meta: None, index: None })
+    }
+
+    /// The set value. Its depth is already checked by `push`.
+    pub(crate) fn into_value(self) -> Value {
+        Value::Set(Gc::new(self))
+    }
+
+    /// The position of `item` (prepared: realised), through the index when there is one.
+    pub(crate) fn find(&self, item: &Value, step: &mut dyn FnMut() -> Result<()>) -> Result<Option<usize>> {
+        hashidx::find(self.index.as_deref(), &self.items[..], item, step)
+    }
+
+    /// A copy with room for `extra` more items.
+    pub(crate) fn copy_with_room(&self, extra: usize) -> Result<SetData> {
+        let mut items = crate::mem::with_capacity(self.items.len().saturating_add(extra))?;
+        items.extend_from_slice(&self.items);
+        Ok(SetData {
+            items,
+            depth: self.depth,
+            meta: self.meta.clone(),
+            index: self.index.as_ref().map(|t| t.copy()).transpose()?,
+        })
+    }
+
     fn copy(&self) -> Result<SetData> {
         Ok(SetData {
             items: copy_vec(&self.items)?,
             depth: self.depth,
             meta: self.meta.clone(),
+            index: self.index.as_ref().map(|t| t.copy()).transpose()?,
         })
     }
 
@@ -738,6 +833,10 @@ impl SetData {
         let d = fits_in(&v)?;
         room(&mut self.items)?;
         self.items.push(v);
+        if let Err(e) = Index::added(&mut self.index, &self.items[..], self.items.len() - 1) {
+            self.items.pop();
+            return Err(e);
+        }
         self.depth = self.depth.max(d);
         Ok(())
     }
@@ -745,6 +844,7 @@ impl SetData {
     /// Remove item `i`, under the same rule; the others keep their order.
     pub(crate) fn remove(&mut self, i: usize) {
         let v = self.items.remove(i);
+        Index::removed(&mut self.index, self.items.len(), i);
         if 1 + v.depth() == self.depth {
             self.depth = (1 + self.items.iter().map(Value::depth).max().unwrap_or(0))
                 .max(meta_depth(&self.meta));
@@ -1025,6 +1125,8 @@ fn take_child(v: &mut Value) -> Option<Value> {
             Obj::Ex(e) => take_slot(&mut e.data).or_else(|| take_slot(&mut e.cause)),
             Obj::Regex(_) => None,
             Obj::Place(pl) => take_slot(pl.slot.get_mut()),
+            // `rest` first, so the hole is always `rest` (`fill_hole`).
+            Obj::Chunk(c) => take_slot(&mut c.rest).or_else(|| c.items.pop()),
         },
         _ => None,
     }
@@ -1048,6 +1150,7 @@ fn exhausted(v: &mut Value) -> bool {
         Value::Obj(rc) => match Gc::get_mut(rc) {
             Some(Obj::Ex(e)) => matches!((&e.data, &e.cause), (Value::Nil, Value::Nil)),
             Some(Obj::Place(pl)) => matches!(pl.slot.get_mut(), Value::Nil),
+            Some(Obj::Chunk(c)) => c.items.is_empty() && matches!(c.rest, Value::Nil),
             _ => true,
         },
         _ => true,
@@ -1106,6 +1209,7 @@ fn fill_hole(v: &mut Value, p: Value) -> core::result::Result<(), Value> {
         Value::Obj(rc) => match Gc::get_mut(rc) {
             Some(Obj::Ex(e)) => put(&mut e.data, p),
             Some(Obj::Place(pl)) => put(pl.slot.get_mut(), p),
+            Some(Obj::Chunk(c)) => put(&mut c.rest, p),
             _ => Err(p),
         },
         _ => Err(p),
@@ -1588,10 +1692,12 @@ impl Value {
         if deepest >= MAX_VALUE_DEPTH {
             return Err(too_deep());
         }
+        let index = Index::build(&entries[..])?;
         Ok(Value::Map(Gc::new(MapData {
             entries,
             depth: 1 + deepest,
             meta: None,
+            index,
         })))
     }
 
@@ -1603,10 +1709,12 @@ impl Value {
         if deepest >= MAX_VALUE_DEPTH {
             return Err(too_deep());
         }
+        let index = Index::build(&items[..])?;
         Ok(Value::Set(Gc::new(SetData {
             items,
             depth: 1 + deepest,
             meta: None,
+            index,
         })))
     }
 
@@ -1638,6 +1746,28 @@ impl Value {
         Value::Lazy(Gc::new(LazySeq {
             cell: RefCell::new(LazyState::At { coll, at }),
         }))
+    }
+
+    /// A chunk (CADR-0175): `items` (not empty, at most `CHUNK`), then `rest` (`nil` or a lazy
+    /// seq). The value is only for an `At` cell's `coll` (`lazy::settle` makes that cell from a
+    /// step's result). Refuses an item as deep as `MAX_VALUE_DEPTH`, as `cons` does.
+    pub(crate) fn chunk(items: Vec<Value>, rest: Value) -> Result<Value> {
+        debug_assert!(!items.is_empty() && items.len() <= CHUNK);
+        if items.iter().any(|v| v.depth() >= MAX_VALUE_DEPTH) {
+            return Err(too_deep());
+        }
+        Ok(Value::Obj(Gc::new(Obj::Chunk(Chunk { items, rest }))))
+    }
+
+    /// The chunk this value is, if it is one.
+    pub(crate) fn as_chunk(&self) -> Option<&Chunk> {
+        match self {
+            Value::Obj(o) => match &**o {
+                Obj::Chunk(c) => Some(c),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }
 
@@ -2021,6 +2151,140 @@ impl Value {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// `hash_key`: the hash of the map and set index (CADR-0175, `hashidx`). It agrees with
+// `try_equiv`: two values that are `=` have the same hash. So numbers hash by category (an `Int`
+// and the `BigInt` of the same value alike), lists, vectors and realised seqs by their items in
+// order (a map entry as the vector `[k v]`, a string's items as chars), maps and sets by a sum
+// that ignores order, and the values that compare by identity (fns, vars, atoms, objects) by
+// address. It is not Clojure's `hash` (no program can see it), and it never allocates.
+// ---------------------------------------------------------------------------------------------
+
+/// The murmur3 finaliser: spreads every input bit over the output.
+fn fmix(mut h: u32) -> u32 {
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x85eb_ca6b);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0xc2b2_ae35);
+    h ^ (h >> 16)
+}
+
+fn hash_i64(i: i64) -> u32 {
+    fmix(fmix(i as u32 ^ 0x1b87_3593) ^ ((i >> 32) as u32))
+}
+
+fn hash_big(b: &BigInt) -> u32 {
+    if let Ok(i) = i64::try_from(b) {
+        return hash_i64(i);
+    }
+    let mut h = 0x2545_f491 ^ b.sign() as u32;
+    for d in b.iter_u32_digits() {
+        h = fmix(h ^ d);
+    }
+    h
+}
+
+/// FNV-1a over the bytes, from a seed that names the kind (string, keyword, symbol, builtin).
+fn hash_bytes(kind: u32, s: &[u8]) -> u32 {
+    let mut h = 0x811c_9dc5 ^ kind.wrapping_mul(0x9e37_79b9);
+    for b in s {
+        h = (h ^ *b as u32).wrapping_mul(0x0100_0193);
+    }
+    fmix(h)
+}
+
+fn hash_ptr<T: ?Sized>(g: &Gc<T>) -> u32 {
+    let a = Gc::as_ptr(g) as *const u8 as usize as u64;
+    fmix(a as u32 ^ (a >> 32) as u32 ^ 0x5bd1_e995)
+}
+
+/// The seed and the step of an ordered (sequential) hash.
+const SEQ_SEED: u32 = 0x3c6e_f372;
+fn seq_mix(h: u32, x: u32) -> u32 {
+    h.rotate_left(5).wrapping_mul(31).wrapping_add(x)
+}
+fn seq_end(h: u32, n: u32) -> u32 {
+    fmix(h ^ n)
+}
+
+/// The hash of `v` for the index, or `None` when it has none that stays the same: it holds an
+/// unrealised lazy seq (which compares by identity until it is realised) or nests past
+/// `MAX_VALUE_DEPTH`.
+pub(crate) fn hash_key(v: &Value) -> Option<u32> {
+    hash_at(v, 0)
+}
+
+/// The deepest level `hash_at` walks; a deeper key has no hash (the index scans for it). Far
+/// under `MAX_VALUE_DEPTH`, so the walk's Rust stack stays small at any eval depth.
+const HASH_DEPTH: usize = 16;
+
+/// The most items of a list, vector or seq that its hash reads. A prefix hash still agrees with
+/// `=` (equal seqs have equal prefixes), and it ends on a cyclic seq (`(def ones (lazy-seq (cons 1
+/// ones)))`) and stays O(1) for a long one, where no eval step is counted.
+const HASH_ITEMS: u32 = 32;
+
+fn hash_at(v: &Value, depth: usize) -> Option<u32> {
+    use Value::*;
+    if depth > HASH_DEPTH {
+        return None;
+    }
+    Some(match v {
+        Nil => 0x6e69_6c21,
+        Bool(b) => fmix(0x626f_6f6c ^ *b as u32),
+        Char(c) => fmix(0x6368_6172 ^ *c as u32),
+        Int(i) => hash_i64(*i),
+        BigInt(b) => hash_big(b),
+        Ratio(r) => fmix(hash_big(&r.num) ^ hash_big(&r.den).rotate_left(13) ^ 0x7261_7469),
+        Decimal(d) => fmix(hash_big(&d.unscaled) ^ hash_i64(d.scale).rotate_left(7) ^ 0x6465_6369),
+        Str(s) => hash_bytes(1, s.as_bytes()),
+        Keyword(s) => hash_bytes(2, s.as_bytes()),
+        Symbol(s) => hash_bytes(3, s.as_bytes()),
+        Builtin(s) => hash_bytes(4, s.as_bytes()),
+        Map(m) => {
+            let mut h: u32 = 0x6d61_7073;
+            for (k, v) in &m.entries {
+                let e = fmix(hash_at(k, depth + 1)? ^ hash_at(v, depth + 1)?.rotate_left(16));
+                h = h.wrapping_add(e);
+            }
+            fmix(h ^ m.entries.len() as u32)
+        }
+        Set(s) => {
+            let mut h: u32 = 0x7365_7473;
+            for i in &s.items {
+                h = h.wrapping_add(hash_at(i, depth + 1)?);
+            }
+            fmix(h ^ s.items.len() as u32)
+        }
+        List(_) | Vector(_) | Lazy(_) => {
+            let mut walk = Walk { coll: v.clone(), at: 0 };
+            let (mut h, mut n) = (SEQ_SEED, 0u32);
+            loop {
+                let x = match walk.step(depth, &mut NoRealise).ok()? {
+                    Step::End => break,
+                    Step::Unknown => return None,
+                    Step::Item(Item::Val(x)) => hash_at(&x, depth + 1)?,
+                    // As the vector `[k v]`.
+                    Step::Item(Item::Entry(k, v)) => {
+                        let h2 = seq_mix(seq_mix(SEQ_SEED, hash_at(&k, depth + 2)?), hash_at(&v, depth + 2)?);
+                        seq_end(h2, 2)
+                    }
+                    Step::Item(Item::Char(c)) => hash_at(&Value::Char(c), depth + 1)?,
+                };
+                h = seq_mix(h, x);
+                n = n.wrapping_add(1);
+                if n == HASH_ITEMS {
+                    break;
+                }
+            }
+            seq_end(h, n)
+        }
+        Fn(g) => hash_ptr(g),
+        Var(g) => hash_ptr(g),
+        Atom(g) | Transient(g) => hash_ptr(g),
+        Obj(g) => hash_ptr(g),
+    })
+}
+
 /// `=` on two values that the caller hands over, with `r` deciding what a lazy cell does. Two
 /// sequential values are walked from the handles themselves, so the walk is the only holder of
 /// their heads.
@@ -2112,10 +2376,27 @@ fn map_equiv(x: &MapData, y: &MapData, depth: usize, r: &mut dyn Realise) -> Res
     }
     for (k, v) in &x.entries {
         let mut found = None;
-        for (k2, v2) in &y.entries {
-            if equiv_at(k, k2, depth + 1, r)? {
-                found = Some(v2);
-                break;
+        // Through `y`'s index when it can answer. The index compares without realising, and a
+        // lazy key can have a stable hash (its first HASH_ITEMS items) with its tail still
+        // pending, so a miss is only final when `r` does not realise either; otherwise scan.
+        let probe = match &y.index {
+            Some(t) => t.find(&y.entries[..], k, &mut || Ok(()))?,
+            None => hashidx::Probe::Scan,
+        };
+        let probe = match probe {
+            hashidx::Probe::Miss if r.realises() => hashidx::Probe::Scan,
+            p => p,
+        };
+        match probe {
+            hashidx::Probe::Hit(i) => found = Some(&y.entries[i].1),
+            hashidx::Probe::Miss => return Ok(false),
+            hashidx::Probe::Scan => {
+                for (k2, v2) in &y.entries {
+                    if equiv_at(k, k2, depth + 1, r)? {
+                        found = Some(v2);
+                        break;
+                    }
+                }
             }
         }
         match found {
@@ -2132,11 +2413,22 @@ fn set_equiv(x: &SetData, y: &SetData, depth: usize, r: &mut dyn Realise) -> Res
         return Ok(false);
     }
     for i in &x.items {
-        let mut found = false;
-        for j in &y.items {
-            if equiv_at(i, j, depth + 1, r)? {
-                found = true;
-                break;
+        let probe = match &y.index {
+            Some(t) => t.find(&y.items[..], i, &mut || Ok(()))?,
+            None => hashidx::Probe::Scan,
+        };
+        // As in `map_equiv`: a miss of the non-realising index is final only if `r` does not realise.
+        let probe = match probe {
+            hashidx::Probe::Miss if r.realises() => hashidx::Probe::Scan,
+            p => p,
+        };
+        let mut found = matches!(probe, hashidx::Probe::Hit(_));
+        if matches!(probe, hashidx::Probe::Scan) {
+            for j in &y.items {
+                if equiv_at(i, j, depth + 1, r)? {
+                    found = true;
+                    break;
+                }
             }
         }
         if !found {
@@ -2251,6 +2543,16 @@ impl Walk {
                         // realised, and the next turn of the loop reads it (one hop).
                         r.force(l, depth)?;
                     }
+                }
+                // A chunk's items, then its rest (CADR-0175).
+                Value::Obj(_) if coll.as_chunk().is_some() => {
+                    let c = coll.as_chunk().expect("checked");
+                    if let Some(v) = c.items.get(at) {
+                        self.at += 1;
+                        return Ok(Step::Item(Item::Val(v.clone())));
+                    }
+                    self.coll = c.rest.clone();
+                    self.at = 0;
                 }
                 _ => return Ok(Step::Unknown),
             }

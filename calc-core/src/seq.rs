@@ -231,6 +231,7 @@ fn kids(cx: &mut Cx<'_>, v: &Value, atoms: bool) -> Result<Option<Kids>> {
             crate::value::Obj::Ex(e) => Some(Kids::One(Some(e.data.clone()))),
             crate::value::Obj::Regex(_) => None,
             crate::value::Obj::Place(p) => p.slot.try_borrow().ok().map(|x| Kids::One(Some(x.clone()))),
+            crate::value::Obj::Chunk(_) => None,
         },
         _ => None,
     })
@@ -397,6 +398,15 @@ fn uncons(cx: &mut Cx<'_>, coll: &Value, at: usize) -> Result<Option<(Value, Val
                 };
                 (coll, at) = next;
             }
+            // A chunk's items, then its rest (CADR-0175): no allocation per item.
+            Value::Obj(_) if coll.as_chunk().is_some() => {
+                let c = coll.as_chunk().expect("checked");
+                if let Some(v) = c.items.get(at) {
+                    return Ok(Some((v.clone(), coll.clone(), at + 1)));
+                }
+                let rest = c.rest.clone();
+                (coll, at) = (rest, 0);
+            }
             other => return Err(not_seqable(other)),
         }
     }
@@ -413,6 +423,15 @@ fn cursor(cx: &mut Cx<'_>, coll: Value, at: usize, empty_list: bool) -> Result<V
             return if empty_list { Ok(coll) } else { seq(cx, &coll) };
         }
         Value::Lazy(_) => uncons(cx, &coll, at)?.is_none(),
+        // Past a chunk's items, the cursor is its rest.
+        Value::Obj(_) if coll.as_chunk().is_some() => {
+            let c = coll.as_chunk().expect("checked");
+            if at >= c.items.len() {
+                let rest = c.rest.clone();
+                return cursor(cx, rest, 0, empty_list);
+            }
+            false
+        }
         Value::Nil => true,
         Value::List(s) | Value::Vector(s) => at >= s.items().len(),
         Value::Set(s) => at >= s.items().len(),
@@ -461,6 +480,7 @@ pub(crate) fn type_name(v: &Value) -> &'static str {
             crate::value::Obj::Ex(_) => "java.lang.Throwable",
             crate::value::Obj::Place(p) if p.kind.get() == crate::value::PlaceKind::Volatile => "clojure.lang.Volatile",
             crate::value::Obj::Place(_) => "clojure.lang.Delay",
+            crate::value::Obj::Chunk(_) => "clojure.lang.ArrayChunk",
         },
     }
 }

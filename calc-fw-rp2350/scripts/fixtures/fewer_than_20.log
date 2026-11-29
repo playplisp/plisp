@@ -1,0 +1,26 @@
+# 5 pulls, all pass. Default minimum is 20, so exit 1; with --min-pulls 5 exit 0.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362
+SAVE+ 3
+SAVE 3 daa66d13
+BOOT
+LOAD 3 daa66d13
+SAVE+ 4
+SAVE 4 78dde6c4
+SAVE+ 5
+BOOT
+LOAD 4 78dde6c4
+SAVE+ 5
+SAVE 5 17156075
+BOOT
+LOAD 5 17156075
+SAVE+ 6
+SAVE 6 b54cda26
+BOOT
+LOAD 6 b54cda26

@@ -1,0 +1,15 @@
+# Pull 2: no LOAD line after the boot. Expect PASS, FAIL: missing LOAD, PASS.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+SAVE+ 3
+SAVE 3 daa66d13
+BOOT
+LOAD 3 daa66d13
+BOOT
+fw: init
+BOOT
+LOAD 3 daa66d13

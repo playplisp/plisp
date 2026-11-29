@@ -1,0 +1,92 @@
+[package]
+name = "calc-fw-rp2350"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# Host-testable, target-independent code (the flash journal). Test: `cargo test -p calc-fw-rp2350 --lib`.
+[lib]
+name = "calc_fw_rp2350"
+path = "src/lib.rs"
+
+[[bin]]
+name = "calc-fw-rp2350"
+test = false
+bench = false
+
+[dependencies]
+calc-core = { workspace = true }
+calc-device.workspace = true
+# Board profiles (CADR-0053): the display and, later, the pins and capabilities.
+calc-board.workspace = true
+embedded-graphics = "0.8"
+embedded-hal = "1"
+# The NorFlash traits (CADR-0040; contract request WS-INT-1). Already in Cargo.lock through embassy.
+embedded-storage = "0.3"
+embedded-storage-async = "0.4"
+# Sound (CONTRACTS §19.1, §19.13; SND1-T0c adds them, SND1-T12 uses them). The engine is no_std
+# and host-buildable; it lives in a `static_cell::ConstStaticCell` (§19.3), never on a stack.
+calc-audio = { workspace = true }
+static_cell = "2"
+
+# STORE-1 (CADR-0040 decision 6): littlefs2 compiles C through littlefs2-sys, whose build script
+# runs bindgen, so it needs libclang and a C compiler (the tools: WS-FW README, from STORE-1).
+# It is opt-in and host-only, so the default host tests and CI need no C toolchain. Do not make
+# it a plain dev-dependency: then every `cargo test -p calc-fw-rp2350` needs libclang.
+# STORE-1's littlefs2 runs use `--features store1-littlefs`.
+[target.'cfg(not(target_os = "none"))'.dependencies]
+littlefs2 = { version = "0.8", default-features = false, optional = true }
+
+[features]
+# The chip package: exactly one. `rp235xa` (QFN-60, GPIO 0-29) is the Pico 2 and the perfboard.
+# `rp235xb` (QFN-80, GPIO 0-47) is the calc board (CADR-0062); build it with
+# `--no-default-features --features rp235xb`.
+default = ["rp235xa"]
+rp235xa = ["embassy-rp/rp235xa"]
+rp235xb = ["embassy-rp/rp235xb"]
+store1-littlefs = ["dep:littlefs2"]
+fw1-savestorm = [] # FW-1 power-pull test build only (PPL1-T2, docs/plans/fw1-prep.md §2); never in a release
+# CONTRACTS §19.13: play a 1 s 440 Hz pulse and a short song at boot (SND1-T12 implements it).
+sound-selftest = []
+# Bytes on UART RX are key presses: the test aid of FW-1 section 3. Never in a release: RX is on a solder
+# pad of the calc board (ASK-0105), so noise or a probe would type.
+uart-keys = []
+# Sleep while the device is off (`src/sleep.rs`). Opt-in until FW-1 shows that the chip wakes on real
+# silicon: a chip that does not wake has no watchdog, and a probe cannot attach to a dormant chip.
+true-sleep = []
+# WS-FW-2: the perfboard handheld P-CALC-PB1. The NHD-C12864FA (ST7565R) on SPI0 GP2/GP3, A0 GP4,
+# CS1B GP5, /RES GP28, at 128x64 (`src/pb1.rs`). Without it the build is the SSD1306 128x32 board.
+board-pb1 = []
+# The perfboard handheld with two wheels (ASK-0090): the keys on a TCA8418, pins from
+# `calc_board::PB1_TWO_WHEELS`.
+board-pb1-two-wheels = ["board-pb1"]
+# WS-FW-2: the display test build for the perfboard (PANEL-TEST.md). Test image and contrast cycle
+# only; never touches the flash store.
+panel-test = ["board-pb1"]
+
+# STORE-1 host harness only. embassy-futures (already in Cargo.lock) gives `block_on` to drive
+# sequential-storage's async API on the host.
+[dev-dependencies]
+sequential-storage = "8"
+embassy-futures = "0.1"
+
+# Everything that only builds for the microcontroller: absent on the host so `--lib` tests run there.
+[target.'cfg(target_os = "none")'.dependencies]
+# The store of record (CADR-0040). tinyrlibc gives the string functions that lfs.c needs, so no C
+# library is linked.
+littlefs2 = { version = "0.8", default-features = false }
+littlefs2-sys = { version = "0.4", features = ["tinyrlibc"] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "executor-interrupt"] }
+embassy-rp = { version = "0.10", features = ["time-driver", "critical-section-impl", "unstable-pac"] }
+embassy-time = "0.5"
+embassy-sync = "0.8"
+embassy-futures = "0.1"
+cortex-m = { workspace = true }
+cortex-m-rt = { workspace = true }
+embedded-alloc = { workspace = true }
+ssd1306 = "0.10"
+embedded-hal-nb = "1"
+critical-section = "1"
+# PIO programs (`pio::pio_asm!`) for the I2S output (CONTRACTS §19.13, SND1-T12). embassy-rp's own
+# PIO driver (`embassy_rp::pio`, `pio_programs::i2s`) uses this same crate; already in Cargo.lock.
+pio = "0.3"

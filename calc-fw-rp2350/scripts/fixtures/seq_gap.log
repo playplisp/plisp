@@ -1,0 +1,17 @@
+# SAVE+ 4 follows SAVE+ 2 inside one boot (a lost line, or a skipped save): FAIL SAVE+ order, exit 1.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+SAVE+ 2
+SAVE 2 bbbbbbbb
+SAVE+ 4
+SAVE 4 cccccccc
+BOOT
+LOAD 4 cccccccc
+WEAK 0 8 322
+SAVE+ 5
+SAVE 5 dddddddd
+BOOT
+LOAD 5 dddddddd
+WEAK 0 8 322

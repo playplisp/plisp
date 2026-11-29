@@ -1,0 +1,2 @@
+# UART log fixtures: keep their bytes as written (crlf.log must keep its \r\n line ends).
+*.log -text

@@ -1,0 +1,17 @@
+# Weak-bit check: boot 3 reads 2 of 8 differing (k = 2). Still all PASS, exit 0.
+# Expect weak column per pull: 0/8, 2/8, 0/8 (boot 1 has LOAD none); summary: 1 boot with k > 0, largest k 2.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+BOOT
+LOAD 1 9e3779b1
+WEAK 0 8 322
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362
+WEAK 2 8 3522
+BOOT
+LOAD 2 3c6ef362
+WEAK 0 8 10022

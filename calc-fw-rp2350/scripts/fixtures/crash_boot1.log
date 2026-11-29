@@ -1,0 +1,13 @@
+# A CRASH on boot 1: the run started after a crash. Every pull PASSes, but exit is 1 and the summary
+# says: boot 1: CRASH watchdog: the run started after a crash; send the log back.
+BOOT
+CRASH watchdog
+LOAD none
+SAVE+ 1
+SAVE 1 aaaaaaaa
+BOOT
+LOAD 1 aaaaaaaa
+WEAK 0 8 322
+BOOT
+LOAD 1 aaaaaaaa
+WEAK 0 8 322

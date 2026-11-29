@@ -1,4 +1,4 @@
-# Tests every push; a tag v* builds the plisp downloads as a draft release.
+# Tests every push on Linux; a tag v* builds the plisp downloads (Linux, Windows) and publishes a release.
 name: build
 on:
   push:
@@ -13,12 +13,10 @@ jobs:
   build:
     strategy:
       fail-fast: false
+      # A push or pull request tests on Linux only (cheapest minutes); a v* tag also builds
+      # Windows. Mac builds are left out until wanted: their minutes cost ten times Linux.
       matrix:
-        include:
-          - { os: ubuntu-latest, name: plisp-linux-x64 }
-          - { os: macos-latest, name: plisp-macos-arm64 }
-          - { os: macos-15-intel, name: plisp-macos-x64 }
-          - { os: windows-latest, name: plisp-windows-x64 }
+        include: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '[{"os":"ubuntu-latest","name":"plisp-linux-x64"},{"os":"windows-latest","name":"plisp-windows-x64"}]' || '[{"os":"ubuntu-latest","name":"plisp-linux-x64"}]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -35,6 +33,14 @@ jobs:
           test "$($P -e '(+ 1 2)' | tr -d '\r')" = 3
           $P --version
           $P --headless apps/flap/src/plisp/flap.clj
+      # The firmware (Linux only): it must keep building, though no board has run it yet.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y gcc-arm-none-eabi libclang-dev
+          rustup target add thumbv8m.main-none-eabihf
+          cargo install --locked flip-link # after the plisp checks, so they report first
+          cargo test -p calc-fw-rp2350 --lib
+          cargo build --release -p calc-fw-rp2350 --target thumbv8m.main-none-eabihf --no-default-features --features rp235xb
       - name: Pack
         run: |
           mkdir -p out/${{ matrix.name }}
@@ -67,7 +73,7 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" --draft --title "p'lisp $GITHUB_REF_NAME" out/*
+      - run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "p'lisp $GITHUB_REF_NAME" out/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

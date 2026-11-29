@@ -1,0 +1,19 @@
+# SAVE! 2: the save returned an error, so 2 is neither acked nor in flight.
+# Pull 1 restores 1 (PASS, mid-save no). Pull 3: SAVE+ 3, SAVE! 3, then LOAD 3 is newer.
+# Expect PASS, PASS, FAIL: newer.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE! 2
+BOOT
+LOAD 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362
+SAVE+ 3
+SAVE! 3
+BOOT
+LOAD 3 daa66d13

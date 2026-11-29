@@ -1,0 +1,12 @@
+# An older build: no WEAK line anywhere. One warning per boot with LOAD <n> <crc> (boots 2 and 3).
+# Verdicts unchanged: PASS, PASS; summary says no weak bits seen; exit 0 with --min-pulls 2.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+BOOT
+LOAD 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362

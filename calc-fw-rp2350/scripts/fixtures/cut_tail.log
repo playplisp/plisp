@@ -1,0 +1,18 @@
+# The capture ends in the middle of a line: the last line "SAVE+ 1" is cut from "SAVE+ 1x".
+# It is ignored with a warning, so there is no false SAVE+ order FAIL. Expect PASS, PASS, exit 0.
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 00000001
+SAVE+ 2
+BOOT
+LOAD 2 00000002
+WEAK 0 8 322
+SAVE+ 3
+SAVE 3 00000003
+BOOT
+LOAD 3 00000003
+WEAK 0 8 322
+SAVE+ 4
+SAVE 4 00000004
+SAVE+ 1

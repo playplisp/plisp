@@ -14,7 +14,8 @@
 use super::{CoreFn, arity_err};
 use crate::eval::Cx;
 use crate::seq::{self, Walk, type_name};
-use crate::value::Gc;
+use super::maps::{find_entry, find_item};
+use crate::value::{Gc, MapData, SetData};
 use crate::{Error, Result, Value, mem};
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -123,45 +124,15 @@ fn prep(cx: &mut Cx<'_>, k: &Value) -> Result<()> {
     }
 }
 
-/// The index of the first entry whose key is `key` (prepared). One step per entry.
-fn find_entry(cx: &mut Cx<'_>, entries: &[(Value, Value)], key: &Value) -> Result<Option<usize>> {
-    for (i, (k, _)) in entries.iter().enumerate() {
-        cx.step()?;
-        if k.try_equiv(key)? {
-            return Ok(Some(i));
-        }
-    }
-    Ok(None)
+/// Set `key` to `val` in a map being built: replace in place, or append. `key` is prepared.
+fn put(cx: &mut Cx<'_>, out: &mut MapData, key: Value, val: Value) -> Result<()> {
+    super::maps::put(cx, out, key, val)
 }
 
-/// The index of the first item equal to `key` (prepared). One step per item.
-fn find_item(cx: &mut Cx<'_>, items: &[Value], key: &Value) -> Result<Option<usize>> {
-    for (i, k) in items.iter().enumerate() {
-        cx.step()?;
-        if k.try_equiv(key)? {
-            return Ok(Some(i));
-        }
-    }
-    Ok(None)
-}
-
-/// Set `key` to `val` in an entry vector: replace in place, or append. `key` is prepared.
-fn put(cx: &mut Cx<'_>, out: &mut Vec<(Value, Value)>, key: Value, val: Value) -> Result<()> {
-    match find_entry(cx, out, &key)? {
-        Some(i) => out[i].1 = val,
-        None => {
-            mem::reserve(out, 1)?;
-            out.push((key, val));
-        }
-    }
-    Ok(())
-}
-
-/// Add `item` to an item vector unless it holds an equal one. `item` is prepared.
-fn add_unique(cx: &mut Cx<'_>, out: &mut Vec<Value>, item: Value) -> Result<()> {
-    if find_item(cx, out, &item)?.is_none() {
-        mem::reserve(out, 1)?;
-        out.push(item);
+/// Add `item` to a set being built unless it holds an equal one. `item` is prepared.
+fn add_unique(cx: &mut Cx<'_>, out: &mut SetData, item: Value) -> Result<()> {
+    if find_item(Some(cx), out, &item)?.is_none() {
+        out.push(item)?;
     }
     Ok(())
 }
@@ -194,8 +165,8 @@ enum Acc {
         added: Vec<Value>,
     },
     Vector(Vec<Value>),
-    Set(Vec<Value>),
-    Map(Vec<(Value, Value)>),
+    Set(SetData),
+    Map(MapData),
     /// A lazy seq: every item is a `cons` cell in front of it.
     Seq(Value),
 }
@@ -209,12 +180,8 @@ impl Acc {
                 added: mem::with_capacity(extra)?,
             },
             Value::Vector(s) => Acc::Vector(copy_items(s.items(), extra)?),
-            Value::Set(s) => Acc::Set(copy_items(s.items(), extra)?),
-            Value::Map(m) => {
-                let mut out = mem::with_capacity(m.entries().len().saturating_add(extra))?;
-                out.extend(m.entries().iter().cloned());
-                Acc::Map(out)
-            }
+            Value::Set(s) => Acc::Set(s.copy_with_room(extra)?),
+            Value::Map(m) => Acc::Map(m.copy_with_room(extra)?),
             Value::Lazy(_) => Acc::Seq(coll.clone()),
             other => return cast(other, "clojure.lang.IPersistentCollection"),
         })
@@ -259,8 +226,8 @@ impl Acc {
                 Value::list(out)
             }
             Acc::Vector(out) => Value::vector(out),
-            Acc::Set(out) => Value::set(out),
-            Acc::Map(out) => Value::map(out),
+            Acc::Set(out) => Ok(out.into_value()),
+            Acc::Map(out) => Ok(out.into_value()),
             Acc::Seq(rest) => Ok(rest),
         }
     }
@@ -325,7 +292,7 @@ pub(super) fn conj_in_place(cx: &mut Cx<'_>, coll: &mut Value, item: Value) -> R
         },
         Value::Set(g) => {
             prep(cx, &item)?;
-            if find_item(cx, g.items(), &item)?.is_some() {
+            if find_item(Some(cx), g, &item)?.is_some() {
                 return Ok(());
             }
             match Gc::get_mut(g) {
@@ -334,7 +301,7 @@ pub(super) fn conj_in_place(cx: &mut Cx<'_>, coll: &mut Value, item: Value) -> R
             }
         }
         Value::Map(g) => add_to_map(cx, item, &mut |cx, k, v| {
-            let at = find_entry(cx, g.entries(), &k)?;
+            let at = find_entry(Some(cx), g, &k)?;
             match (at, Gc::get_mut(g)) {
                 (Some(i), Some(m)) => m.set(i, v),
                 (None, Some(m)) => m.push(k, v),
@@ -368,6 +335,24 @@ fn conj(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             }
         }
         // after an error the half-changed vector is dropped here
+        let v = take(&mut head[0]);
+        return added.map(|()| v);
+    }
+    // So do a map or set that nothing else holds (CADR-0175: with the index, that makes
+    // `(reduce conj #{} xs)` linear, not quadratic).
+    let unique = match &mut head[0] {
+        Value::Map(g) => Gc::get_mut(g).is_some(),
+        Value::Set(g) => Gc::get_mut(g).is_some(),
+        _ => false,
+    };
+    if unique {
+        let mut added = Ok(());
+        for a in items {
+            added = conj_in_place(cx, &mut head[0], take(a));
+            if added.is_err() {
+                break;
+            }
+        }
         let v = take(&mut head[0]);
         return added.map(|()| v);
     }
@@ -452,11 +437,11 @@ fn contains(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         Value::Nil => false,
         Value::Map(m) => {
             prep(cx, k)?;
-            find_entry(cx, m.entries(), k)?.is_some()
+            find_entry(Some(cx), m, k)?.is_some()
         }
         Value::Set(s) => {
             prep(cx, k)?;
-            find_item(cx, s.items(), k)?.is_some()
+            find_item(Some(cx), s, k)?.is_some()
         }
         Value::Vector(s) => {
             matches!(k, Value::Int(i) if to_index(*i).is_some_and(|a| a < s.items().len()))
@@ -601,13 +586,13 @@ fn list(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 
 /// `(hash-set & xs)`: a repeated item keeps the place of its first use.
 fn hash_set(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
-    let mut out: Vec<Value> = mem::with_capacity(args.len())?;
+    let mut out = SetData::with_capacity(args.len())?;
     for a in args.iter_mut() {
         let item = take(a);
         prep(cx, &item)?;
         add_unique(cx, &mut out, item)?;
     }
-    Value::set(out)
+    Ok(out.into_value())
 }
 
 /// `(set coll)`: a set is returned as it is; anything else is walked item by item.
@@ -624,13 +609,13 @@ fn set_fn(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         Value::Set(_) => Ok(take(c)),
         Value::Nil => Value::set(Vec::new()),
         _ => {
-            let mut out: Vec<Value> = mem::with_capacity(size_hint(c))?;
+            let mut out = SetData::with_capacity(size_hint(c))?;
             let mut w = Walk::new(cx, take(c))?;
             while let Some(item) = w.next_item(cx)? {
                 prep(cx, &item)?;
                 add_unique(cx, &mut out, item)?;
             }
-            Value::set(out)
+            Ok(out.into_value())
         }
     }
 }
@@ -644,13 +629,13 @@ fn disj(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match coll {
         Value::Nil => Ok(Value::Nil),
         Value::Set(s) => {
-            let mut out: Option<Vec<Value>> = None;
+            let mut out: Option<SetData> = None;
             for k in ks.iter() {
                 prep(cx, k)?;
-                let cur: &[Value] = out.as_deref().unwrap_or(s.items());
-                if let Some(i) = find_item(cx, cur, k)? {
+                let cur: &SetData = out.as_ref().unwrap_or(s);
+                if let Some(i) = find_item(Some(cx), cur, k)? {
                     if out.is_none() {
-                        out = Some(copy_items(s.items(), 0)?);
+                        out = Some(s.copy_with_room(0)?);
                     }
                     if let Some(v) = out.as_mut() {
                         v.remove(i);
@@ -658,7 +643,7 @@ fn disj(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                 }
             }
             match out {
-                Some(v) => super::meta::carry(coll, Value::set(v)),
+                Some(v) => super::meta::carry(coll, Ok(v.into_value())),
                 None => Ok(take(coll)),
             }
         }

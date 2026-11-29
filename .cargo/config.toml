@@ -4,3 +4,8 @@ rustflags = ["-C", "link-arg=/STACK:16777216"]
 
 [target.wasm32-unknown-unknown]
 rustflags = ["-C", "link-arg=-zstack-size=16777216"]
+
+# The firmware: cargo build -p calc-fw-rp2350 --target thumbv8m.main-none-eabihf (needs flip-link).
+[target.thumbv8m.main-none-eabihf]
+linker = "flip-link"
+rustflags = ["-C", "link-arg=--nmagic", "-C", "link-arg=-Tlink.x"]

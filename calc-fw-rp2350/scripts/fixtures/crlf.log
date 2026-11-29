@@ -1,0 +1,22 @@
+# Same shape as the real log: \r\n line endings, blank lines, other firmware lines.
+# 3 pulls, all pass (the 2nd mid-save). Expect exit 0 with --min-pulls 3.
+BOOT
+LOAD none
+fw: uart up
+
+SAVE+ 1
+SAVE 1 9e3779b1
+SAVE+ 2
+SAVE 2 3c6ef362
+BOOT
+LOAD 2 3c6ef362
+
+SAVE+ 3
+SAVE 3 daa66d13
+SAVE+ 4
+BOOT
+LOAD 4 78dde6c4
+SAVE+ 5
+SAVE 5 17156075
+BOOT
+LOAD 5 17156075

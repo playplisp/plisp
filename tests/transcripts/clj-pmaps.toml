@@ -1,0 +1,80 @@
+# CADR-0175 (WS-RT, branch cl/persistent-maps): the hash index of maps and sets past 8 entries,
+# and chunked seqs. Every expectation was checked against `bb tools/oracle.bb`. Maps of more
+# than 8 entries are compared with `=` or reduced to numbers, never printed (DIVERGENCES rows 55,
+# 56); sets are sorted first (row 57).
+
+# ---- maps past 8 keys: the index answers as the scan did ---------------------------------------
+
+[[case]]
+name = "pm-big-map-get-assoc-dissoc"
+form = "(let [m (reduce (fn [m i] (assoc m i (* 3 i))) {} (range 500)) d (reduce dissoc m (range 0 500 2))] [(count m) (get m 499) (get m 500) (get m 7 :none) (count d) (get d 2 :gone) (get d 3) (reduce + (vals d))])"
+expect = "[500 1497 nil 21 250 :gone 9 187500]"
+
+[[case]]
+name = "pm-big-map-number-categories"
+form = "(let [m (into {} (map (fn [i] [i i]) (range 20)))] [(get m (bigint 5)) (contains? m (bigint 5)) (get m 1/2 :no) (get (assoc m (bigint 1) :big) 1) (count (assoc m (bigint 1) :big))])"
+expect = "[5 true :no :big 20]"
+
+[[case]]
+name = "pm-big-map-collection-keys"
+form = "(let [m (into {} (map (fn [i] [[i (inc i)] i]) (range 20)))] [(get m [3 4]) (get m (list 3 4)) (get m (map inc [2 3])) (get m [4 3] :no) (get (into {} (map (fn [i] [{:a i} i]) (range 12))) {:a 7})])"
+expect = "[3 3 3 :no 7]"
+
+[[case]]
+name = "pm-big-map-lazy-key-realised"
+form = "(let [m (into {} (map (fn [i] [(range i) i]) (range 12)))] [(get m [0 1 2]) (get m (range 5)) (get m ()) (contains? m [0 1])])"
+expect = "[3 5 0 true]"
+
+[[case]]
+name = "pm-big-map-equality-and-order"
+form = "(let [a (into {} (map (fn [i] [i (str i)]) (range 30))) b (into {} (map (fn [i] [i (str i)]) (reverse (range 30))))] [(= a b) (= a (assoc b 3 :x)) (= a (dissoc b 3)) (= (set (keys a)) (set (range 30))) (count (dissoc (assoc a 100 1) 0 1))])"
+expect = "[true false false true 29]"
+
+[[case]]
+name = "pm-big-map-update-merge-select"
+form = "(let [m (zipmap (range 20) (range 20))] [(get (update m 15 * 2) 15) (get (merge m {15 :a 99 :b}) 15) (get (merge m {15 :a 99 :b}) 99) (count (merge m {15 :a 99 :b})) (select-keys m [3 7 50])])"
+expect = "[30 :a :b 21 {3 3, 7 7}]"
+
+[[case]]
+name = "pm-big-map-transient"
+form = "(let [t (reduce (fn [t i] (assoc! t i i)) (transient {}) (range 40)) t (reduce dissoc! t (range 0 40 3)) m (persistent! t)] [(count m) (get m 3 :gone) (get m 4) (contains? m 39)])"
+expect = "[26 :gone 4 false]"
+
+[[case]]
+name = "pm-big-map-as-key-and-fn"
+form = "(let [m (zipmap (map keyword (map str (range 15))) (range 15))] [(m :7) (:9 m) (m :nope :d) (get {m :yes} (zipmap (map keyword (map str (range 15))) (range 15)))])"
+expect = "[7 9 :d :yes]"
+
+# ---- sets past 8 items ---------------------------------------------------------------------------
+
+[[case]]
+name = "pm-big-set-build-and-test"
+form = "(let [s (into #{} (map (fn [x] (mod x 37)) (range 1000)))] [(count s) (contains? s 36) (contains? s 37) (s 5) (count (disj s 1 2 3)) (contains? (disj s 1 2 3) 2) (= s (set (range 37))) (sort (take 3 (sort (disj s 0))))])"
+expect = "[37 true false 5 34 false true (1 2 3)]"
+
+[[case]]
+name = "pm-big-set-conj-reduce"
+form = "(let [s (reduce conj #{} (concat (range 50) (range 25)))] [(count s) (count (conj s 49 50)) (= (hash-set 1 2 3 4 5 6 7 8 9 10) (set (range 1 11)))])"
+expect = "[50 51 true]"
+
+# ---- chunked seqs: realised 32 at a time, as Clojure (DIVERGENCES row 51 closed) ----------------
+
+[[case]]
+name = "pm-chunks-count-calls"
+form = "(let [n (atom 0)] [(first (map (fn [x] (swap! n inc) x) (range 100))) @n (let [m (atom 0)] (first (filter (fn [x] (swap! m inc) (odd? x)) (range 100))) @m) (let [m (atom 0)] (first (map (fn [x] (swap! m inc) x) [1 2 3 4 5])) @m) (let [m (atom 0)] (first (map (fn [x] (swap! m inc) x) (vec (range 40)))) (second (map (fn [x] (swap! m inc) x) (drop 31 (vec (range 40))))) @m) (let [m (atom 0)] (first (map (fn [x] (swap! m inc) x) (list 1 2 3))) @m) (let [m (atom 0)] (first (map (fn [x] (swap! m inc) x) (range))) @m) (let [m (atom 0)] (first (map (fn [x] (swap! m inc) x) (range 0 10 0))) @m)])"
+expect = "[0 32 32 5 41 1 1 1]"
+
+[[case]]
+name = "pm-chunks-values"
+form = "[(reduce + (map (fn [x] (* x x)) (filter odd? (range 20000)))) (vec (range 10 -10 -3)) (take 5 (range 0 10 0)) (count (range 1 1000 7)) (last (map inc (range 64))) (seq (filter neg? (range 100))) (range 5 5) (nth (map str (range 100)) 70) (rest (range 33)) (= (range 40) (vec (range 40)))]"
+expect = "[1333333330000 [10 7 4 1 -2 -5 -8] (0 0 0 0 0) 143 64 nil () \"70\" (1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32) true]"
+
+[[case]]
+name = "pm-chunks-first-next-walk"
+form = "(loop [s (map inc (range 70)) acc 0] (if (seq s) (recur (next s) (+ acc (first s))) acc))"
+expect = "2485"
+
+[[case]]
+name = "pm-chunks-strings"
+form = "[(count (apply str (map str (range 1000)))) (apply str (map str (range 12)))]"
+expect = "[2890 \"01234567891011\"]"

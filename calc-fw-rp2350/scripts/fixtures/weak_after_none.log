@@ -1,0 +1,14 @@
+# A WEAK line after LOAD none (the firmware never prints one): warned, ignored. PASS, exit 0.
+# Boot 3 has LOAD <n> <crc> and a good WEAK line.
+BOOT
+LOAD none
+BOOT
+LOAD none
+WEAK 3 8 322
+BOOT
+LOAD none
+SAVE+ 1
+SAVE 1 9e3779b1
+BOOT
+LOAD 1 9e3779b1
+WEAK 0 8 322

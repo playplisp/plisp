@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-audio-web", "calc-sim", "calc-wasm", "calc-host", "calc-bench", "plisp-cli"]
+members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-audio-web", "calc-sim", "calc-wasm", "calc-host", "calc-bench", "plisp-cli", "calc-fw-rp2350"]
 default-members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-host", "plisp-cli"]
 
 [workspace.package]
