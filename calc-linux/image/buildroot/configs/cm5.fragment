@@ -1,0 +1,6 @@
+# The rig: a CM5 on eMMC (over raspberrypi5_defconfig, the same BCM2712). Fast boot: no splash, no
+# boot delay, no display or camera probing, a quiet kernel; the root stays read-only (`ro`, and init
+# never remounts it).
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2712-rpi-5-b broadcom/bcm2712-rpi-cm5-cm5io"
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_PLISP_RIG_PATH)/board/cm5/config.txt"
+BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_PLISP_RIG_PATH)/board/cm5/cmdline.txt"

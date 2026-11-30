@@ -1,0 +1,14 @@
+[package]
+name = "calc-linux-wasm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "The factory rig's station app in the browser: calc-linux's station on fakes, behind a plain C-ABI wasm module (CADR-0206 decision 5, WS-CL-27)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+calc-core = { workspace = true }
+calc-linux = { path = "../calc-linux" }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }

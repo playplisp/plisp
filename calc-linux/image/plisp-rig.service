@@ -1,0 +1,22 @@
+# The rig's appliance: boots straight into the station app on the TFT (no desktop, no login).
+# Installed by the rig image (calc-linux/image/README.md). The root file system is read-only;
+# /var/lib/plisp-rig is the log partition on the eMMC (factory-test.md §5.1).
+[Unit]
+Description=p'lisp factory rig station
+After=local-fs.target systemd-udev-settle.service
+Wants=plisp-rig-gadget.service
+
+[Service]
+# ROLE=S1|S2|S3|parts, written by install.sh.
+EnvironmentFile=/etc/plisp-rig/rig.env
+ExecStart=/usr/local/bin/plisp-rig --app /etc/plisp-rig/station.clj --var rig.station/app \
+  --state /var/lib/plisp-rig --pins /etc/plisp-rig/pins.edn --fb /dev/fb0 \
+  --station ${ROLE} --codes /etc/plisp-rig/codes.toml
+Restart=always
+RestartSec=1
+# The station never needs the network; a line with Ethernet uploads from a separate unit (§23 path 2).
+PrivateNetwork=yes
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

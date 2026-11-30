@@ -1,0 +1,49 @@
+"""The printed shell needs no support on a 0.4 mm printer (the maintainer, 2026-11-25). The gate runs this file.
+
+    uv run --frozen --project hw python hw/enclosure/print_check.py
+
+As each part lies on the bed, no face hangs out more than MAX_LEAN degrees from upright, but for: the round edge at the bed (the first
+EDGE mm), and the roof of each screw head's recess, which is bridges of one layer. PrusaSlicer's own answer is not in the gate.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+import pull
+
+MAX_LEAN, EDGE, MAX_AREA = 45.5, 1.0, 0.2   # degrees, mm, mm2 (specks)
+BRIDGE_Z, BRIDGE_AREA = (1.6, 1.8, 2.0), 10.5   # a screw head's recess: where its bridges are, and mm2 of them at most
+
+
+def main() -> int:
+    holes = json.loads((pull.HERE / "board3d.json").read_text(encoding="utf-8"))["board"]["holes"]
+    ok = True
+    with tempfile.TemporaryDirectory() as tmp:
+        for part in ("top", "bottom", "nut_test"):
+            out = Path(tmp) / f"{part}.stl"
+            subprocess.run([str(pull.find_tool("openscad")), "--backend=Manifold", "--hardwarnings", "-D", 'unit="CS"', "-D", f'part="{part}"', "--export-format", "binstl", "-o", str(out), str(pull.HERE / "calc.scad")], check=True, capture_output=True)
+            t = pull.load(out)
+            n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+            size = np.linalg.norm(n, axis=1)
+            c, z0 = t.mean(axis=1), t[:, :, 2].min()
+            bad = (size > 1e-9) & (n[:, 2] < -size * np.sin(np.radians(MAX_LEAN))) & (c[:, 2] > z0 + (EDGE if part == "bottom" else 0.35))
+            if part == "bottom":
+                for x, y, _ in holes:
+                    roof = bad & (np.hypot(c[:, 0] - x, c[:, 1] - y) < 2.2) & np.any([np.abs(c[:, 2] - z) < 0.03 for z in BRIDGE_Z], axis=0)
+                    if size[roof].sum() / 2 <= BRIDGE_AREA:
+                        bad &= ~roof
+            area = float(size[bad].sum() / 2)
+            print(f"{part}: {len(t)} triangles, {area:.2f} mm2 hang out more than {MAX_LEAN} degrees")
+            for s, p in sorted(zip(size[bad], c[bad]), key=lambda q: -q[0])[:8] if area > MAX_AREA else []:
+                print(f"  {s / 2:.2f} mm2 at x {p[0]:.1f} y {p[1]:.1f} z {p[2] - z0:.2f}")
+            ok &= len(t) > 100 and area <= MAX_AREA
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

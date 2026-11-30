@@ -1,0 +1,525 @@
+{
+ "schema": 1,
+ "about": "The factory rigs' parts and cost, per station, in USD. One source: docs/design/factory-test.md §5, §10, §25 and the How to Clone page read this file. [E] = estimate, not a quote. low/high are per unit of the line.",
+ "base": "Each rig: a Raspberry Pi Compute Module 5 (eMMC, no SD card) on the official CM5 IO board, held on M2.5 standoffs in a printed case; one 20 W USB-C PD input (factory-test.md §25.2).",
+ "stations": [
+  {
+   "id": "S1",
+   "zh": "S1 针床（裸板）",
+   "en": "S1 bed of nails (bare board)",
+   "lines": [
+    {
+     "name": "Compute Module 5, 4 GB RAM, 32 GB eMMC",
+     "zh": "计算模块 5（4 GB 内存，32 GB eMMC）",
+     "spec": "Raspberry Pi CM5 (CM5104032)",
+     "qty": 1,
+     "low": 95,
+     "high": 110,
+     "src": "[E]"
+    },
+    {
+     "name": "CM5 IO board",
+     "zh": "CM5 IO 底板",
+     "spec": "Raspberry Pi CM5 IO Board",
+     "qty": 1,
+     "low": 20,
+     "high": 30,
+     "src": "[E]"
+    },
+    {
+     "name": "Touch screen, 5 inch, DSI",
+     "zh": "5 英寸 DSI 触摸屏",
+     "spec": "Raspberry Pi Touch Display 2, 5\"",
+     "qty": 1,
+     "low": 40,
+     "high": 55,
+     "src": "[E]"
+    },
+    {
+     "name": "Test head board (instruments, 9 V in, 5 V and test rails)",
+     "zh": "测试头板（仪器，9 V 输入，5 V 与测试电源轨）",
+     "spec": "hw/factory test head, assembled at the fab (§5.2)",
+     "zh_spec": "hw/factory 测试头，由板厂组装（§5.2）",
+     "qty": 1,
+     "low": 30,
+     "high": 50,
+     "src": "[E]"
+    },
+    {
+     "name": "Probe plate board",
+     "zh": "探针板",
+     "spec": "FR-4, drilled for the receptacles",
+     "zh_spec": "FR-4，按针套钻孔",
+     "qty": 1,
+     "low": 4,
+     "high": 6,
+     "src": "[E]"
+    },
+    {
+     "name": "Pogo pins and receptacles",
+     "zh": "弹簧针与针套",
+     "spec": "P75 series, 1.0 mm, about 25",
+     "zh_spec": "P75 系列，1.0 mm，约 25 个",
+     "qty": 25,
+     "low": 0.4,
+     "high": 0.6,
+     "src": "[E]"
+    },
+    {
+     "name": "Dowels, springs, screws, magnets",
+     "zh": "定位销、弹簧、螺丝、磁铁",
+     "spec": "3.5 mm round and 2.3 mm diamond locating pins (§6)",
+     "zh_spec": "3.5 mm 圆销与 2.3 mm 菱形定位销（§6）",
+     "qty": 1,
+     "low": 8,
+     "high": 12,
+     "src": "[E]"
+    },
+    {
+     "name": "Printed nest and case",
+     "zh": "打印治具座与外壳",
+     "spec": "PETG and ESD PETG, FDM (§25.1)",
+     "zh_spec": "PETG 与防静电 PETG，FDM（§25.1）",
+     "qty": 1,
+     "low": 6,
+     "high": 10,
+     "src": "[E]"
+    },
+    {
+     "name": "20 W USB-C PD charger, Chinese plug",
+     "zh": "20 W USB-C PD 电源适配器（国标插头）",
+     "spec": "any, with 9 V",
+     "zh_spec": "任意，需支持 9 V",
+     "qty": 1,
+     "low": 5,
+     "high": 8,
+     "src": "[E]"
+    },
+    {
+     "name": "USB stick, 32 GB",
+     "zh": "U 盘，32 GB",
+     "spec": "any",
+     "zh_spec": "任意",
+     "qty": 1,
+     "low": 4,
+     "high": 6,
+     "src": "[E]"
+    }
+   ]
+  },
+  {
+   "id": "S2",
+   "zh": "S2 开放产品（USB-C 首次运行）",
+   "en": "S2 open unit (first run over USB-C)",
+   "lines": [
+    {
+     "name": "Compute Module 5, 4 GB RAM, 32 GB eMMC",
+     "zh": "计算模块 5（4 GB 内存，32 GB eMMC）",
+     "spec": "Raspberry Pi CM5 (CM5104032)",
+     "qty": 1,
+     "low": 95,
+     "high": 110,
+     "src": "[E]"
+    },
+    {
+     "name": "CM5 IO board",
+     "zh": "CM5 IO 底板",
+     "spec": "Raspberry Pi CM5 IO Board",
+     "qty": 1,
+     "low": 20,
+     "high": 30,
+     "src": "[E]"
+    },
+    {
+     "name": "Touch screen, 5 inch, DSI",
+     "zh": "5 英寸 DSI 触摸屏",
+     "spec": "Raspberry Pi Touch Display 2, 5\"",
+     "qty": 1,
+     "low": 40,
+     "high": 55,
+     "src": "[E]"
+    },
+    {
+     "name": "Test head board",
+     "zh": "测试头板",
+     "spec": "the same board as S1 (§5.2)",
+     "zh_spec": "与 S1 同一块板（§5.2）",
+     "qty": 1,
+     "low": 30,
+     "high": 50,
+     "src": "[E]"
+    },
+    {
+     "name": "Flip adapter and host-role tester",
+     "zh": "翻转转接器与主机角色测试器",
+     "spec": "§5.3; its plug is not chosen yet",
+     "zh_spec": "§5.3；插头尚未选定",
+     "qty": 1,
+     "low": 20,
+     "high": 35,
+     "src": "[E]"
+    },
+    {
+     "name": "USB camera and USB microphone",
+     "zh": "USB 摄像头与 USB 麦克风",
+     "spec": "for the screen and sound checks",
+     "zh_spec": "用于屏幕与声音检查",
+     "qty": 1,
+     "low": 20,
+     "high": 30,
+     "src": "[E]"
+    },
+    {
+     "name": "Printed funnel, hood and case",
+     "zh": "打印导入斗、遮光罩与外壳",
+     "spec": "PETG, FDM",
+     "zh_spec": "PETG，FDM",
+     "qty": 1,
+     "low": 6,
+     "high": 10,
+     "src": "[E]"
+    },
+    {
+     "name": "20 W USB-C PD charger, Chinese plug",
+     "zh": "20 W USB-C PD 电源适配器（国标插头）",
+     "spec": "any, with 9 V",
+     "zh_spec": "任意，需支持 9 V",
+     "qty": 1,
+     "low": 5,
+     "high": 8,
+     "src": "[E]"
+    },
+    {
+     "name": "USB stick, 32 GB",
+     "zh": "U 盘，32 GB",
+     "spec": "any",
+     "zh_spec": "任意",
+     "qty": 1,
+     "low": 4,
+     "high": 6,
+     "src": "[E]"
+    }
+   ]
+  },
+  {
+   "id": "S3",
+   "zh": "S3 成品（底座针与 USB-C）",
+   "en": "S3 finished unit (cradle pins and USB-C)",
+   "lines": [
+    {
+     "name": "Compute Module 5, 4 GB RAM, 32 GB eMMC",
+     "zh": "计算模块 5（4 GB 内存，32 GB eMMC）",
+     "spec": "Raspberry Pi CM5 (CM5104032)",
+     "qty": 1,
+     "low": 95,
+     "high": 110,
+     "src": "[E]"
+    },
+    {
+     "name": "CM5 IO board",
+     "zh": "CM5 IO 底板",
+     "spec": "Raspberry Pi CM5 IO Board",
+     "qty": 1,
+     "low": 20,
+     "high": 30,
+     "src": "[E]"
+    },
+    {
+     "name": "Touch screen, 5 inch, DSI",
+     "zh": "5 英寸 DSI 触摸屏",
+     "spec": "Raspberry Pi Touch Display 2, 5\"",
+     "qty": 1,
+     "low": 40,
+     "high": 55,
+     "src": "[E]"
+    },
+    {
+     "name": "Test head board",
+     "zh": "测试头板",
+     "spec": "the same board as S1 (§5.2)",
+     "zh_spec": "与 S1 同一块板（§5.2）",
+     "qty": 1,
+     "low": 30,
+     "high": 50,
+     "src": "[E]"
+    },
+    {
+     "name": "USB-C to C cable, USB 2.0, 0.3 m",
+     "zh": "USB-C 转 C 线，USB 2.0，0.3 m",
+     "spec": "any commodity cable (§24.3)",
+     "zh_spec": "任意通用线（§24.3）",
+     "qty": 2,
+     "low": 2,
+     "high": 4,
+     "src": "[E]"
+    },
+    {
+     "name": "Pogo pins (arm), springs, magnets",
+     "zh": "弹簧针（压臂）、弹簧、磁铁",
+     "spec": "5 pins, 2 springs, two 8 × 3 mm magnets (§24)",
+     "zh_spec": "5 根针，2 个弹簧，两个 8 × 3 mm 磁铁（§24）",
+     "qty": 1,
+     "low": 6,
+     "high": 10,
+     "src": "[E]"
+    },
+    {
+     "name": "USB microphone",
+     "zh": "USB 麦克风",
+     "spec": "sound check",
+     "zh_spec": "声音检查",
+     "qty": 1,
+     "low": 8,
+     "high": 12,
+     "src": "[E]"
+    },
+    {
+     "name": "Barcode scanner and label printer",
+     "zh": "条码扫描枪与标签打印机",
+     "spec": "USB",
+     "zh_spec": "USB",
+     "qty": 1,
+     "low": 60,
+     "high": 90,
+     "src": "[E]"
+    },
+    {
+     "name": "Printed cradle, carriage, arm and case",
+     "zh": "打印底座、滑架、压臂与外壳",
+     "spec": "PETG, FDM (test-cradle.scad)",
+     "zh_spec": "PETG，FDM（test-cradle.scad）",
+     "qty": 1,
+     "low": 6,
+     "high": 10,
+     "src": "[E]"
+    },
+    {
+     "name": "20 W USB-C PD charger, Chinese plug",
+     "zh": "20 W USB-C PD 电源适配器（国标插头）",
+     "spec": "any, with 9 V",
+     "zh_spec": "任意，需支持 9 V",
+     "qty": 1,
+     "low": 5,
+     "high": 8,
+     "src": "[E]"
+    },
+    {
+     "name": "USB stick, 32 GB",
+     "zh": "U 盘，32 GB",
+     "spec": "any",
+     "zh_spec": "任意",
+     "qty": 1,
+     "low": 4,
+     "high": 6,
+     "src": "[E]"
+    }
+   ]
+  },
+  {
+   "id": "IQC",
+   "zh": "来料检测仪（电池、屏幕、喇叭）",
+   "en": "Incoming-parts tester (cell, screen, speaker)",
+   "note": "Not a fourth rig: a small board in a printed tray, on USB to S2, so every result is logged by part lot. It also works alone on its LEDs (factory-test.md §4.4). Three are built: one in use, one spare, one in the returns kit.",
+   "zh_note": "不是第四台测试台：它是一块装在打印托盘里的小板，通过 USB 接到 S2，所以每个结果都按零件批次记录。它也可以只靠自己的指示灯单独使用（factory-test.md §4.4）。共做三台：一台在用，一台备用，一台放在返修套件里。",
+   "lines": [
+    {
+     "name": "Tester board (RP2350, LEDs, saver headers)",
+     "zh": "测试板（RP2350、指示灯、保护插头）",
+     "spec": "§4.4, assembled at the fab",
+     "zh_spec": "§4.4，由板厂组装",
+     "qty": 1,
+     "low": 18,
+     "high": 28,
+     "src": "[E]"
+    },
+    {
+     "name": "FPC pogo clamp (the screen's saver)",
+     "zh": "FPC 弹簧针夹（屏幕的保护件）",
+     "spec": "clamps the Sharp's FPC tail; no socket to wear",
+     "zh_spec": "夹住 Sharp 屏的 FPC 尾端；没有会磨损的插座",
+     "qty": 1,
+     "low": 10,
+     "high": 20,
+     "src": "[E]"
+    },
+    {
+     "name": "Saver pigtails, SH and GH",
+     "zh": "保护转接线，SH 与 GH",
+     "spec": "§25.6",
+     "zh_spec": "§25.6",
+     "qty": 2,
+     "low": 0.6,
+     "high": 1.2,
+     "src": "[E]"
+    },
+    {
+     "name": "Printed tray",
+     "zh": "打印托盘",
+     "spec": "PETG, FDM",
+     "zh_spec": "PETG，FDM",
+     "qty": 1,
+     "low": 3,
+     "high": 5,
+     "src": "[E]"
+    },
+    {
+     "name": "USB-C cable",
+     "zh": "USB-C 线",
+     "spec": "any",
+     "zh_spec": "任意",
+     "qty": 1,
+     "low": 2,
+     "high": 3,
+     "src": "[E]"
+    }
+   ]
+  }
+ ],
+ "shared": [
+  {
+   "name": "Spare CM5, pre-imaged and sealed",
+   "zh": "备用 CM5，已烧录镜像并密封",
+   "spec": "CM5104032",
+   "qty": 1,
+   "low": 95,
+   "high": 110,
+   "src": "[E]"
+  },
+  {
+   "name": "Spare CM5 IO board (also images the spare)",
+   "zh": "备用 CM5 IO 底板（也用于给备件烧录镜像）",
+   "spec": "CM5 IO Board",
+   "qty": 1,
+   "low": 20,
+   "high": 30,
+   "src": "[E]"
+  },
+  {
+   "name": "Spare test head boards",
+   "zh": "备用测试头板",
+   "spec": "§5.2",
+   "qty": 2,
+   "low": 30,
+   "high": 50,
+   "src": "[E]"
+  },
+  {
+   "name": "Checker boards, S1 only (one in use, one spare, one in the returns kit)",
+   "zh": "校验板，仅 S1 使用（一块在用，一块备用，一块放在返修套件里）",
+   "spec": "§7.1",
+   "qty": 3,
+   "low": 4,
+   "high": 8,
+   "src": "[E]"
+  },
+  {
+   "name": "Spare pogo pins",
+   "zh": "备用弹簧针",
+   "spec": "P75 series",
+   "zh_spec": "P75 系列",
+   "qty": 50,
+   "low": 0.4,
+   "high": 0.6,
+   "src": "[E]"
+  },
+  {
+   "name": "Incoming-parts testers, spare and returns kit",
+   "zh": "来料检测仪，备用与返修套件",
+   "spec": "§4.4",
+   "qty": 2,
+   "low": 34,
+   "high": 58,
+   "src": "[E]"
+  },
+  {
+   "name": "Saver pigtails, SH (speaker), with locking header",
+   "zh": "保护转接线，SH（喇叭），带锁扣插头",
+   "spec": "factory-test.md §25.6; replace after 40 mates",
+   "zh_spec": "factory-test.md §25.6；插拔 40 次后更换",
+   "qty": 10,
+   "low": 0.6,
+   "high": 1.2,
+   "src": "[E]"
+  },
+  {
+   "name": "Saver pigtails, GH (cell), with locking header",
+   "zh": "保护转接线，GH（电池），带锁扣插头",
+   "spec": "factory-test.md §25.6; replace after 40 mates",
+   "zh_spec": "factory-test.md §25.6；插拔 40 次后更换",
+   "qty": 10,
+   "low": 0.6,
+   "high": 1.2,
+   "src": "[E]"
+  },
+  {
+   "name": "Spare FPC pogo clamp pin blocks",
+   "zh": "备用 FPC 弹簧针夹针座",
+   "spec": "factory-test.md §25.6",
+   "zh_spec": "factory-test.md §25.6",
+   "qty": 2,
+   "low": 5,
+   "high": 10,
+   "src": "[E]"
+  },
+  {
+   "name": "Spare USB-C to C cables (the S2 and S3 savers)",
+   "zh": "备用 USB-C 转 C 线（S2 与 S3 的保护件）",
+   "spec": "USB 2.0, 0.3 m",
+   "zh_spec": "USB 2.0，0.3 m",
+   "qty": 4,
+   "low": 2,
+   "high": 4,
+   "src": "[E]"
+  },
+  {
+   "name": "Refill bags (bin two), one each for S1, S2, S3 and the parts tester, sealed and labelled",
+   "zh": "补充备件袋（第二箱），S1、S2、S3 和来料检测仪各一袋，密封并贴标签",
+   "spec": "the drawer's contents again; the savers and cables are counted in the lines above",
+   "zh_spec": "与抽屉内容相同；保护件和线已计入上面各行",
+   "qty": 4,
+   "low": 0.5,
+   "high": 1,
+   "src": "[E]"
+  },
+  {
+   "name": "ESD bench mat, grounded, with wrist strap and ground cord (optional: most lines have them)",
+   "zh": "防静电台垫，已接地，含手腕带和接地线（可选：多数产线已有）",
+   "spec": "green or blue, about 600 × 400 mm; one per station",
+   "zh_spec": "绿色或蓝色，约 600 × 400 mm；每个工位一张",
+   "qty": 4,
+   "low": 0,
+   "high": 15,
+   "src": "[E]"
+  },
+  {
+   "name": "Defect cards",
+   "zh": "缺陷卡",
+   "spec": "printed card: front, dots and lines from 0.1 mm for measuring; back, a 50 mm rule, 10 mm squares and a grey patch for photos (OQC guide, Send us real defects)",
+   "zh_spec": "印刷卡片：正面为从 0.1 mm 起的点和线，用于测量；背面为 50 mm 刻度尺、10 mm 方格和灰色色块，用于拍照（出货检验指导书，把真实缺陷发给我们）",
+   "qty": 10,
+   "low": 0.2,
+   "high": 0.5,
+   "src": "[E]"
+  },
+  {
+   "name": "ESD tote bins, green, red and yellow labels, for the pilot",
+   "zh": "防静电周转箱，贴绿、红、黄标签，试产用",
+   "spec": "about 400 × 300 × 150 mm (factory-test.md §25.9)",
+   "zh_spec": "约 400 × 300 × 150 mm（factory-test.md §25.9）",
+   "qty": 12,
+   "low": 3,
+   "high": 8,
+   "src": "[E]"
+  },
+  {
+   "name": "Conductive corrugated slotted dividers, one set per bin",
+   "zh": "导电中空板插槽隔板，每箱一套",
+   "spec": "cut to about 15 mm board pitch, or a stock ESD PCB rack",
+   "zh_spec": "按约 15 mm 板间距开槽，或用现成的防静电 PCB 架",
+   "qty": 12,
+   "low": 2,
+   "high": 5,
+   "src": "[E]"
+  }
+ ]
+}

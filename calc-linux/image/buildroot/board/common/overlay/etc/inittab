@@ -1,0 +1,8 @@
+# plisp-rig: no shell, no login. The station app is the only thing on the screen; init restarts it.
+# The kernel mounts /dev itself (CONFIG_DEVTMPFS_MOUNT).
+::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/mount -t sysfs sysfs /sys
+::sysinit:/bin/mount -t tmpfs tmpfs /tmp
+::sysinit:/bin/mount -t tmpfs tmpfs /run
+::respawn:/etc/plisp-rig/start
+::shutdown:/bin/umount -a -r

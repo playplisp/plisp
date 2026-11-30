@@ -1,0 +1,417 @@
+# Every error code the factory rigs show: one source (docs/design/factory-test.md §13.3). The station apps, the rig manual,
+# the laminated cheat sheet and the repair sheet are made from this file; codes.py --check keeps it well formed.
+#
+# Form: a letter for the subsystem, the station (1 = S1, 2 = S2, 3 = S3, 4 = the parts tester, 0 = any station), two
+# digits for the test step: P1-03 is a short found at S1 step 3.
+# Letters: P power, C chip or memory, U USB, B battery and charger, K keys, W wheels, D display, S sound,
+# I owner pins and I2C, R clock, M mechanical, F flashing, X the station itself (the unit is not blamed).
+#
+# action: the only four things an operator does (§13.3)
+#   retry  重试: reseat the unit and run once more; a second fail goes to the NG tray
+#   ng     不良品: NG tray at once, with the printed red tag
+#   again  重新开始: fix the station or the seating and press START; never the NG tray (an X code's own retry)
+#   call   呼叫组长: stop, call the line lead (also any code three units in a row)
+# An X code blames the station, so its action is again or call, never retry or ng.
+# top = true puts the code on the cheat sheet (the codes an operator meets most).
+# fix: the repair bench's first look, in English and Chinese.
+
+[letters]
+P = ["电源", "Power"]
+C = ["芯片或存储", "Chip or memory"]
+U = ["USB", "USB"]
+B = ["电池与充电", "Battery and charger"]
+K = ["按键", "Keys"]
+W = ["滚轮", "Wheels"]
+D = ["屏幕", "Display"]
+S = ["声音", "Sound"]
+I = ["用户引脚与 I2C", "Owner pins and I2C"]
+R = ["时钟", "Clock"]
+M = ["机械", "Mechanical"]
+F = ["烧录", "Flashing"]
+X = ["测试台", "The station"]
+
+[actions]
+retry = ["重试", "Retry: reseat the unit and run once more. A second fail: NG tray."]
+ng = ["不良品", "NG tray, with the printed red tag."]
+again = ["重新开始", "Again: close the lid, seat the unit or clean the scanner, then press START. Never NG. A third time: call the line lead."]
+call = ["呼叫组长", "Stop. Call the line lead."]
+
+# ---- Any station ---------------------------------------------------------------------------------------------------
+[code.X0-01]
+zh = "今日点检未完成"
+en = "Daily check not done"
+action = "call"
+top = true
+fix = ["Run the checker board and the golden units (rig manual, “Keeping the rigs honest”).", "运行校验板和标准样机（测试台使用手册“保持测试台准确”）。"]
+
+[code.X0-02]
+zh = "上盖未关好"
+en = "Lid or arm not closed"
+action = "again"
+top = true
+fix = ["Lid switch or its magnet; check the printed latch.", "上盖开关或其磁铁；检查打印的卡扣。"]
+
+[code.X0-03]
+zh = "未检测到产品"
+en = "No unit detected"
+action = "again"
+fix = ["Board-present pin or seat; a unit placed wrong way round.", "到位检测针或治具座；产品放反。"]
+
+[code.X0-04]
+zh = "保护件到寿命，请更换"
+en = "Saver worn out: replace it"
+action = "call"
+top = true
+fix = ["Take a new saver from the drawer, scan its QR label; put the old one in the red slot (rig manual, “Spares and savers”).",
+       "从抽屉取新保护件，扫描其二维码；旧件放入红色槽（测试台使用手册“备件与保护件”）。"]
+
+[code.X0-05]
+zh = "备件不足，请补充"
+en = "Drawer spares low: restock"
+action = "call"
+fix = ["Line lead swaps in the refill bag and orders a new one (rig manual, “Spares and savers”).", "组长换上补充袋并立即补订（测试台使用手册“备件与保护件”）。"]
+
+[code.X0-06]
+zh = "同一故障连续三台"
+en = "Same code three units in a row"
+action = "call"
+top = true
+fix = ["Suspect the station: run the golden unit before more units.", "怀疑测试台：先测标准样机再继续。"]
+
+[code.X0-07]
+zh = "测试头无响应"
+en = "Test head not answering"
+action = "call"
+fix = ["USB cable from the head to the IO board; the head's power LED.", "测试头到底板的 USB 线；测试头电源灯。"]
+
+[code.X0-08]
+zh = "电源输入不足"
+en = "Power input too low"
+action = "call"
+fix = ["The 20 W USB-C PD charger must give 9 V (rig manual, “Setting up (the line lead, once per rig)”).", "20 W USB-C PD 充电器须能输出 9 V（测试台使用手册“安装（组长，每台测试台一次）”）。"]
+
+[code.X0-09]
+zh = "U 盘已满或未插入"
+en = "USB stick full or missing"
+action = "call"
+fix = ["Fit an empty stick in the front port; the logs copy on their own (rig manual, “Logs and USB”).", "在前面端口插入空 U 盘；日志会自动复制（测试台使用手册“日志与 USB”）。"]
+
+[code.X0-10]
+zh = "条码无法读取"
+en = "Barcode not read"
+action = "again"
+fix = ["Clean the scanner window; reprint the label.", "清洁扫描枪窗口；重新打印标签。"]
+
+[code.X0-11]
+zh = "停止后压臂未松开"
+en = "Arm or lid did not open after STOP"
+action = "call"
+fix = ["The release solenoid or its latch; the arm switch. Open it by hand only with the unit power off.",
+       "释放电磁铁或其卡扣；压臂开关。仅在产品断电后手动打开。"]
+
+[code.X0-12]
+zh = "测试台日志或密钥错误"
+en = "Station log or key error"
+action = "call"
+fix = ["The log cannot be written or read, or the station key cannot sign: check the eMMC and the key, then reboot the station.",
+       "日志无法写入或读取，或测试台密钥无法签名：检查 eMMC 和密钥，然后重启测试台。"]
+
+# ---- S1, the bed of nails ------------------------------------------------------------------------------------------
+[code.X1-01]
+zh = "治具未通过点检"
+en = "Fixture's daily check not passed"
+action = "call"
+fix = ["Checker board on S1 (rig manual, “Keeping the rigs honest”); swap the failing pins.", "在 S1 上运行校验板（测试台使用手册“保持测试台准确”）；更换失效的针。"]
+
+[code.M1-02]
+zh = "探针接触不良"
+en = "Pins not touching"
+action = "retry"
+top = true
+fix = ["Clean the pads; a bent or dirty pogo pin; flux on the test pads.", "清洁测试点；弹簧针弯曲或脏污；测试点上有助焊剂。"]
+
+[code.P1-03]
+zh = "电源短路"
+en = "Short on a power rail"
+action = "ng"
+top = true
+fix = ["The log names the rail; look for solder bridges near its regulator.", "日志写明哪条电源；在其稳压器附近找连锡。"]
+
+[code.P1-04]
+zh = "上电电流异常"
+en = "Power-up current wrong"
+action = "ng"
+fix = ["Current before VBUS above 5 mA: the latch (Q7) or SYSOFF.", "VBUS 前电流大于 5 mA：锁存（Q7）或 SYSOFF。"]
+
+[code.P1-05]
+zh = "电源电压超限"
+en = "Rail voltage out of limits"
+action = "ng"
+fix = ["Buck, 3V3 or 1V1 out of window: their divider resistors and inductors.", "降压、3V3 或 1V1 超出范围：分压电阻和电感。"]
+
+[code.F1-06]
+zh = "测试程序无法加载"
+en = "Test program will not load"
+action = "retry"
+top = true
+fix = ["SWD pins (SWCLK, SWDIO), RUN; the chip's orientation and joints.", "SWD 引脚（SWCLK、SWDIO）、RUN；芯片方向与焊点。"]
+
+[code.P1-07]
+zh = "关机电流过大"
+en = "Off current too high"
+action = "ng"
+fix = ["Leak on VBAT: the clock's INT, CLKOUT, the latch.", "VBAT 漏电：时钟的 INT、CLKOUT、锁存。"]
+
+[code.C1-08]
+zh = "芯片或存储故障"
+en = "Chip, flash or PSRAM fault"
+action = "ng"
+fix = ["Flash ID or PSRAM march test: the QSPI joints, the PSRAM's chip select (GPIO 47).",
+       "闪存 ID 或 PSRAM 测试：QSPI 焊点、PSRAM 片选（GPIO 47）。"]
+
+[code.R1-09]
+zh = "晶振频率超差"
+en = "Crystal off frequency"
+action = "ng"
+fix = ["12 MHz or 32.768 kHz: the crystal and its load capacitors.", "12 MHz 或 32.768 kHz：晶振及负载电容。"]
+
+[code.I1-10]
+zh = "I2C 器件无响应"
+en = "I2C chip not answering"
+action = "ng"
+fix = ["BM8563 clock or TUSB320LI: their joints and the I2C0 pull-ups.", "BM8563 时钟或 TUSB320LI：焊点与 I2C0 上拉。"]
+
+[code.U1-11]
+zh = "底座 USB 无法识别"
+en = "USB over the cradle pads fails"
+action = "ng"
+fix = ["D+ and D- to the cradle pads; CRADLE_DET (GPIO 40).", "D+、D- 到底座焊盘；CRADLE_DET（GPIO 40）。"]
+
+[code.B1-12]
+zh = "充电电流超限"
+en = "Charge current out of limits"
+action = "ng"
+fix = ["The charger IC and its ISET resistor (3.57 k).", "充电芯片及其 ISET 电阻（3.57 k）。"]
+
+[code.P1-13]
+zh = "电源切换时复位"
+en = "Resets when power switches over"
+action = "ng"
+fix = ["VSYS hold-up capacitors; the input diode.", "VSYS 储能电容；输入二极管。"]
+
+[code.B1-14]
+zh = "电池电压检测偏差"
+en = "Battery sense out of limits"
+action = "ng"
+fix = ["The VBAT_SENSE divider.", "VBAT_SENSE 分压电阻。"]
+
+[code.P1-15]
+zh = "升压或主机供电故障"
+en = "Boost, host switch or VBUS cut fails"
+action = "ng"
+fix = ["The boost, the TPS2552 switch, HOST_N.", "升压电路、TPS2552 开关、HOST_N。"]
+
+[code.S1-16]
+zh = "功放输出异常"
+en = "Amplifier output wrong"
+action = "ng"
+fix = ["The amplifier's joints; AMP_SD; SPK_P and SPK_N.", "功放焊点；AMP_SD；SPK_P 与 SPK_N。"]
+
+[code.D1-17]
+zh = "屏幕供电异常"
+en = "Screen supply wrong"
+action = "ng"
+fix = ["Panel 5 V (TP14); EXTCOMIN (TP17).", "屏幕 5 V（TP14）；EXTCOMIN（TP17）。"]
+
+[code.K1-18]
+zh = "按键或滚轮静态故障"
+en = "A key or wheel reads pressed at rest"
+action = "ng"
+fix = ["A bridge in the key matrix or the wheel's pins.", "按键矩阵或滚轮引脚连锡。"]
+
+[code.P1-19]
+zh = "长按开关机或 BOOTSEL 异常"
+en = "Power-key hold or BOOTSEL wrong"
+action = "ng"
+fix = ["PWR_KEY timing (RUN pulse 6 to 14 s); the BOOTSEL key SW27.", "PWR_KEY 时序（RUN 脉冲 6 至 14 s）；BOOTSEL 键 SW27。"]
+
+[code.I1-20]
+zh = "用户引脚故障"
+en = "Owner pins fail"
+action = "ng"
+fix = ["J6, J7: the log names the pin; V3_IO and its fuse.", "J6、J7：日志写明哪个引脚；V3_IO 及其保险丝。"]
+
+[code.F1-21]
+zh = "工厂程序写入失败"
+en = "Factory firmware write failed"
+action = "retry"
+fix = ["Reseat; if it fails twice, the flash joints.", "重新放置；连续两次失败则查闪存焊点。"]
+
+# ---- S2, the open unit ---------------------------------------------------------------------------------------------
+[code.X2-01]
+zh = "无 S1 合格记录"
+en = "No S1 pass for this unit"
+action = "call"
+top = true
+fix = ["The unit skipped S1: send it back to S1.", "该产品未经过 S1：送回 S1。"]
+
+[code.U2-02]
+zh = "USB-C 正面无法识别"
+en = "USB-C side A fails"
+action = "retry"
+top = true
+fix = ["The USB-C port's joints (CC1, D+, D-); the TUSB320LI.", "USB-C 接口焊点（CC1、D+、D-）；TUSB320LI。"]
+
+[code.U2-03]
+zh = "USB-C 反面无法识别"
+en = "USB-C side B fails"
+action = "retry"
+fix = ["The USB-C port's B-side pins (CC2).", "USB-C 接口反面引脚（CC2）。"]
+
+[code.U2-04]
+zh = "主机供电故障"
+en = "Host role fails"
+action = "ng"
+fix = ["5 V out at the plug; the TPS2552.", "插头 5 V 输出；TPS2552。"]
+
+[code.B2-05]
+zh = "电池或充电异常"
+en = "Cell or charging wrong"
+action = "retry"
+top = true
+fix = ["The cell's plug in J10 (reseat); the cell's voltage at the parts tester.", "电池插头 J10（重插）；在来料检测仪上测电池电压。"]
+
+[code.D2-06]
+zh = "屏幕显示异常"
+en = "Screen fails"
+action = "retry"
+top = true
+fix = ["The FPC in its connector (reseat, check the latch); a dead line: the panel.", "FPC 在连接器中（重插，检查锁扣）；死线：屏幕本身。"]
+
+[code.K2-07]
+zh = "按键无响应或连键"
+en = "Key missing or doubled"
+action = "ng"
+fix = ["The key's switch and its joints; debris under the key.", "按键开关及焊点；按键下有异物。"]
+
+[code.W2-08]
+zh = "滚轮计数错误"
+en = "Wheel count wrong"
+action = "ng"
+fix = ["The wheel's joints; a skipped detent: the encoder.", "滚轮焊点；跳格：编码器本身。"]
+
+[code.S2-09]
+zh = "喇叭声音异常"
+en = "Speaker sound wrong"
+action = "retry"
+top = true
+fix = ["The speaker's plug in J3 (reseat); a rattle: the speaker's tape.", "喇叭插头 J3（重插）；杂音：喇叭胶带。"]
+
+[code.I2-10]
+zh = "Qwiic 接口故障"
+en = "Qwiic port fails"
+action = "ng"
+fix = ["J8 or J9: the log names the port.", "J8 或 J9：日志写明哪个接口。"]
+
+[code.B2-11]
+zh = "电源键关机失败"
+en = "Power key will not turn off"
+action = "ng"
+fix = ["PWR_KEY; the latch (Q7).", "PWR_KEY；锁存（Q7）。"]
+
+# ---- S3, the finished unit -----------------------------------------------------------------------------------------
+[code.X3-01]
+zh = "无 S1、S2 合格记录"
+en = "No S1 and S2 pass for this unit"
+action = "call"
+fix = ["Send it back to the station it skipped.", "送回漏测的工位。"]
+
+[code.U3-02]
+zh = "USB-C 在壳内无法识别（仅装壳批次）"
+en = "USB-C fails in the shell (shelled runs only)"
+action = "retry"
+top = true
+fix = ["The shell presses on the port: check the opening.", "外壳压住接口：检查开孔。"]
+
+[code.U3-03]
+zh = "底部触点无法识别"
+en = "Docking pads fail"
+action = "retry"
+fix = ["The five bottom pads: dirt or the shell's opening; the arm's pins.", "底部五个触点：脏污或外壳开孔；压臂上的针。"]
+
+[code.K3-04]
+zh = "按键被外壳卡住或连键（仅装壳批次）"
+en = "Key held or doubled in the shell (shelled runs only)"
+action = "ng"
+fix = ["The keypad and the shell's key openings.", "按键垫与外壳按键孔。"]
+
+[code.W3-05]
+zh = "滚轮在壳内摩擦（仅装壳批次）"
+en = "Wheel rubs in the shell (shelled runs only)"
+action = "ng"
+fix = ["The wheel's slot in the shell.", "外壳上的滚轮槽。"]
+
+[code.D3-06]
+zh = "屏幕位置偏移（仅装壳批次）"
+en = "Screen off centre in the window (shelled runs only)"
+action = "ng"
+fix = ["The screen's adhesive frame: refit.", "屏幕胶框：重新贴合。"]
+
+[code.S3-07]
+zh = "壳内声音异常（仅装壳批次）"
+en = "Sound through the grille wrong (shelled runs only)"
+action = "ng"
+fix = ["The speaker's seal to the grille; a loose part rattling.", "喇叭与网孔的密封；松动零件发出杂音。"]
+
+[code.F3-08]
+zh = "产品程序写入失败"
+en = "Product firmware write failed"
+action = "retry"
+top = true
+fix = ["Reseat on the cable; if it fails twice, call: the release image.", "在线缆上重新放置；两次失败则呼叫：检查发布镜像。"]
+
+[code.F3-09]
+zh = "存储区或版本错误"
+en = "Store or version wrong"
+action = "call"
+fix = ["The release record does not match: stop the line.", "与发布记录不符：停线。"]
+
+[code.F3-10]
+zh = "OTP 熔丝位烧录失败"
+en = "OTP write failed"
+action = "call"
+fix = ["Never retry an OTP write by hand; the line lead holds the unit and calls us on WeChat.", "切勿手动重新烧录芯片的 OTP 熔丝位；组长扣留该产品并通过微信联系我们。"]
+
+[code.B3-11]
+zh = "运输关机失败"
+en = "Ship mode fails"
+action = "ng"
+fix = ["The unit does not cut its own power: P's shipping command, the latch.", "产品无法自行断电：P 的运输指令、锁存。"]
+
+# ---- The parts tester ----------------------------------------------------------------------------------------------
+[code.D4-01]
+zh = "来料屏幕不良"
+en = "Incoming screen fails"
+action = "ng"
+top = true
+fix = ["Reject the screen to the supplier; log the lot.", "屏幕退回供应商；记录批次。"]
+
+[code.S4-02]
+zh = "来料喇叭不良"
+en = "Incoming speaker fails"
+action = "ng"
+fix = ["Resistance out of 8 ohm ± 15 %: reject to the supplier.", "电阻超出 8 欧 ± 15%：退回供应商。"]
+
+[code.B4-03]
+zh = "来料电池不良"
+en = "Incoming cell fails"
+action = "call"
+top = true
+fix = ["Puffy, dented or warm: into the sand bucket, call the line lead (rig manual, “Safety and handling”). Wrong voltage: reject the lot.",
+       "鼓包、凹陷或发热：放入沙桶，呼叫组长（测试台使用手册“安全与操作”）。电压不对：整批退回。"]
+
+[code.X4-04]
+zh = "检测仪夹具未夹紧"
+en = "Tester clamp not closed"
+action = "again"
+fix = ["Close the FPC pogo clamp fully.", "完全合上 FPC 弹簧针夹。"]

@@ -23,13 +23,26 @@ a recent stable Rust (on Linux, ALSA headers: `libasound2-dev`):
 
 `calc-fw-rp2350/` is the calculator's firmware for the RP2350. It builds and its host tests pass,
 but **no board exists yet**: none of it has run on silicon, so expect it to change once it does.
-The board's schematic, layout and shell are not published yet.
+The board's schematic and layout are not published yet. The shell follows once the second board revision is final.
 
     rustup target add thumbv8m.main-none-eabihf
     cargo install flip-link            # and a C cross-compiler: arm-none-eabi-gcc, with libclang
     cargo build --release -p calc-fw-rp2350 --target thumbv8m.main-none-eabihf \
       --no-default-features --features rp235xb
     cargo test -p calc-fw-rp2350 --lib # the target-free parts, on your computer
+
+## Factory rigs and test kit
+
+Every unit is tested on rigs that run p'lisp too:
+
+- `calc-linux/` hosts p'lisp on a Raspberry Pi CM5 rig. `cargo test -p calc-linux` runs every station
+  with no rig attached. `calc-linux/image/` builds the rig's read-only Buildroot image.
+- `calc-linux-wasm/` runs the same station apps in a browser.
+- `hw/factory/codes.toml` lists every fault code a rig can show; `codes.py` prints the tables.
+- `hw/factory/pack/` is the source of the factory's assembly and inspection guide, and
+  `hw/factory/rigs/rig-parts.json` lists what a rig set is built from.
+
+The shell and the S3 test cradle go public once the second board revision is final; the board's own design files come later.
 
 ## What works
 

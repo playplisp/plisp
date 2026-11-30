@@ -1,0 +1,30 @@
+#!/bin/sh
+# Start the station (init respawns this). Under QEMU's boot test (`plisp.test` on the kernel command
+# line) it runs one unit on the fakes, prints the first-frame mark and powers off.
+APP=/etc/plisp-rig/station.clj
+VAR="$(cat /etc/plisp-rig/var)"
+STATE=/var/lib/plisp-rig
+STATION="$(cat /etc/plisp-rig/role 2>/dev/null || echo S3)"
+CODES="--station $STATION --codes /etc/plisp-rig/codes.toml"
+
+if grep -q plisp.test /proc/cmdline; then
+  mount -t tmpfs tmpfs "$STATE"
+  /usr/bin/plisp-rig --fake --app "$APP" --var "$VAR" --state "$STATE" $CODES --ticks 60 --press 5:5
+  echo "plisp-rig: boot test done, status $?"
+  ls "$STATE/export"
+  poweroff -f
+fi
+
+# The logs, the key and the firmware images live on their own partition (PLISPLOGS); the root is
+# read-only. Without it the station would lose its key at every boot, so it stops here instead.
+DEV="$(findfs LABEL=PLISPLOGS 2>/dev/null)"
+if ! mountpoint -q "$STATE"; then
+  if [ -z "$DEV" ] || ! mount -o noatime "$DEV" "$STATE"; then
+    echo "plisp-rig: no PLISPLOGS partition; see calc-linux/image/buildroot/README.md" > /dev/tty0
+    sleep 60
+    exit 1
+  fi
+fi
+PINS=""
+[ -f /etc/plisp-rig/pins.edn ] && PINS="--pins /etc/plisp-rig/pins.edn"
+exec /usr/bin/plisp-rig --app "$APP" --var "$VAR" --state "$STATE" $PINS $CODES --fb /dev/fb0

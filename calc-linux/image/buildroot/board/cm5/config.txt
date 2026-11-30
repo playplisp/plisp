@@ -1,0 +1,12 @@
+# The rig's boot config (CM5 on eMMC). Every line here is about starting fast or the rig's ports.
+arm_64bit=1
+kernel=Image
+disable_splash=1
+boot_delay=0
+camera_auto_detect=0
+display_auto_detect=0
+auto_initramfs=0
+disable_overscan=1
+# The second USB-C (OTG) is the gadget port: a read-only drive and a serial port (plisp-rig gadget).
+dtoverlay=dwc2,dr_mode=peripheral
+# The TFT (Waveshare 3.5" ST7796S, CADR-0214) overlay goes here once WS-FK names it.

@@ -1,0 +1,13 @@
+# Shows the rig as a USB device on its second USB-C port (the CM5's USB 2.0 OTG): a read-only
+# drive holding the day's log bundles, and a serial port. The 20 W USB-C port is power only.
+[Unit]
+Description=p'lisp rig USB gadget (logs drive + serial)
+After=sys-kernel-config.mount local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/plisp-rig gadget /var/lib/plisp-rig RIG-%H
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

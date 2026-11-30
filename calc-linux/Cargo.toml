@@ -1,0 +1,24 @@
+[package]
+name = "calc-linux"
+description = "p'lisp hosted on Linux: the factory rigs' appliance (CADR-0206, WS-RT-19)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[features]
+# The CM5's GPIO through the kernel's character device. Off by default, so the harness builds
+# anywhere; the rig image builds with `--features hw`.
+hw = ["dep:gpiocdev"]
+
+[dependencies]
+calc-core = { workspace = true }
+sha2 = { version = "0.10", default-features = false }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpiocdev = { version = "0.7", optional = true }
+
+[[bin]]
+name = "plisp-rig"
+path = "src/main.rs"

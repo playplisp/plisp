@@ -1,0 +1,10 @@
+{
+  "name": "factory-pack",
+  "private": true,
+  "description": "Fonts for the factory pack's PDFs (build.py). Noto Sans SC and Noto Sans Mono (the error codes), OFL.",
+  "dependencies": {
+    "@fontsource/noto-sans-mono": "5.2.8",
+    "@fontsource/noto-sans-sc": "5.2.5",
+    "qrcode": "1.5.4"
+  }
+}

@@ -1,0 +1,344 @@
+# The factory pack's renders: one table per picture. render.py renders each with scene.py; the Markdown sources
+# use them by name: ![](scene:h3-speaker). Frame: calc.scad's (mm, board lower-left = 0, y up, z from the back).
+#   view   a [views.*] name below, or a camera table: from, at, lens (mm), roll (degrees)
+#   move   { part = [dx, dy, dz, turn] }  parts: cell, speaker, panel, switch_body, plunger, ... and the leads cell_*, spk_*
+#   hide   [parts]
+#   defects: tilt = [key index in board3d.json, degrees]; dust = [[x, y, r]]; scratch = [[x0, y0, x1, y1, width]];
+#            smudge = [[x, y, r, "front"|"back"]]; flux = [[x, y, r]]; wires = "path" | "loose" | "over"
+
+[views.front]
+from = [40, -75, 300]
+at = [40, 52, 5]
+lens = 70
+
+[views.front34]
+from = [60, -120, 190]
+at = [40, 50, 12]
+lens = 60
+
+[views.back34]
+from = [75, 130, -215]
+at = [40, 52, -6]
+lens = 58
+up = [0, 1, 0]
+
+[views.back]
+from = [40, 52, -330]
+at = [40, 52, 5]
+lens = 72
+
+[views.back-cell]
+from = [52, 40, -150]
+at = [48, 58, 5]
+lens = 70
+
+[views.back-speaker]
+from = [45, 0, -130]
+at = [45, 15, 5]
+lens = 70
+
+[views.screen]
+from = [40, 30, 120]
+at = [40, 88, 10]
+lens = 70
+
+[views.key]
+from = [100, 12, 30]
+exposure = -1.5  # the low close-up catches more of the key light: half a stop down matches the overview's purple
+at = [56, 34.6, 9]
+lens = 110
+
+[views.ink]
+from = [58, 5, 62]
+at = [58, 33, 8.4]
+lens = 90
+
+[views.lines]
+from = [50, 6, 60]
+at = [50, 30, 8.4]
+lens = 90
+
+[views.legend]
+from = [22, 18, 55]
+at = [22, 44, 8.4]
+lens = 100
+
+[views.pad]
+from = [24, 8, 55]
+at = [24, 34, 8.4]
+lens = 100
+
+[views.register]
+from = [8, 10, 55]
+at = [8, 34, 8.4]
+lens = 100
+
+[views.plug-cell]
+from = [75, 85, -70]
+at = [59, 64, 6]
+lens = 100
+up = [0, 0, -1]
+
+[views.usb]
+# the board flipped, seen from its back and from the side, low: the socket's mouth and its angle to the board's edge
+# both show (the maintainer, 11-29: the old view from over the screen did not)
+from = [100, 132, -15]
+at = [40, 108, 5]
+lens = 100
+up = [0, 0, -1]
+
+[views.square]
+# straight down on the back's top edge: the USB-C port and the left wheel in one frame
+from = [24, 99, -150]
+at = [24, 99, 5]
+lens = 90
+up = [0, 1, 0]
+
+[views.wheel]
+# the board flipped, looking along its left edge, low: the wheel is seen edge-on, so a tip or a sink shows as a line
+# out of parallel with the board (the maintainer, 11-29)
+from = [-12, 20, -8]
+at = [4.25, 89.4, 4]
+lens = 100
+up = [0, 0, -1]
+
+[views.bench]
+from = [40, -380, 820]
+at = [40, 230, -40]
+lens = 30
+
+[views.flux]
+from = [39, 70, -60]
+at = [39, 84, 7.2]
+lens = 90
+
+# Overviews
+[scene.overview-front]
+view = "front"
+
+[scene.overview-back]
+view = "back"
+
+# Assembly steps (factory-test.md §17, the first run in §19). H3 and H5 are two pictures each: plug first, then lay down.
+[scene.h2-screen]
+view = "front34"
+move = { panel = [0, 0, 30, 0] }
+
+[scene.h3-plug]
+view = "back34"
+hinge = { speaker = [55, 15, 7.2, "y", -70] }
+mark = [[61.5, 8.5, 6, 3]]
+
+[scene.h3-lay]
+view = "back34"
+hinge = { speaker = [55, 15, 7.2, "y", -25] }
+
+[scene.h3-speaker-done]
+view = "back-speaker"
+
+[scene.h5-plug]
+view = "back34"
+hinge = { cell = [61.5, 46, 7.2, "y", -70] }
+mark = [[60, 66.6, 5, 3]]
+
+[scene.h5-lay]
+view = "back34"
+hinge = { cell = [61.5, 46, 7.2, "y", -25] }
+
+[scene.h5-cell-done]
+view = "back-cell"
+
+[scene.h8-label]
+view = "back"
+
+# The cosmetic standard (§18, §19): target, acceptable, defect (IPC-A-610 style, class 2). mark = where to look.
+[scene.wires-target]
+view = "back-cell"
+
+[scene.wires-acceptable]
+view = "back-cell"
+wires = "loose"
+mark = [[60, 62, 5, 3]]
+
+[scene.wires-defect]
+view = "back-cell"
+wires = "over"
+mark = [[74, 62, 4, 6]]
+
+[scene.cell-target]
+view = "back-cell"
+
+[scene.cell-acceptable]
+view = "back-cell"
+move = { cell = [0.5, 0, 0, 0] }
+mark = [[62, 46, 3, 3]]
+
+[scene.cell-defect]
+view = "back-cell"
+move = { cell = [2.5, -1.5, 0, 4] }
+mark = [[63, 44, 3, 5]]
+
+[scene.key-target]
+view = "key"
+
+[scene.key-acceptable]
+view = "key"
+tilt = [14, 2]
+mark = [[56.12, 34.6, 9.5, 4]]
+
+[scene.key-defect]
+view = "key"
+tilt = [14, 8]
+mark = [[56.12, 34.6, 9.5, 4]]
+
+[scene.screen-target]
+view = "screen"
+
+[scene.screen-acceptable]
+view = "screen"
+dust = [[33, 92, 0.35]]
+mark = [[33, 92, 11.4, 2]]
+
+[scene.screen-defect]
+view = "screen"
+scratch = [[28, 80, 46, 95, 0.22]]
+mark = [[37, 87.5, 11.4, 9]]
+
+# Board ink (white legend on purple): smudge, lines, legends, the white number pads, register
+[scene.ink-target]
+view = "ink"
+
+[scene.ink-acceptable]
+view = "ink"
+smudge = [[61.5, 31, 0.1, "front"]]
+mark = [[61.5, 31, 8.4, 2]]
+
+[scene.ink-defect]
+view = "ink"
+smudge = [[61.5, 31, 0.7, "front"]]
+mark = [[61.5, 31, 8.4, 2.5]]
+
+[scene.lines-target]
+view = "lines"
+
+[scene.lines-acceptable]
+view = "lines"
+patch = [[49.75, 28, 0.25, 1.2, "mask"]]
+mark = [[49.6, 28, 8.4, 2]]
+
+[scene.lines-defect]
+view = "lines"
+patch = [[49.6, 28, 1.2, 1.6, "mask"]]
+mark = [[49.6, 28, 8.4, 2]]
+
+[scene.legend-target]
+view = "legend"
+
+[scene.legend-acceptable]
+view = "legend"
+spot = [[20.3, 47.6, 0.1, "ink"]]
+mark = [[19.4, 48.4, 8.4, 2.2]]
+
+[scene.legend-defect]
+view = "legend"
+patch = [[19.4, 49.0, 1.6, 1.1, "ink"]]
+mark = [[19.4, 48.4, 8.4, 2.5]]
+
+[scene.pad-target]
+view = "pad"
+
+[scene.pad-acceptable]
+view = "pad"
+spot = [[27.8, 31.2, 0.1, "mask"], [20.6, 37.6, 0.1, "mask"]]
+mark = [[27.8, 31.2, 8.4, 1.5], [20.6, 37.6, 8.4, 1.5]]
+
+[scene.pad-defect]
+view = "pad"
+spot = [[27.5, 31.5, 0.35, "mask"], [28.3, 31.0, 0.25, "mask"], [27.9, 32.1, 0.2, "mask"], [21, 37.5, 1.3, "dirt"]]
+mark = [[27.9, 31.5, 8.4, 2], [21, 37.5, 8.4, 2.5]]
+
+[scene.register-target]
+view = "register"
+
+[scene.register-acceptable]
+view = "register"
+move = { ink_front = [0.2, 0, 0, 0] }
+mark = [[8, 34.6, 8.4, 6]]
+
+[scene.register-defect]
+view = "register"
+move = { ink_front = [0.8, -0.4, 0, 0] }
+mark = [[8, 34.6, 8.4, 6]]
+
+[scene.flux-target]
+view = "flux"
+
+[scene.flux-acceptable]
+view = "flux"
+flux = [[44.6, 84.3, 0.5]]
+mark = [[44.6, 84.3, 7.2, 2]]
+
+[scene.flux-defect]
+view = "flux"
+flux = [[44.8, 84.3, 1.6], [39, 78.6, 1.0]]
+mark = [[43, 82, 7.2, 6]]
+
+[scene.usb-target]
+view = "usb"
+
+[scene.usb-acceptable]
+view = "usb"
+hinge = { usb = [40, 103.5, 8.4, "x", 1.5] }
+mark = [[40, 109.5, 7, 6]]
+
+[scene.usb-defect]
+view = "usb"
+hinge = { usb = [40, 103.5, 8.4, "x", 7] }
+mark = [[40, 109.5, 7, 6]]
+
+[scene.wheel-target]
+view = "wheel"
+
+[scene.wheel-acceptable]
+view = "wheel"
+nudge = [["wheels", 4.25, 89.43, 0, 0, 0, "y", 2]]
+mark = [[4.25, 89.43, 3.5, 9]]
+
+[scene.wheel-defect]
+view = "wheel"
+nudge = [["wheels", 4.25, 89.43, 0, 0, -0.6, "y", 9], ["wheel_body", 4.25, 89.43, 0, 0, -0.5, "y", 9]]
+mark = [[4.25, 89.43, 3.5, 9]]
+
+# Turned on the board, seen straight down on the back: the port held to 1 deg, a wheel allowed 3 deg (the maintainer, 11-29)
+[scene.square-target]
+view = "square"
+
+[scene.square-acceptable]
+view = "square"
+move = { usb = [0, 0, 0, 0.7], wheels = [0, 0, 0, 2.5], wheel_body = [0, 0, 0, 2.5] }
+
+[scene.square-defect]
+view = "square"
+move = { usb = [0, 0, 0, 3], wheels = [0, 0, 0, 2.5], wheel_body = [0, 0, 0, 2.5] }
+mark = [[40, 107, 5, 7]]
+
+[scene.click-target]
+view = "key"
+
+[scene.click-acceptable]
+view = "key"
+nudge = [["plunger", 56.12, 34.6, 0.15, 0, 0, "z", 0]]
+mark = [[56.12, 34.6, 9.9, 3]]
+
+[scene.click-defect]
+view = "key"
+nudge = [["plunger", 56.12, 34.6, 0, 0, -0.45, "z", 0]]
+mark = [[56.12, 34.6, 9.9, 3]]
+
+# Moving and sorting boards (factory-test.md §25.9): stock ESD totes with slotted dividers, behind the mat
+[scene.totes]
+view = "bench"
+totes = [{ color = "grey", at = [-430, 330], boards = 12, label = "IN" },
+         { color = "green", at = [-120, 330], boards = 6, label = "OK" },
+         { color = "yellow", at = [190, 330], boards = 1, label = "?" },
+         { color = "red", at = [500, 330], boards = 1, label = "NG" }]

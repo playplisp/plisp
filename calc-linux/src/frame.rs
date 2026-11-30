@@ -1,0 +1,282 @@
+//! The rig's screen: a draw list into a frame of palette indexes, then RGB565 for the panel.
+//!
+//! **A stub.** The 16-colour TFT thread (WS-PL) is adding `Ink::Color(u8)`, `palette16.json` and
+//! `calc_device::screen::render_draw16(cmds, w, h) -> Frame16`, with its own Unifont face. When it
+//! lands, `render` becomes a call to it and `font_stub.rs` goes. Until then: index 0 is ink, 1 is
+//! paper (the same as theirs), and text is Unifont, 8×16 Latin and 16×16 Han, for every font.
+//!
+//! The logical screen is 240×160, shown at exactly 2× on a 480×320 panel (theirs: an ST7796S
+//! 3.5 inch IPS over SPI, through the kernel's `panel-mipi-dbi`, as `/dev/fb0`).
+use crate::font_stub::GLYPHS;
+use calc_core::view::{Align, DrawCmd, Ink};
+
+pub const W: i32 = 240;
+pub const H: i32 = 160;
+pub const SCALE: i32 = 2;
+
+/// The rig16 palette (CADR-0214, `calc-core/palette16.json`): index 0 ink, 1 paper.
+pub const PALETTE: [u32; 16] = {
+    let mut p = [0; 16];
+    let mut i = 0;
+    while i < 16 {
+        p[i] = calc_core::palette16::PALETTE16[i].rgb;
+        i += 1;
+    }
+    p
+};
+pub const INK: u8 = 0;
+pub const PAPER: u8 = 1;
+pub const GREEN: u8 = 9;
+pub const AMBER: u8 = 11;
+pub const RED: u8 = 13;
+pub const DIM: u8 = 5;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame16 {
+    pub w: i32,
+    pub h: i32,
+    pub px: Vec<u8>,
+}
+
+impl Frame16 {
+    pub fn new(w: i32, h: i32) -> Frame16 {
+        Frame16 {
+            w,
+            h,
+            px: vec![PAPER; (w * h) as usize],
+        }
+    }
+    pub fn get(&self, x: i32, y: i32) -> u8 {
+        self.px[(y * self.w + x) as usize]
+    }
+    fn put(&mut self, clip: (i32, i32, i32, i32), x: i32, y: i32, ink: Ink) {
+        let (cx, cy, cw, ch) = clip;
+        if x < cx.max(0)
+            || y < cy.max(0)
+            || x >= (cx + cw).min(self.w)
+            || y >= (cy + ch).min(self.h)
+        {
+            return;
+        }
+        let i = (y * self.w + x) as usize;
+        self.px[i] = match ink {
+            Ink::Black => INK,
+            Ink::White => PAPER,
+            Ink::Xor => {
+                if self.px[i] == PAPER {
+                    INK
+                } else {
+                    PAPER
+                }
+            }
+            Ink::Color(c) => c & 15,
+        };
+    }
+    /// Fill a rectangle with one palette index (the host's own drawing: the lamp strip).
+    pub fn fill_index(&mut self, x: i32, y: i32, w: i32, h: i32, c: u8) {
+        for yy in y.max(0)..(y + h).min(self.h) {
+            for xx in x.max(0)..(x + w).min(self.w) {
+                self.px[(yy * self.w + xx) as usize] = c;
+            }
+        }
+    }
+    /// Each pixel as `scale`×`scale` RGB565, little-endian, row by row (what `/dev/fb0` takes).
+    pub fn to_rgb565(&self, scale: i32) -> Vec<u8> {
+        let mut out = Vec::with_capacity((self.w * self.h * scale * scale * 2) as usize);
+        for y in 0..self.h * scale {
+            for x in 0..self.w * scale {
+                let c = PALETTE[self.get(x / scale, y / scale) as usize & 15];
+                let (r, g, b) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+                let v = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u16;
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        out
+    }
+    /// A binary PPM at `scale` (for tests and pictures; no image crate).
+    pub fn to_ppm(&self, scale: i32) -> Vec<u8> {
+        let mut out = format!("P6\n{} {}\n255\n", self.w * scale, self.h * scale).into_bytes();
+        for y in 0..self.h * scale {
+            for x in 0..self.w * scale {
+                let c = PALETTE[self.get(x / scale, y / scale) as usize & 15];
+                out.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+            }
+        }
+        out
+    }
+}
+
+fn glyph(c: char) -> Option<&'static (char, u8, [u16; 16])> {
+    GLYPHS
+        .binary_search_by(|g| g.0.cmp(&c))
+        .ok()
+        .map(|i| &GLYPHS[i])
+}
+
+/// The width of `s` in the stub face (an unknown character is 8 wide and drawn as a box).
+pub fn text_width(s: &str) -> i32 {
+    s.chars().map(|c| glyph(c).map_or(8, |g| g.1 as i32)).sum()
+}
+
+/// Draw a flat draw list (`clojure_app::flatten`'s output) into a new `w`×`h` frame.
+pub fn render(cmds: &[DrawCmd], w: i32, h: i32) -> Frame16 {
+    let mut f = Frame16::new(w, h);
+    let full = (0, 0, w, h);
+    let mut clip = full;
+    for c in cmds {
+        match c {
+            DrawCmd::Clear => f.px.iter_mut().for_each(|p| *p = PAPER),
+            DrawCmd::Fill { x, y, w, h, ink } => {
+                for yy in *y..y.saturating_add(*h) {
+                    for xx in *x..x.saturating_add(*w) {
+                        f.put(clip, xx, yy, *ink);
+                    }
+                }
+            }
+            DrawCmd::Rect { x, y, w, h, ink } => {
+                let (x1, y1) = (x + w - 1, y + h - 1);
+                for xx in *x..=x1 {
+                    f.put(clip, xx, *y, *ink);
+                    if y1 != *y {
+                        f.put(clip, xx, y1, *ink);
+                    }
+                }
+                for yy in y + 1..y1 {
+                    f.put(clip, *x, yy, *ink);
+                    if x1 != *x {
+                        f.put(clip, x1, yy, *ink);
+                    }
+                }
+            }
+            DrawCmd::Line {
+                x0,
+                y0,
+                x1,
+                y1,
+                ink,
+            } => {
+                // Bresenham, both ends included.
+                let (mut x, mut y) = (*x0, *y0);
+                let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
+                let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
+                let mut err = dx + dy;
+                loop {
+                    f.put(clip, x, y, *ink);
+                    if x == *x1 && y == *y1 {
+                        break;
+                    }
+                    let e2 = 2 * err;
+                    if e2 >= dy {
+                        err += dy;
+                        x += sx;
+                    }
+                    if e2 <= dx {
+                        err += dx;
+                        y += sy;
+                    }
+                }
+            }
+            DrawCmd::Invert { x, y, w, h } => {
+                for yy in *y..y + h {
+                    for xx in *x..x + w {
+                        f.put(clip, xx, yy, Ink::Xor);
+                    }
+                }
+            }
+            DrawCmd::Dither { x, y, w, h, level } => {
+                // 0 none .. 4 all, on a 2×2 ordered pattern.
+                const ORDER: [[u8; 2]; 2] = [[0, 2], [3, 1]];
+                for yy in *y..y + h {
+                    for xx in *x..x + w {
+                        if ORDER[(yy & 1) as usize][(xx & 1) as usize] < *level {
+                            f.put(clip, xx, yy, Ink::Black);
+                        }
+                    }
+                }
+            }
+            DrawCmd::Clip { x, y, w, h } => clip = (*x, *y, *w, *h),
+            DrawCmd::Sprite {
+                x,
+                y,
+                w,
+                h,
+                bits,
+                ink,
+            } => {
+                let stride = ((w.max(&0) + 7) / 8) as usize;
+                for row in 0..*h {
+                    for col in 0..*w {
+                        let i = row as usize * stride + (col / 8) as usize;
+                        if bits.get(i).is_some_and(|b| b & (0x80 >> (col % 8)) != 0) {
+                            f.put(clip, x + col, y + row, *ink);
+                        }
+                    }
+                }
+            }
+            DrawCmd::Text {
+                x,
+                y,
+                text,
+                align,
+                ink,
+                ..
+            } => {
+                let tw = text_width(text);
+                let mut px = match align {
+                    Align::Left => *x,
+                    Align::Center => x - tw / 2,
+                    Align::Right => x - tw,
+                };
+                for ch in text.chars() {
+                    match glyph(ch) {
+                        Some((_, gw, rows)) => {
+                            for (ry, bits) in rows.iter().enumerate() {
+                                for rx in 0..*gw as i32 {
+                                    if bits & (0x8000 >> rx) != 0 {
+                                        f.put(clip, px + rx, y + ry as i32, *ink);
+                                    }
+                                }
+                            }
+                            px += *gw as i32;
+                        }
+                        None => {
+                            for i in 0..8 {
+                                f.put(clip, px + i, *y + 2, *ink);
+                                f.put(clip, px + i, *y + 13, *ink);
+                            }
+                            px += 8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let _ = full;
+    f
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calc_core::view::Font;
+
+    #[test]
+    fn text_draws_han_and_latin_and_rgb565_is_scaled() {
+        let cmds = vec![
+            DrawCmd::Clear,
+            DrawCmd::Text {
+                x: 0,
+                y: 0,
+                text: "合格 OK".into(),
+                font: Font::Normal,
+                align: Align::Left,
+                ink: Ink::Black,
+            },
+        ];
+        let f = render(&cmds, W, H);
+        assert_eq!(text_width("合格 OK"), 16 * 2 + 8 * 3);
+        assert!(f.px[..(16 * W) as usize].iter().any(|p| *p == INK));
+        assert!(f.px[(20 * W) as usize..].iter().all(|p| *p == PAPER));
+        assert_eq!(f.to_rgb565(SCALE).len(), (480 * 320 * 2) as usize);
+    }
+}

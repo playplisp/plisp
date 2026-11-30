@@ -1,0 +1,7 @@
+# Lines the rig image adds to the CM5's /boot/firmware/config.txt.
+# The second USB-C port as a USB device (gadget mode), for the logs drive and serial.
+dtoverlay=dwc2,dr_mode=peripheral
+# The TFT: the 16-colour TFT thread (WS-PL) gives the panel-mipi-dbi overlay and its ST7796S init file.
+# dtoverlay=mipi-dbi-spi,spi0-0,speed=48000000
+# No splash, no console on the panel: the station app is the first thing drawn.
+disable_splash=1

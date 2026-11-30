@@ -1,0 +1,62 @@
+# The books build.py makes. Each is built twice: Chinese with English (<name>.zh-en.pdf) and English only (<name>.en.pdf).
+# title and for: [Chinese, English]. files: from src/<lang>/, in this order.
+
+[book.kit]
+title = ["工厂资料包（全册）", "Factory pack (complete)"]
+for = ["产线组长与质量负责人", "Line lead and quality lead"]
+files = ["00-about.md", "10-handling.md", "20-assembly.md", "30-cosmetic.md", "40-oqc.md", "50-rig-manual.md"]
+
+[book.assembler]
+title = ["装配工作指导书", "Assembler's book"]
+for = ["装配员", "Assembly operators"]
+files = ["10-handling.md", "20-assembly.md", "30-cosmetic.md"]
+
+[book.inspector]
+title = ["检验员手册", "Inspector's book"]
+for = ["终检与出货检验（OQC）", "Final and outgoing inspection (OQC)"]
+files = ["00-about.md", "10-handling.md", "30-cosmetic.md", "40-oqc.md"]
+
+[book.assembly]
+title = ["手工装配步骤", "Hand assembly steps"]
+for = ["装配员", "Assembly operators"]
+files = ["20-assembly.md"]
+
+[book.cosmetic]
+title = ["外观标准", "Cosmetic standard"]
+for = ["装配员与检验员", "Assemblers and inspectors"]
+files = ["30-cosmetic.md"]
+
+[book.oqc]
+title = ["出货检验（OQC）指导书", "Outgoing inspection (OQC) guide"]
+for = ["检验员", "Inspectors"]
+files = ["40-oqc.md"]
+
+[book.rig]
+title = ["测试台使用手册", "Rig manual"]
+for = ["操作员与组长", "Operators and the line lead"]
+files = ["50-rig-manual.md"]
+
+# One sheet each side, laminated, one at each rig (the rig manual's setup, step 5). Its QR opens the kit's page.
+[book.quickref]
+title = ["测试台速查卡", "Rig quick reference"]
+for = ["操作员", "Operators"]
+files = ["55-quick-ref.md"]
+layout = "sheet"
+qr = "https://playplisp.com/how-to-clone#kit"
+
+# The tote labels, already in both languages: one label per page, for A4 sticker paper and a 100 x 150 mm label printer.
+[book.labels]
+title = ["周转箱标签", "Tote labels"]
+for = ["组长", "Line lead"]
+files = ["60-labels.md"]
+layout = "labels"
+modes = ["zh"]
+
+[book.labels-100x150]
+title = ["周转箱标签 100 × 150", "Tote labels 100 × 150"]
+for = ["组长", "Line lead"]
+files = ["60-labels.md"]
+layout = "labels"
+modes = ["zh"]
+page = "100mm 150mm"
+label_h = "130mm"

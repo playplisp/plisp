@@ -1,0 +1,31 @@
+# The rules mould.py checks a two-part mould against (the maintainer, 2026-11-28: "approve draft angles and verify that the ribs
+# are adequate"). mm and degrees. These are the common design-guide numbers, not a moulder's: replace them with the
+# moulder's own when it answers. Flow, fill, warp and cooling are not checked here; the factory's free DFM report does those.
+
+# The part is pulled along z: the front shell out of its face, the back shell out of its back, the keys out of their tops.
+[common]
+# What fails the check (sharp rib root: the maintainer, 2026-11-29, "small fillets at the base of ribs and gussets"). The rest is reported as a note until it is tuned on real parts: the thickness rules still flag
+# some faces wrongly (the key plate's web reads as a rib), and the insert boss is a known open point (calc.md).
+enforce = ["undercut", "draft", "sharp rib root"]
+sliver = 0.03          # a face shorter than this along the pull is the edge of a hull, not a wall
+outer_band = 0.6       # a face this close to the part's convex hull is an outer wall; the rest are ribs, bosses and posts
+
+[production]           # ABS or PC, injection moulded (the SH shell)
+draft_outer = 1.0      # least lean from the pull, outer walls
+draft_inner = 0.5      # per side, ribs, bosses, posts
+draft_textured = 3.0   # outer walls with a texture (none chosen yet: calc.md)
+wall_min = 1.0         # thinner walls do not fill
+wall_max = 3.0         # thicker spots sink and cool slowly
+rib_min = 0.4          # rib thickness against the wall it stands on: under this it does not fill
+rib_max = 0.6          #   over this it leaves a sink mark on the face behind it
+rib_height_max = 3.0   # x wall: NOT CHECKED yet
+rib_spacing_min = 2.0  # x wall: NOT CHECKED yet
+rib_fillet_min = 0.25  # x wall: the least root fillet (checked: the floor, the plate, the keys' roof)
+boss_od_min = 2.0      # x the hole
+boss_wall_max = 0.6    # boss wall against the nominal wall: over this, sink
+
+[prototype]            # PLA on a 0.4 mm nozzle (the CS shell): only the walls differ
+draft_outer = 0.0
+draft_inner = 0.0
+wall_min = 0.8
+wall_max = 4.0
