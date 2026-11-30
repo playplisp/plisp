@@ -1,5 +1,6 @@
 """Nothing in calc.scad's two shells shares space with another thing: the two halves, the board and its parts, the keys
-up and pressed. The gate runs this file.
+up and pressed; and the printed one-piece keypad (keypad-web.scad) against the front shell, up and pressed, as the Library prints
+them (fdm_fit 0.15) and at the mould's size (0). The gate runs this file.
 
     uv run --frozen --project hw python hw/enclosure/fit.py
 """
@@ -24,9 +25,12 @@ def main() -> int:
     ok = True
     with tempfile.TemporaryDirectory() as tmp:
         for unit in ("SH", "CS"):
-            for part in ("clash_halves", "clash_inside", "clash_keys"):
-                out = Path(tmp) / f"{unit}-{part}.stl"
-                run = subprocess.run([str(pull.find_tool("openscad")), "--backend=Manifold", "--hardwarnings", "-D", f'unit="{unit}"', "-D", f'part="{part}"', "-o", str(out), str(pull.HERE / "calc.scad")], capture_output=True, text=True)
+            jobs = [(part, "calc.scad", ["-D", f'part="{part}"']) for part in ("clash_halves", "clash_inside", "clash_keys")]
+            # the keypad's web once stood on the middle posts' gussets (the maintainer's first print, 2026-11-30): never again
+            jobs += [(f"keypad {o} fdm_fit {f}", "keypad-web.scad", ["-D", f'out="{o}"', "-D", f"fdm_fit={f}"]) for o in ("x_top", "x_press") for f in (0, 0.15)]
+            for part, src, defs in jobs:
+                out = Path(tmp) / f"{unit}-{part.replace(' ', '-')}.stl"
+                run = subprocess.run([str(pull.find_tool("openscad")), "--backend=Manifold", "--hardwarnings", "-D", f'unit="{unit}"', *defs, "-o", str(out), str(pull.HERE / src)], capture_output=True, text=True)
                 empty = "Current top level object is empty" in run.stderr + run.stdout
                 if not out.exists() and not empty:
                     print(f"{unit} {part}: OpenSCAD failed\n{run.stderr}")

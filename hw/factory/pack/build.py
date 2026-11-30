@@ -2,6 +2,7 @@
 
     python hw/factory/pack/build.py                  # every book, Chinese with English, and English only -> out/
     python hw/factory/pack/build.py --out DIR [BOOK] # somewhere else, or one book
+    python hw/factory/pack/build.py --out DIR --md   # only the Markdown, the zip and the index page, next to built PDFs
     python hw/factory/pack/build.py --preview        # the same, from the Eevee previews (render.py --preview)
     python hw/factory/pack/build.py --check          # the gate: lint the sources (no pandoc, no browser needed)
 
@@ -30,7 +31,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SRC = HERE / "src"
 LANGS = ("zh-Hans", "en")  # Chinese first (factory-test.md §13.2)
-MODES = {"zh-en": ("zh-Hans", "en"), "en": ("en",), "zh": ("zh-Hans",)}  # "zh": a book already bilingual, as <name>.pdf
+# zh-en: Chinese with English; zh-only: Chinese only, as <name>.zh.pdf; en: English only;
+# zh: a book already bilingual (the labels, the defect card), as <name>.pdf
+MODES = {"zh-en": ("zh-Hans", "en"), "zh-only": ("zh-Hans",), "en": ("en",), "zh": ("zh-Hans",)}
+FILE_TAG = {"zh-en": "zh-en", "zh-only": "zh", "en": "en"}
 LABEL = {"target": ("目标", "Target"), "acceptable": ("可接受", "Acceptable"), "defect": ("缺陷", "Defect"),
          "limit": ("限度", "Limit"), "class": ("等级", "Class"), "zone": ("区域", "Zone")}
 MARK = re.compile(r"<!--b (\S+) (\S+) (\S+)-->|<!--/b-->")
@@ -39,6 +43,11 @@ LIMIT = re.compile(r"\d+(\.\d+)?\s*(mm|°|s|lux|cm|%|N|gf|×)")
 
 def books() -> dict:
     return tomllib.loads((HERE / "books.toml").read_text())["book"]
+
+
+def extras() -> dict:
+    """books.toml [extra.*]: papers made elsewhere (the packing flats), listed on the kit page and put in the zip."""
+    return tomllib.loads((HERE / "books.toml").read_text()).get("extra", {})
 
 
 def scenes() -> set:
@@ -149,15 +158,25 @@ def lint() -> list[str]:
                         errs.append(f"src/zh-Hans/{p.name}: blocks differ from src/en from {y or 'its end'} "
                                     f"(English has {x or 'nothing'}): same blocks, ids and scenes, same order")
                         break
-            if CODES.findall(md) != CODES.findall(zmd) or KIT.findall(md) != KIT.findall(zmd):
-                errs.append(f"src/zh-Hans/{p.name}: its {{{{codes ...}}}} or {{{{kit}}}} lines differ from src/en")
+            for nm in set(RIG.findall(md)) | set(RIG.findall(zmd)):
+                if nm not in rig_timings():
+                    errs.append(f"{p.name}: {{{{rig {nm}}}}}: no such entry in rigs/timings.toml")
+            if (sorted(RIG.findall(md)) != sorted(RIG.findall(zmd)) or CODES.findall(md) != CODES.findall(zmd) or KIT.findall(md) != KIT.findall(zmd)
+                    or DEFECT.findall(md) != DEFECT.findall(zmd)):
+                errs.append(f"src/zh-Hans/{p.name}: its {{{{codes ...}}}}, {{{{kit}}}} or {{{{defect ...}}}} lines differ from src/en")
             for d, k, bid, attrs, n in o_zh:
                 if k == "criterion":
                     pass
     for b, spec in books().items():
-        for f in spec["files"]:
+        for entry in spec["files"]:
+            f, ids = pick(entry)
             if not (SRC / "en" / f).exists():
                 errs.append(f"books.toml: book {b} names {f}, which is not in src/en")
+                continue
+            have = {x[2] for x in outline((SRC / "en" / f).read_text())[0] if x[0] == 0}
+            for i in ids:
+                if i not in have:
+                    errs.append(f"books.toml: book {b} picks #{i}, which is not a block of {f}")
     unused = {s for s in known if not s.startswith("overview")} - used
     for s in sorted(unused):
         errs.append(f"scenes.toml: scene {s} is not used by any source")
@@ -207,6 +226,12 @@ def ref_errors() -> list[str]:
     return errs
 
 
+def pick(entry: str) -> tuple[str, list[str]]:
+    """A books.toml file entry: "file.md" (all of it) or "file.md#id1,id2" (only those blocks, in that order)."""
+    f, _, ids = entry.partition("#")
+    return f, [i for i in ids.split(",") if i]
+
+
 def limit_text(md: str, line: int) -> str:
     body = re.sub(r"\A---\n.*?\n---\n", "", md, flags=re.S).splitlines()
     out = []
@@ -234,15 +259,46 @@ def tree(h: str) -> list:
     return root["kids"]
 
 
-CODES = re.compile(r"^\{\{codes (all|top|any|S1|S2|S3|PT)( short)?\}\}$", re.M)
+CODES = re.compile(r"^\{\{codes (all|top|any|S1|S2|S3|PT|finish)( short)?\}\}$", re.M)
 
 
 def expand(md: str, lang: str) -> str:
     """A {{codes WHICH}} line becomes the table of those codes from hw/factory/codes.toml (one source, §13.3)."""
     sys.path.insert(0, str(HERE.parent))
     import codes
+    sys.path.insert(0, str(HERE))
+    import defect_card
     md = CODES.sub(lambda m: codes.table(m.group(1), lang, fix=not m.group(2)), md)
-    return KIT.sub(lambda m: kit_table(lang), md)
+    md = KIT.sub(lambda m: kit_table(lang), md)
+    md = DEFECT.sub(lambda m: defect_card.page(m.group(1)), md)
+    md = RIG.sub(lambda m: str(rig_timings()[m.group(1)]["value"]), md)
+    return BOX.sub(lambda m: box_steps(m.group(2), lang, m.group(1)), md)
+
+
+RIG = re.compile(r"\{\{rig (\w+)\}\}")  # a number from hw/factory/rigs/timings.toml, inline
+
+
+def rig_timings() -> dict:
+    return tomllib.loads((HERE.parent / "rigs" / "timings.toml").read_text())
+
+
+DEFECT = re.compile(r"^\{\{defect (front|back)\}\}$", re.M)  # one A4 page of defect cards, drawn to scale (defect_card.py)
+
+
+BOX = re.compile(r"^( *)\{\{box (fold|pack)\}\}$", re.M)
+BOX_DIR = HERE.parents[1] / "packaging" / "founders-box"
+
+
+def box_steps(which: str, lang: str, indent: str) -> str:
+    """{{box fold}}: folding the flat box (box.json "folding"); {{box pack}}: the cradles and the packing order
+    (cradle/index.json "steps"). One source, the box lane's; a numbered list in the line's own indent."""
+    import json
+    if not (BOX_DIR / "box.json").exists():  # a copy without the box's sources (the public export)
+        return f"{indent}1. " + ("Follow the steps printed on the box insert." if lang == "en" else "按包装内衬上印的步骤操作。")
+    steps = (json.loads((BOX_DIR / "box.json").read_text())["folding"] if which == "fold"
+             else json.loads((BOX_DIR / "cradle" / "index.json").read_text())["steps"])
+    key = "en" if lang == "en" else "zh"
+    return "\n".join(f"{indent}{i}. {st[key]}" for i, st in enumerate(steps, 1))
 
 
 KIT = re.compile(r"^\{\{kit\}\}$", re.M)
@@ -358,7 +414,13 @@ LAYOUT_CSS = {
 .sheet-body { columns: 2; column-gap: 8mm; } section { break-inside: avoid; margin-bottom: 4mm; }
 html { font-size: 10pt; } table { font-size: 9pt; } .qr { float: right; width: 26mm; text-align: center; font-size: 7pt; color: #555; }
 .qr svg { width: 26mm; height: 26mm; display: block; }
-.zh-en .sheet-body .w.en { display: none; }  /* the Chinese sheet carries its English inline */
+.zh-en .sheet-body.inline-en .w.en { display: none; }  /* the Chinese sheet carries its English inline */
+""",
+    # The defect card: A4 portrait, no margin, one SVG page a side drawn in mm (defect_card.py), so it prints 1:1.
+    "card": """
+@page { size: A4 portrait; margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+.part > h1 { display: none; } .part { page-break-before: auto; } section.text { margin: 0; page-break-after: always; }
+section.text p { margin: 0; } svg.defect-page { display: block; width: 210mm; height: 297mm; } .w.en { display: none; }
 """,
     # Tote labels: one label a page, the colour from the label's id.
     "labels": """
@@ -383,7 +445,14 @@ def qr_svg(url: str) -> str:
 
 def chrome() -> str:
     for c in (os.environ.get("CHROME"), shutil.which("chromium"), shutil.which("google-chrome"),
-              "/opt/pw-browsers/chromium/chrome-linux64/chrome", *map(str, Path("/opt/pw-browsers").glob("chromium-*/chrome-linux64/chrome"))):
+              "/opt/pw-browsers/chromium/chrome-linux64/chrome", *map(str, Path("/opt/pw-browsers").glob("chromium-*/chrome-linux64/chrome")),
+              # Playwright's own download, as on the CI runners (web.yml builds the kit there before a deploy)
+              *map(str, sorted(Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache/ms-playwright")
+                               .glob("chromium-*/chrome-linux*/chrome"), reverse=True)),
+              # or the headless shell, which is all web.yml installs (npx playwright install chromium-headless-shell)
+              *map(str, sorted(Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache/ms-playwright")
+                               .glob("chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell"),
+                               reverse=True))):
         if c and Path(c).exists():
             return c
     sys.exit("build.py: no Chromium (set CHROME=...)")
@@ -404,24 +473,34 @@ def build(out: Path, only=None, preview=False) -> list[Path]:
         if only and name not in only:
             continue
         layout = spec.get("layout", "book")
-        for mode in spec.get("modes", ["zh-en", "en"]):
+        for mode in spec.get("modes", ["zh-en", "zh-only", "en"]):
             langs = MODES[mode]
             parts = []
-            for f in spec["files"]:
+            for entry in spec["files"]:
+                f, ids = pick(entry)
                 for l in langs:
                     parsed.setdefault((l, f), pandoc(SRC / l / f))
                 ts = {l: html.escape(title((SRC / l / f).read_text())) for l in langs}
-                h1 = ts[langs[0]] + (f'<span class="en-t">{ts["en"]}</span>' if len(langs) > 1 else "")
-                body = compose({l: parsed[(l, f)] for l in langs}, langs, renders)
+                # a whole file gets its title; picked blocks (a station card) stand under their own ## headings
+                h1 = "" if ids else ts[langs[0]] + (f'<span class="en-t">{ts["en"]}</span>' if len(langs) > 1 else "")
+                chosen = {l: [b for b in parsed[(l, f)] if not ids or b["id"] in ids] for l in langs}
+                if ids:  # in the order the book lists them
+                    chosen = {l: sorted(v, key=lambda b: ids.index(b["id"])) for l, v in chosen.items()}
+                body = compose(chosen, langs, renders)
                 if layout == "sheet":
-                    qr = (f'<div class="qr">{qr_svg(spec["qr"])}完整手册 Full manual</div>' if spec.get("qr") else "")
-                    body = f'{qr}<div class="sheet-body">{body}</div>'
-                parts.append(f'<div class="part"><h1>{h1}</h1>{body}</div>')
+                    qr = (f'<div class="qr">{qr_svg(spec["qr"])}完整手册 Full manual</div>'
+                          if spec.get("qr") and not parts else "")  # one QR a sheet, on its first part
+                    # a Chinese source that carries its English inline (front matter "inline_en: true") hides the
+                    # separate English; a picked rig-manual block keeps it
+                    inline = "inline_en: true" in (SRC / "zh-Hans" / f).read_text().split("---")[1]
+                    body = f'{qr}<div class="sheet-body{" inline-en" if inline else ""}">{body}</div>'
+                parts.append(f'<div class="part">{f"<h1>{h1}</h1>" if h1 else ""}{body}</div>')
             t = spec["title"]
-            cover = (f'<div class="cover"><h1>{t[0] if len(langs) > 1 else t[1]}</h1>'
-                     + (f'<p class="en-t">{t[1]}</p>' if len(langs) > 1 else "")
-                     + f'<p class="meta">p\'lisp calc · U-CALC-CS · {spec["for"][0] + " · " if len(langs) > 1 else ""}'
-                     f'{spec["for"][1]}<br>{rev} · {"PREVIEW (Eevee renders)" if preview else "DRAFT"}</p></div>')
+            zh, en = "zh-Hans" in langs, "en" in langs
+            cover = (f'<div class="cover"><h1>{t[0] if zh else t[1]}</h1>'
+                     + (f'<p class="en-t">{t[1]}</p>' if zh and en else "")
+                     + f'<p class="meta">p\'lisp calc · U-CALC-CS · {spec["for"][0] if zh else ""}{" · " if zh and en else ""}'
+                     f'{spec["for"][1] if en else ""}<br>{rev} · {"PREVIEW (Eevee renders)" if preview else "DRAFT"}</p></div>')
             if layout != "book":
                 cover = ""
             css = CSS.replace("BOOKNAME", spec["title"][1]) + LAYOUT_CSS.get(layout, "")
@@ -433,7 +512,7 @@ def build(out: Path, only=None, preview=False) -> list[Path]:
                    f'<style>{fcss}{css}</style></head><body>{cover}{"".join(parts)}</body></html>')
             with tempfile.NamedTemporaryFile("w", suffix=".html", dir=out, delete=False) as fh:
                 fh.write(doc)
-            pdf = out / (f"{name}.pdf" if mode == "zh" else f"{name}.{mode}.pdf")
+            pdf = out / (f"{name}.pdf" if mode == "zh" else f"{name}.{FILE_TAG[mode]}.pdf")
             subprocess.run([chrome(), "--headless", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
                             "--virtual-time-budget=20000", f"--print-to-pdf={pdf}", Path(fh.name).as_uri()],
                            check=True, capture_output=True)
@@ -441,6 +520,107 @@ def build(out: Path, only=None, preview=False) -> list[Path]:
             made.append(pdf)
             print(f"built {pdf.relative_to(out.parent) if out.parent in pdf.parents else pdf}")
     return made
+
+
+def blocks_md(md: str, ids: list) -> str:
+    """The fenced divs with these ids, from a Markdown source, in the order given (a picked entry of books.toml)."""
+    lines, out = md.splitlines(), []
+    for want in ids:
+        for i, ln in enumerate(lines):
+            if ln.startswith(":::") and re.search(rf"#{re.escape(want)}\b", ln):
+                depth, j = 0, i
+                while j < len(lines):
+                    if lines[j].startswith(":::"):
+                        depth += 1 if "{" in lines[j] else -1
+                    j += 1
+                    if depth == 0:
+                        break
+                out.append("\n".join(lines[i:j]))
+                break
+    return "\n\n".join(out)
+
+
+def markdown(spec: dict, lang: str) -> str:
+    """One book as a single Markdown file in one language: its sources in order, the macros expanded (the codes and the
+    kit list become tables), the front matter dropped. Pandoc Markdown, so the fenced divs stay."""
+    t = spec["title"][0 if lang != "en" else 1]
+    parts = [f"% {t}\n"]
+    for entry in spec["files"]:
+        f, ids = pick(entry)
+        md = (SRC / lang / f).read_text()
+        md = blocks_md(md, ids) if ids else re.sub(r"\A---\n.*?\n---\n", "", md, flags=re.S)
+        parts.append(expand(md, lang))
+    return "\n\n".join(parts).strip() + "\n"
+
+
+def publish(out: Path, made: list) -> None:
+    """Next to the PDFs: each book's Markdown (English and Chinese), one zip of everything, and an index page."""
+    import zipfile
+    mds = []
+    for name, spec in books().items():
+        for lang, tag in (("en", "en"), ("zh-Hans", "zh")):
+            f = out / f"{name}.{tag}.md"
+            f.write_text(markdown(spec, lang))
+            mds.append(f)
+    # The zip: the full kit in both versions, every sheet (cards, quick reference, labels, repair) and all the Markdown.
+    # The chapter books are parts of the full kit, so they stay out: Cloudflare serves files up to 25 MiB.
+    z = out / "plisp-factory-kit.zip"
+    chapters = {n for n, sp in books().items() if n != "kit" and sp.get("layout", "book") == "book" and n != "repair"}
+    pdfs = [m for m in sorted(made) if m.name.split(".")[0] not in chapters]
+    for drop in ([], [m for m in pdfs if m.name == "kit.en.pdf"], [m for m in pdfs if m.name in ("kit.en.pdf", "kit.zh.pdf")]):
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+            for f in [m for m in pdfs if m not in drop] + mds:
+                zf.write(f, f"plisp-factory-kit/{'markdown/' if f.suffix == '.md' else ''}{f.name}")
+            for name, ex in extras().items():
+                for f in ex["files"]:
+                    src = HERE.parents[2] / ex["dir"] / f"{f[0]}.pdf"
+                    if src.exists():  # a copy without the web folder skips them
+                        zf.write(src, f"plisp-factory-kit/{name}/{src.name}")
+        if z.stat().st_size < 24 * 2**20:
+            break
+    if z.stat().st_size >= 24 * 2**20:
+        sys.exit(f"build.py: {z.name} is {z.stat().st_size >> 20} MiB, over the 25 MiB a Worker serves")
+    rev = subprocess.run(["git", "-C", str(HERE), "log", "-1", "--format=%h %cs", "--", "."], capture_output=True,
+                         text=True).stdout.strip() or "draft"  # the line on every cover, so a printed binder can be checked
+    # Chinese first, as in every book (factory-test.md §13.2): the line reads this page; English follows, smaller.
+    def both(pair, tag="b"):
+        return (f'<{tag} lang="zh-Hans">{html.escape(pair[0])}</{tag}> '
+                f'<span lang="en" class="en">{html.escape(pair[1])}</span>')
+    rows = []
+    for name, spec in books().items():
+        order = {"zh-en": 0, "pdf": 0, "zh": 1, "en": 2}
+        label = {"zh-en": "PDF 中英对照", "pdf": "PDF 中英", "zh": "PDF 中文", "en": "PDF English"}
+        pdfs = sorted((m for m in made if m.name.startswith(name + ".") and m.name.count(".") <= 2),
+                      key=lambda m: order[m.name.split(".", 1)[1].removesuffix(".pdf")])
+        links = " · ".join(f'<a href="{m.name}">{label[m.name.split(".", 1)[1].removesuffix(".pdf")]}</a>' for m in pdfs)
+        links += (" · " if links else "") + f'<a href="{name}.zh.md">Markdown 中文</a> · <a href="{name}.en.md">Markdown English</a>'
+        kind = spec.get("kind", ["", ""])
+        rows.append(f'<li id="{spec.get("anchor", name)}">{both(spec["title"])}<br><small>{both(kind)} · '
+                    f'{both(spec["for"], "span")}</small><br>{links}</li>')
+    for name, ex in extras().items():
+        d = "/" + ex["dir"].removeprefix("web/public/")
+        files = "<br>".join(f'{html.escape(f[1])} <span lang="en" class="en">{html.escape(f[2])}</span>: '
+                            + " · ".join(f'<a href="{d}/{f[0]}.{x}">{x.upper()}</a>' for x in ex["formats"])
+                            for f in ex["files"])
+        see = ex.get("see")
+        rows.append(f'<li id="{name}">{both(ex["title"])}<br><small>{both(ex["kind"])} · {both(ex["for"], "span")}</small>'
+                    f'<br>{files}' + (f'<br><a href="{see[0]}">{both(see[1:])}</a>' if see else "") + "</li>")
+    (out / "index.html").write_text(
+        '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        "<title>工厂套件 · p'lisp factory kit</title><style>body{font:16px/1.6 system-ui,'Noto Sans SC','PingFang SC',"
+        "'Microsoft YaHei',sans-serif;max-width:46rem;margin:2rem auto;padding:0 16px}"
+        "li{margin:0 0 1rem;scroll-margin-top:1rem}li:target{outline:2px solid #7b4fd0;outline-offset:6px}"
+        ".en{color:#555;font-weight:400}a{color:#7b4fd0}code{font-size:.95em}</style></head><body>"
+        '<h1>工厂套件 <span lang="en" class="en">The factory kit</span></h1>'
+        "<p>随测试台一起送到工厂的全部文件，每次发布时从源文件生成。中英对照版或纯英文版。"
+        f'<a href="{z.name}"><b>下载全部（{z.stat().st_size // 1024} KB zip）</b></a> · '
+        '<a href="https://github.com/playplisp/plisp/tree/main/hw/factory/pack">源文件</a><br>'
+        f'版本 <code>{html.escape(rev)}</code>，与每本手册封面上的一致。</p>'
+        '<p lang="en" class="en">Every paper that arrives with the rigs, built from the sources at each deploy: Chinese with '
+        f'English, or English only. <a href="{z.name}">Download all ({z.stat().st_size // 1024} KB zip)</a> · '
+        f'build <code>{html.escape(rev)}</code>, the same line as on every book\'s cover.</p>'
+        f'<ul>{"".join(rows)}</ul></body></html>\n')
+    print(f"built {z.name}, {len(mds)} Markdown files and index.html")
 
 
 def main(args: list[str]) -> int:
@@ -458,7 +638,13 @@ def main(args: list[str]) -> int:
         out = Path(args[i + 1]).resolve()
         args = args[:i] + args[i + 2 :]
     preview = "--preview" in args
-    build(out, set(a for a in args if a != "--preview") or None, preview)
+    only = set(a for a in args if a not in ("--preview", "--md")) or None
+    if "--md" in args:  # the Markdown, the zip and the index from PDFs already in out (no Chromium)
+        publish(out, sorted(out.glob("*.pdf")))
+        return 0
+    made = build(out, only, preview)
+    if not only:
+        publish(out, made)
     return 0
 
 

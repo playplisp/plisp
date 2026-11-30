@@ -4,7 +4,8 @@ The papers that go to the factory with the kit: the hand assembly steps, the cos
 inspection (OQC) guide, for the first run of the p'lisp calc (U-CALC-CS, no shell). Design:
 `docs/design/factory-test.md` §14, §17, §18, §19. Owner: WS-FK.
 
-**The Markdown files are the source of truth.** The PDFs are built from them, and are never edited or committed.
+**The Markdown files are the source of truth.** The PDFs are built from them, and are never edited or committed. Each deploy of playplisp.com builds them from `main` and serves them at `/kit/<book>.zh-en.pdf` and
+`/kit/<book>.en.pdf` (`web.yml`; the maintainer, 2026-11-29: "Built at each deploy"), for the How to Clone page's kit links.
 
 | Path | What |
 |---|---|

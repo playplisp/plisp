@@ -6,7 +6,8 @@ title: Hand assembly
 ## The order
 
 The machines fit every surface-mount part, the wheels included. S1 tests the bare board. Then the hands do four
-steps, S2 tests the open unit, S3 tests the finished unit, and the label and the box come last.
+steps, S2 tests the unit and writes its firmware, and the label and the box come last. (A shelled run adds the shell,
+the screws and S3 before the label.)
 
 | Step | What | Time |
 |---|---|---|
@@ -14,7 +15,7 @@ steps, S2 tests the open unit, S3 tests the finished unit, and the label and the
 | H3 | Speaker | about 20 s |
 | H4 | Cell check | about 10 s |
 | H5 | Cell | about 25 s |
-| S2, S3 | Station tests | on the station's screen |
+| S2 | Station test | on the station's screen |
 | H8 | Label and box | about 30 s |
 
 There is no H1, H6 or H7 on the first run: the fab places the wheels, and there is no shell and no screws. The
@@ -104,14 +105,14 @@ The cell sits square in its marks. The leads leave the cell's sealed end and run
 ::: {.text #h8-prep}
 ## Before H8: fold the boxes
 
-The shipping boxes and their cradle inserts arrive flat. Fold a tray of them before the shift, at a clean table away
+The boxes and their inserts arrive flat. Fold a tray of them before the shift, at a clean table away
 from the line, so that H8 only packs.
 
-1. Lay the box flat, printed side down. Fold up the bottom's walls along the creases.
-2. Roll the front wall over and tuck its flaps into the side walls until they lock. Do not glue or tape.
-3. Fold the two cradles along their printed lines: the lower one (the calc's pocket) goes in the floor; the top one
-   stays beside the box until H8.
-4. Leave the lid open. Stack folded boxes no more than 5 high, so the walls do not crush.
+{{box fold}}
+
+Then fold a stack of each insert that H8 step 3 lists, and
+pack each sleeve: from the bottom, the safety card, the keycap sheet, the two stickers, the thank-you card face up on top.
+Do steps 1 to 6 only: the lid stays open until H8. Stack folded boxes no more than 5 high, so the walls do not crush.
 
 **Check:** the walls stand square, no crease is torn, and the insert sits flat with no gap at its edges.
 :::
@@ -119,12 +120,14 @@ from the line, so that H8 only packs.
 ::: {.step #h8 scene=h8-label}
 ## H8 · Label and box
 
-1. S3 prints the unit's label. Put it in the white "serial" box on the back, square to the box's edges (no more than
+1. S2 prints the unit's label. Put it in the white "serial" box on the back, square to the box's edges (no more than
    2° off). The name box stays empty for the owner.
 2. Scan the label. The station checks that it matches the unit's chip ID.
-3. Pack the unit in the shipping box: the board's edges in the cradle, nothing touching the screen, screen up. Use
-   the packing order on the box insert, and put in the safety card.
-4. S3 also prints the **box label**: the warehouse barcode and the same serial. Stick it in the label box on the
+3. Pack the unit in the box, in this order:
+
+   {{box pack}}
+
+4. S2 also prints the **box label**: the warehouse barcode and the same serial. Stick it in the label box on the
    bottom of the shipping box, square to its edges.
 5. Scan the box label. The station checks that its serial matches the unit's label. A box with no box label, or one
    that does not match, never leaves the bench.

@@ -48,6 +48,11 @@ sw_body = 0.9; sw_total = 1.5; travel = 0.25;
 keys_x0 = 0.6; keys_x1 = 79.4; key_gap_xy = 1.8;
 row0_y = 61.1; row0_h = 9.1; row1_y = 48.6; row_pitch = 14.0; key_h = 12.2;
 cap_r = 8 * U; cap_gap = 0.2;
+// A printed case and keypad (FDM) need more room than the mould: a printed key comes out a little fat and a printed hole a little
+// thin (the maintainer's first print, 2026-11-30: the keys would not all go in at once). fdm_fit is the extra room a side, on the key holes
+// and on the keypad's rings round the middle posts, with a lead-in under each key hole; 0 (the default) is the mould's shape.
+// The Library's printable front and keypad pass 0.15; fit-coupon.scad prints 0, 0.1, 0.2 and 0.3 side by side to choose it.
+fdm_fit = 0; fdm_lead = 0.6;
 flange = 0.5; flange_t = 0.8; socket_d = 3.7; socket_h = 0.15;   // socket: 0.15 deep on the 0.6 mm of plunger above the cover, so a pressed key clears the cover
 cap_above = 1.5; legend_h = 0.6;
 // theme "midnight"

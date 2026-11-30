@@ -1,3 +1,4 @@
+// status: draft
 // dock.scad - the one slot interface that the desk cradle and the class cubby share (CADR-0173, CADR-0218). Include it after calc.scad.
 // Calc frame: z = 0 is the calc's back, dock_y0 the lowest point of its bottom end, x = board_w / 2 its middle.
 //

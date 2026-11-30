@@ -28,7 +28,7 @@ ANSI/ASQ Z1.4, general level II, code letter F).
 20 is drawn.
 
 **A Critical failure needs more than a look.** A dead unit, a unit that fails a test, or a warm or swollen cell: the
-whole lot goes back through S2 and S3, every unit, before the new sample. A swollen or warm cell goes into the sand
+whole lot goes back through S2, every unit, before the new sample. A swollen or warm cell goes into the sand
 bucket at once, and the line lead calls us on WeChat the same day. A label fault alone needs only the 100% look.
 
 An **Acceptable** finding is never a reject. It is counted. If more than 3 of the 20 units show the same Acceptable

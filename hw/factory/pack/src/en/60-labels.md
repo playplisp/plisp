@@ -35,9 +35,9 @@ Passed S1. Waiting for S2.
 :::
 
 ::: {.text #label-s3}
-# 待测 S3
+# 待装盒
 
-# For S3
+# For the box
 
-Passed S2. Waiting for S3.
+Passed S2. Waiting for the box.
 :::

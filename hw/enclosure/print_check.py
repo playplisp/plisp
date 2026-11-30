@@ -1,4 +1,4 @@
-"""The printed shell needs no support on a 0.4 mm printer (the maintainer, 2026-11-25). The gate runs this file.
+"""The printed shell, keypad and key fit coupon need no support on a 0.4 mm printer (the maintainer, 2026-11-25). The gate runs this file.
 
     uv run --frozen --project hw python hw/enclosure/print_check.py
 
@@ -24,9 +24,14 @@ def main() -> int:
     holes = json.loads((pull.HERE / "board3d.json").read_text(encoding="utf-8"))["board"]["holes"]
     ok = True
     with tempfile.TemporaryDirectory() as tmp:
-        for part in ("top", "bottom", "nut_test"):
-            out = Path(tmp) / f"{part}.stl"
-            subprocess.run([str(pull.find_tool("openscad")), "--backend=Manifold", "--hardwarnings", "-D", 'unit="CS"', "-D", f'part="{part}"', "--export-format", "binstl", "-o", str(out), str(pull.HERE / "calc.scad")], check=True, capture_output=True)
+        # the Library's printed front (fdm_fit 0.15), the one-piece keypad and the key fit coupon, as they print too (2026-11-30)
+        jobs = [(part, "calc.scad", ["-D", f'part="{part}"']) for part in ("top", "bottom", "nut_test")]
+        jobs += [(f"top {u} fdm_fit 0.15", "calc.scad", ["-D", f'unit="{u}"', "-D", 'part="top"', "-D", "fdm_fit=0.15"]) for u in ("CS", "SH")]
+        jobs += [("keypad", "keypad-web.scad", ["-D", "fdm_fit=0.15"]),
+                 ("coupon plate", "fit-coupon.scad", ["-D", 'view="plate"']), ("coupon tabs", "fit-coupon.scad", ["-D", 'view="tabs"'])]
+        for part, src, defs in jobs:
+            out = Path(tmp) / f"{part.replace(' ', '-')}.stl"
+            subprocess.run([str(pull.find_tool("openscad")), "--backend=Manifold", "--hardwarnings", "-D", 'unit="CS"', *defs, "--export-format", "binstl", "-o", str(out), str(pull.HERE / src)], check=True, capture_output=True)
             t = pull.load(out)
             n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
             size = np.linalg.norm(n, axis=1)

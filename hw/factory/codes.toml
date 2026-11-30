@@ -1,8 +1,9 @@
 # Every error code the factory rigs show: one source (docs/design/factory-test.md §13.3). The station apps, the rig manual,
 # the laminated cheat sheet and the repair sheet are made from this file; codes.py --check keeps it well formed.
 #
-# Form: a letter for the subsystem, the station (1 = S1, 2 = S2, 3 = S3, 4 = the parts tester, 0 = any station), two
-# digits for the test step: P1-03 is a short found at S1 step 3.
+# Form: a letter for the subsystem, the station (1 = S1, 2 = S2, 3 = the finish steps: S3 on a shelled run, the end of S2
+# on a bare run; 4 = the parts tester, 0 = any station), two digits for the test step: P1-03 is a short found at S1 step 3.
+# shelled = true: the code exists only on a shelled run (a bare run has no S3, so S2 never shows it).
 # Letters: P power, C chip or memory, U USB, B battery and charger, K keys, W wheels, D display, S sound,
 # I owner pins and I2C, R clock, M mechanical, F flashing, X the station itself (the unit is not blamed).
 #
@@ -319,10 +320,10 @@ en = "Power key will not turn off"
 action = "ng"
 fix = ["PWR_KEY; the latch (Q7).", "PWR_KEY；锁存（Q7）。"]
 
-# ---- S3, the finished unit -----------------------------------------------------------------------------------------
+# ---- The finish steps (S3; the end of S2 on a bare run) --------------------------------------------------------------
 [code.X3-01]
-zh = "无 S1、S2 合格记录"
-en = "No S1 and S2 pass for this unit"
+zh = "无前面工位的合格记录"
+en = "No pass from the earlier stations for this unit"
 action = "call"
 fix = ["Send it back to the station it skipped.", "送回漏测的工位。"]
 
@@ -330,6 +331,7 @@ fix = ["Send it back to the station it skipped.", "送回漏测的工位。"]
 zh = "USB-C 在壳内无法识别（仅装壳批次）"
 en = "USB-C fails in the shell (shelled runs only)"
 action = "retry"
+shelled = true
 top = true
 fix = ["The shell presses on the port: check the opening.", "外壳压住接口：检查开孔。"]
 
@@ -343,24 +345,28 @@ fix = ["The five bottom pads: dirt or the shell's opening; the arm's pins.", "�
 zh = "按键被外壳卡住或连键（仅装壳批次）"
 en = "Key held or doubled in the shell (shelled runs only)"
 action = "ng"
+shelled = true
 fix = ["The keypad and the shell's key openings.", "按键垫与外壳按键孔。"]
 
 [code.W3-05]
 zh = "滚轮在壳内摩擦（仅装壳批次）"
 en = "Wheel rubs in the shell (shelled runs only)"
 action = "ng"
+shelled = true
 fix = ["The wheel's slot in the shell.", "外壳上的滚轮槽。"]
 
 [code.D3-06]
 zh = "屏幕位置偏移（仅装壳批次）"
 en = "Screen off centre in the window (shelled runs only)"
 action = "ng"
+shelled = true
 fix = ["The screen's adhesive frame: refit.", "屏幕胶框：重新贴合。"]
 
 [code.S3-07]
 zh = "壳内声音异常（仅装壳批次）"
 en = "Sound through the grille wrong (shelled runs only)"
 action = "ng"
+shelled = true
 fix = ["The speaker's seal to the grille; a loose part rattling.", "喇叭与网孔的密封；松动零件发出杂音。"]
 
 [code.F3-08]

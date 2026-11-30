@@ -1,4 +1,5 @@
 ---
+inline_en: true
 title: 速查卡
 ---
 

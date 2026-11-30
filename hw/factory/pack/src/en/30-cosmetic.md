@@ -145,7 +145,7 @@ Tipped about 7°: the rear legs have lifted off their pads. The port will break 
 ::: {.limit}
 Look straight down on the back. The USB-C port is square to the board's edge: turned at most 1°, which is 0.15 mm
 across its 9 mm face. A scroll wheel may turn more, at most 3°, because a wheel is round: a small turn moves only its
-body, and it still clears the edge and clicks evenly. The port is held tighter because a plug, the S3 cradle's cable and
+body, and it still clears the edge and clicks evenly. The port is held tighter because a plug, the rigs' cables and
 later the shell's opening must all line up with it; a turned port strains the plug and its joints every time.
 :::
 

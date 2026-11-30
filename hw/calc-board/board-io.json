@@ -1,0 +1,163 @@
+{
+ "schema": 1,
+ "source": "hw/calc-board/board_io.py; do not edit",
+ "connectors": [
+  {
+   "id": "row",
+   "name": "Wire row",
+   "fitted": false,
+   "pins": [
+    {
+     "label": "GND",
+     "x": 31.11,
+     "y": 67.3
+    },
+    {
+     "label": "3.3 V",
+     "x": 33.65,
+     "y": 67.3
+    },
+    {
+     "label": "TX",
+     "gpio": 28,
+     "x": 36.19,
+     "y": 67.3
+    },
+    {
+     "label": "RX",
+     "gpio": 29,
+     "x": 38.73,
+     "y": 67.3
+    },
+    {
+     "label": "35",
+     "gpio": 35,
+     "x": 41.27,
+     "y": 67.3
+    },
+    {
+     "label": "42",
+     "gpio": 42,
+     "x": 43.81,
+     "y": 67.3
+    },
+    {
+     "label": "43",
+     "gpio": 43,
+     "x": 46.35,
+     "y": 67.3
+    },
+    {
+     "label": "GND",
+     "x": 48.89,
+     "y": 67.3
+    }
+   ]
+  },
+  {
+   "id": "sao",
+   "name": "SAO port",
+   "fitted": false,
+   "pins": [
+    {
+     "label": "3.3 V",
+     "x": 75,
+     "y": 98.6
+    },
+    {
+     "label": "GND",
+     "x": 77.54,
+     "y": 98.6
+    },
+    {
+     "label": "SDA",
+     "gpio": 38,
+     "x": 75,
+     "y": 101.14
+    },
+    {
+     "label": "SCL",
+     "gpio": 39,
+     "x": 77.54,
+     "y": 101.14
+    },
+    {
+     "label": "36",
+     "gpio": 36,
+     "x": 75,
+     "y": 103.68
+    },
+    {
+     "label": "37",
+     "gpio": 37,
+     "x": 77.54,
+     "y": 103.68
+    }
+   ]
+  },
+  {
+   "id": "qwiic-left",
+   "name": "Qwiic, left",
+   "fitted": true,
+   "pins": [
+    {
+     "label": "GND",
+     "x": 5.1,
+     "y": 44.5
+    },
+    {
+     "label": "3.3 V",
+     "x": 5.1,
+     "y": 45.5
+    },
+    {
+     "label": "SDA",
+     "gpio": 38,
+     "x": 5.1,
+     "y": 46.5
+    },
+    {
+     "label": "SCL",
+     "gpio": 39,
+     "x": 5.1,
+     "y": 47.5
+    }
+   ]
+  },
+  {
+   "id": "qwiic-right",
+   "name": "Qwiic, right",
+   "fitted": true,
+   "pins": [
+    {
+     "label": "GND",
+     "x": 74.9,
+     "y": 47.5
+    },
+    {
+     "label": "3.3 V",
+     "x": 74.9,
+     "y": 46.5
+    },
+    {
+     "label": "SDA",
+     "gpio": 38,
+     "x": 74.9,
+     "y": 45.5
+    },
+    {
+     "label": "SCL",
+     "gpio": 39,
+     "x": 74.9,
+     "y": 44.5
+    }
+   ]
+  }
+ ],
+ "free": [],
+ "rail": {
+  "volts": 3.3,
+  "fuse_ma": 200
+ },
+ "clock": "BM8563"
+}

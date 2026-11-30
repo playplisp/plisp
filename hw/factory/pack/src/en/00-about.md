@@ -10,7 +10,7 @@ first run has no shell. The unit is the finished board with the screen, speaker 
 every surface-mount part from the BOM and the placement file. This pack covers only what people do with their hands
 and their eyes.
 
-The test stations (S1, S2 and S3) do every electrical test and keep the log. People never judge a unit's function.
+The test stations (S1 and S2 on a run with no shell; S3 joins them on a shelled run) do every electrical test and keep the log. People never judge a unit's function.
 They judge only what a station cannot see.
 :::
 

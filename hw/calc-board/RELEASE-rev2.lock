@@ -1,0 +1,25 @@
+{
+ "what": "calc board revision 2, signed by release_gate.py --sign; do not edit",
+ "sign": 2,
+ "tag": "calc-board-rev2-final-2",
+ "files": {
+  "hw/calc-board/calc-board.kicad_pcb": "48baa0360a750563cd4d4dbb1b291fc4a2652b64f2d3d133aaea578610be5aaf",
+  "hw/calc-board/calc-board.kicad_pro": "34623a773016839ea578368ac0f354caabf58f8cf6d349f191e7044f54a88a35",
+  "hw/calc-board/calc-board.net": "d3a87630c9669051dee2d923305c1e3c60bf749a8b251817e4de9709f95bf223",
+  "hw/calc-board/calc_board.py": "70b4a478548f553ea13bf3ecd272079b0e5121f7dab39dc50a50d5693e23288b",
+  "hw/calc-board/bom-catalog.json": "f4392658b4f9c4c4dca1ba9281e4a4d11fa80b07252cd4478ad25f76133030fb",
+  "hw/calc-board/fab/bom-jlcpcb.csv": "940ea5fa579154cf678fc309c3bc6292c3aa46998bf9413e87d824ed54519b41",
+  "hw/calc-board/fab/bom-pcbway.csv": "29a4e4dac4308988656081d107c783c80d420ecc2f428e2c739909092efbc987",
+  "hw/calc-board/footprint-sources.json": "6b034c699268bf7aabe699e9bc9f4d1cf7a169ca1d76dd3f485f972f5070c232",
+  "hw/calc-board/jlc-rules.kicad_dru": "6fafc0ce3956c96946918dd8c3ab1ea892849424cfcc9a39375850f7e7b9f9fb",
+  "hw/calc-board/release_gate.py": "1f0564c53e38b7badb71b6372e8dabc6a5178ff2e595889a17cac5068edfdbef",
+  "hw/calc-board/RELEASE-rev2.md": "169a8b98b657ca32c5b7fd2ef763d8ec8f34c98fc0100b6be33d068cfaa4c5d1",
+  "hw/factory/rigs/probe-map.json": "28de0982824d58f78ca176f6671e6842980bcf2fb606ffe48a1f87f6e41892a8",
+  "hw/calc-board/plisp.pretty/CRADLE_PADS_5_P2.54mm.kicad_mod": "e87cd7b35135c0690e0706c157770be8d85a957d24060749c7b1586dd9e50da1",
+  "hw/calc-board/plisp.pretty/DOCK_EDGE_5_P2.54mm.kicad_mod": "d1c273af3099f4e650634d740e332c45be50f93c82ef1f5b84b048d27d7abdf2",
+  "hw/calc-board/plisp.pretty/FH34SRJ-10S-0.5SH.kicad_mod": "c6388910f9caf537ba75b93905555fd33d05cb2684973577fd1e7330f68d50ee",
+  "hw/calc-board/plisp.pretty/KEYRING_3.6mm_PTH_D5.1.kicad_mod": "c753c94f227d1e003d6eaad20621b2ac0be05fa12414f6114abe7497c5347ae4",
+  "hw/calc-board/plisp.pretty/SIQ-02FVS3.kicad_mod": "98cba96578c8c6abd67061f13d015afd89eed6000dde3342cb7e58e64c482af7",
+  "hw/calc-board/plisp.pretty/USB4505_GCT_MidMount_1.0mm.kicad_mod": "959a4a7ba133e82d8903184f4c1a8aac7d14c654e0d43cc7611c3dff00ebc8ba"
+ }
+}

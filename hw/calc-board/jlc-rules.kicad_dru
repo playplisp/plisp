@@ -1,0 +1,25 @@
+(version 1)
+# JLCPCB's limits that KiCad's board setup cannot hold (jlcpcb.com/capabilities/pcb-capabilities, read 2026-11-29;
+# multilayer, 1 oz). release_gate.py runs KiCad's check two times on a copy of the board: with the board setup's own
+# limits alone, and with these rules beside them (a rule with no condition here takes the place of the setup's value).
+# (U1's thermal pad has 0.2 mm holes: those are vias in JLCPCB's terms, 0.2 mm to a track, which the board setup holds.)
+(rule "JLC: pad hole to track 0.28 mm"
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole' && A.Hole_Size_X > 0.3mm && B.Type == 'Track'")
+  (constraint hole_clearance (min 0.28mm)))
+(rule "JLC: no-copper hole to track 0.2 mm"
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical' && B.Type == 'Track'")
+  (constraint hole_clearance (min 0.2mm)))
+(rule "JLC: pad hole to pad hole 0.45 mm"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad'")
+  (constraint hole_to_hole (min 0.45mm)))
+(rule "JLC: via hole to via hole 0.2 mm"
+  (condition "A.Type == 'Via' && B.Type == 'Via'")
+  (constraint hole_to_hole (min 0.2mm)))
+(rule "JLC: track and space 0.09 mm"
+  (constraint track_width (min 0.09mm))
+  (constraint clearance (min 0.09mm)))
+(rule "JLC: via 0.15 mm hole, 0.25 mm pad"
+  (constraint hole_size (min 0.15mm))
+  (constraint via_diameter (min 0.25mm)))
+(rule "JLC: copper to the routed edge 0.2 mm"
+  (constraint edge_clearance (min 0.2mm)))

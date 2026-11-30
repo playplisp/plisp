@@ -60,8 +60,11 @@ def rows(t: dict, which: str) -> list:
     out = []
     for c, v in t["code"].items():
         st = c[1]
-        if which == "all" or (which == "top" and v.get("top")) or which == {"0": "any", "1": "S1", "2": "S2", "3": "S3",
-                                                                          "4": "PT"}[st]:
+        if which == "finish":  # the finish steps on a bare run: S3's codes that are not for a shell
+            if st == "3" and not v.get("shelled"):
+                out.append((c, v))
+        elif which == "all" or (which == "top" and v.get("top")) or which == {"0": "any", "1": "S1", "2": "S2", "3": "S3",
+                                                                            "4": "PT"}[st]:
             out.append((c, v))
     return out
 

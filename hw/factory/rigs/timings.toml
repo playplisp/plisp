@@ -1,0 +1,12 @@
+# Rig timings the factory pack quotes (build.py {{rig NAME}}). One source: change a number here, every book follows.
+# measured = false: an estimate. TODO (the maintainer, 2026-11-30): time the Buildroot image (CADR-0215) booting on a real
+# CM5 rig, power plug to READY light, set boot_s and boot_wait_s from it, and set measured = true.
+[boot_s]
+value = 20
+measured = false
+what = "power plugged in to the ready light, the rig manual's setup"
+
+[boot_wait_s]
+value = 30
+measured = false
+what = "how long to wait on a black screen before calling the line lead, the rig manual's troubleshooting"

@@ -300,8 +300,24 @@ module m_top() difference() {
     }
     let (h = plate + 0.1, w = win_w + 2 * mr * h, l = win_h + 2 * mr * h) translate([board_w / 2, win_y, z_in - 0.1])
         linear_extrude(h + eps, scale = [win_w / w, win_h / l]) square([w, l], center = true);
-    // the keys' holes, on m_fillet past the plate: a root fillet never reaches into a key's way
+    // the keys' holes, on m_fillet past the plate: a root fillet never reaches into a key's way. Printed, the wider hole closes in at
+    // 45 degrees below the plate instead (a flat end there would leave a ledge on the middle posts' gussets), clear of the 40 degree
+    // shoulder of the printed keypad's caps
     each_key() hull() for (q = [0, plate + m_fillet + 0.1]) translate([0, 0, z_top - q]) linear_extrude(eps) key_2d($r, cap_gap + mr * q);
+    if (fdm_fit > 0) each_key() hull() for (q = [0, plate, plate + m_fillet + 0.1]) translate([0, 0, z_top - q]) linear_extrude(eps)
+        key_2d($r, cap_gap + fdm_fit + mr * min(q, plate) - max(0, q - plate));
+    // printed only: a 45 degree lead-in under each key hole, so a key finds its hole from inside; kept inside the front's walls
+    // and clear of the middle posts' gussets, the feet's crosses, the lower posts' flat faces and the panel's corner ribs (with their fillets), so it leaves no ledge under them
+    if (fdm_fit > 0) intersection() {
+        each_key() hull() for (q = [-0.05, fdm_lead]) translate([0, 0, z_in - q]) linear_extrude(eps) key_2d($r, cap_gap + fdm_fit + q);
+        translate([0, 0, z_in - fdm_lead - 0.1]) linear_extrude(2 * fdm_lead + 0.2) difference() {
+            offset(delta = -wall - m_lip_in - mw * mz(z_in) - 0.05) outer_2d();
+            for (p = mids) translate(p) circle(r = 2.6 + m_fillet + 0.3);
+            for (p = m_foot) translate(p) circle(r = 1.0 + m_fillet + 0.5);
+            for (p = posts) if (m_lower(p)) translate([p[0] - 4.4 - m_fillet - 0.5, p[1] - 10]) square([2 * (4.4 + m_fillet + 0.5), m_flat_y - p[1] + 10 + m_fillet + 0.3]);
+            for (sx = [-1, 1], sy = [-1, 1]) translate([panel_cx + sx * (panel_w / 2 + 0.3), panel_cy + sy * (panel_h / 2 + 0.3)]) square(2 * (1.2 + 0.4 + m_fillet + 0.3), center = true);
+        }
+    }
     for (p = concat(corners, posts)) m_top_hole(p);
     // a core, so that it does not sink; on m_fillet / 2 + 0.05 into the plate, so its end is not a corner at the plate's face (mould.py)
     for (p = mids) let (h = z_in - z_split + m_fillet / 2 + 0.05) translate([p[0], p[1], z_split - eps]) cylinder(d1 = 1.5, d2 = 1.5 - 2 * mr * h, h = h);

@@ -1,53 +1,63 @@
 # The books build.py makes. Each is built twice: Chinese with English (<name>.zh-en.pdf) and English only (<name>.en.pdf).
-# title and for: [Chinese, English]. files: from src/<lang>/, in this order.
+# title, for and kind (what the paper is: a bound book, a loose chapter, a sheet) are [Chinese, English]. anchor: its
+# id on the kit page (a station card's QR opens it). files: from src/<lang>/, in this order.
 
 [book.kit]
 title = ["工厂资料包（全册）", "Factory pack (complete)"]
 for = ["产线组长与质量负责人", "Line lead and quality lead"]
+kind = ["装订成册，供组长与质量负责人使用", "Bound book: the whole pack, for the line lead and quality lead"]
 files = ["00-about.md", "10-handling.md", "20-assembly.md", "30-cosmetic.md", "40-oqc.md", "50-rig-manual.md"]
 
 [book.assembler]
 title = ["装配工作指导书", "Assembler's book"]
 for = ["装配员", "Assembly operators"]
+kind = ["装订成册，放在装配台", "Bound bench book for the assembly bench"]
 files = ["10-handling.md", "20-assembly.md", "30-cosmetic.md"]
 
 [book.inspector]
 title = ["检验员手册", "Inspector's book"]
 for = ["终检与出货检验（OQC）", "Final and outgoing inspection (OQC)"]
+kind = ["装订成册，放在检验台", "Bound bench book for the inspection bench"]
 files = ["00-about.md", "10-handling.md", "30-cosmetic.md", "40-oqc.md"]
 
 [book.assembly]
 title = ["手工装配步骤", "Hand assembly steps"]
 for = ["装配员", "Assembly operators"]
+kind = ["单章散页：张贴或覆膜放在工位", "Loose chapter: pin up or laminate at the station (also inside the assembler's book)"]
 files = ["20-assembly.md"]
 
 [book.cosmetic]
 title = ["外观标准", "Cosmetic standard"]
 for = ["装配员与检验员", "Assemblers and inspectors"]
+kind = ["单章散页：张贴或覆膜放在工位", "Loose chapter: pin up or laminate at the station (also inside both bench books)"]
 files = ["30-cosmetic.md"]
 
 [book.oqc]
 title = ["出货检验（OQC）指导书", "Outgoing inspection (OQC) guide"]
 for = ["检验员", "Inspectors"]
+kind = ["单章散页：张贴或覆膜放在检验台", "Loose chapter: pin up or laminate at the inspection bench (also inside the inspector's book)"]
 files = ["40-oqc.md"]
 
 [book.rig]
 title = ["测试台使用手册", "Rig manual"]
 for = ["操作员与组长", "Operators and the line lead"]
+kind = ["装订成册，放在测试台旁", "Bound book, kept at the rigs"]
 files = ["50-rig-manual.md"]
 
 # One sheet each side, laminated, one at each rig (the rig manual's setup, step 5). Its QR opens the kit's page.
 [book.quickref]
 title = ["测试台速查卡", "Rig quick reference"]
 for = ["操作员", "Operators"]
+kind = ["单页，双面覆膜，每台测试台一张", "Single sheet, both sides, laminated: one at each rig"]
 files = ["55-quick-ref.md"]
 layout = "sheet"
 qr = "https://playplisp.com/how-to-clone#kit"
 
 # The tote labels, already in both languages: one label per page, for A4 sticker paper and a 100 x 150 mm label printer.
 [book.labels]
-title = ["周转箱标签", "Tote labels"]
+title = ["周转箱标签（A4）", "Tote labels (A4)"]
 for = ["组长", "Line lead"]
+kind = ["A4 不干胶纸，每页一张标签", "A4 sticker paper, one label a page"]
 files = ["60-labels.md"]
 layout = "labels"
 modes = ["zh"]
@@ -55,8 +65,70 @@ modes = ["zh"]
 [book.labels-100x150]
 title = ["周转箱标签 100 × 150", "Tote labels 100 × 150"]
 for = ["组长", "Line lead"]
+kind = ["100 × 150 mm 标签打印机", "100 × 150 mm label printer, one label each"]
 files = ["60-labels.md"]
 layout = "labels"
 modes = ["zh"]
 page = "100mm 150mm"
 label_h = "130mm"
+
+# The repair bench's book: how to use it, then every code with its repair hint (the rig manual's code tables, from
+# hw/factory/codes.toml).
+[book.repair]
+title = ["维修手册", "Repair book"]
+for = ["维修台与组长", "The repair bench and the line lead"]
+kind = ["装订成册，放在维修台", "Bound bench book for the repair bench"]
+files = ["70-repair.md", "50-rig-manual.md#rig-codes-any,rig-codes-s1,rig-codes-s2,rig-codes-s3,rig-codes-pt"]
+
+# One laminated card per station: the lights, the four actions, that station's steps and codes, and the saver swap.
+# A file name with #ids takes only those blocks, in that order (build.py pick()).
+[book.card-s1]
+anchor = "s1"
+title = ["S1 操作卡", "S1 card"]
+for = ["S1 操作员", "S1 operators"]
+kind = ["单页覆膜，挂在 S1", "Single sheet, laminated, hung at S1"]
+files = ["55-quick-ref.md#qr-lights,qr-actions", "50-rig-manual.md#rig-s1", "56-cards.md#card-codes-s1,card-codes-any", "55-quick-ref.md#qr-saver"]
+layout = "sheet"
+qr = "https://playplisp.com/kit/#s1"
+
+[book.card-s2]
+anchor = "s2"
+title = ["S2 操作卡", "S2 card"]
+for = ["S2 操作员", "S2 operators"]
+kind = ["单页覆膜，挂在 S2", "Single sheet, laminated, hung at S2"]
+files = ["55-quick-ref.md#qr-lights,qr-actions", "50-rig-manual.md#rig-s2", "56-cards.md#card-codes-s2,card-codes-s3,card-codes-any", "55-quick-ref.md#qr-saver"]
+layout = "sheet"
+qr = "https://playplisp.com/kit/#s2"
+
+# No S3 card on a bare run (S2 does the finish steps). It comes back for the first shelled run.
+
+[book.card-pt]
+anchor = "pt"
+title = ["来料检测仪操作卡", "Parts tester card"]
+for = ["来料检测操作员", "Parts tester operators"]
+kind = ["单页覆膜，挂在来料检测仪", "Single sheet, laminated, hung at the parts tester"]
+files = ["55-quick-ref.md#qr-lights,qr-actions", "50-rig-manual.md#rig-pt", "56-cards.md#card-codes-pt,card-codes-any", "55-quick-ref.md#qr-saver"]
+layout = "sheet"
+qr = "https://playplisp.com/kit/#pt"
+
+# The defect card (rig-parts.json "Defect cards", the kit has 10): 8 cards to an A4 sheet, fronts on page 1, backs on
+# page 2 for long-edge duplex. It measures, so it prints at 100 %: the sheet carries a 100 mm check line.
+[book.defect-card]
+title = ["缺陷卡", "Defect card"]
+for = ["检验员与装配员", "Inspectors and assemblers"]
+kind = ["卡片，A4 每页 8 张：必须按 100 % 实际尺寸打印", "Cards, 8 to an A4 sheet: print at 100 % (actual size), never fit to page"]
+files = ["65-defect-card.md"]
+layout = "card"
+modes = ["zh"]
+
+# Not books: the packing flats (the box lane's, served from web/public/pack/kit/), listed on the kit page and put in the
+# zip, so the kit holds every paper the line needs. The animations of the fold and the packing order are on How to Clone.
+[extra.packing]
+title = ["包装：盒子、内托、外套和卡片", "Packing: the box, its cradle, sleeve and card"]
+kind = ["平面展开图，1:1 毫米：实线切割，虚线折叠", "Flat drawings, 1:1 in mm: solid lines cut, dashed lines fold"]
+for = ["包装员与组长", "Packers and the line lead"]
+dir = "web/public/pack/kit"
+files = [["box", "盒子", "The box"], ["cradle-base", "内托底板", "Cradle base"], ["cradle-frame", "内托框架", "Cradle frame"],
+         ["cradle-top", "内托顶板", "Cradle top"], ["sleeve", "外套", "Sleeve"], ["card", "{clone} 卡片", "{clone} card"]]
+formats = ["pdf", "svg", "dxf", "eps"]
+see = ["/how-to-clone#packing", "看它折起来，以及装盒顺序", "See it fold, and the packing order"]

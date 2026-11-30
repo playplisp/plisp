@@ -1,0 +1,220 @@
+{
+ "what": "For each footprint on the calc board: the drawing of the real part that its lands were compared with, and the date. release_gate.py is red for a footprint with no drawing or no date. A KiCad library footprint is a standard package: it still needs the part's own drawing (the maker's land pattern or package outline) read once. Fill a row only after reading the drawing.",
+ "footprints": {
+  "CRADLE_PADS_5_P2.54mm": {
+   "library": "plisp",
+   "drawing": "no part: our own copper pads (CADR-0116)",
+   "checked": "2026-11-29"
+  },
+  "C_0402_1005Metric": {
+   "library": "Capacitor_SMD",
+   "drawing": "Samsung MLCC catalog (Nov 2015), 'Design of solder land pattern' (a rule: land width 2/3 W to W), and Fenghua general MLCC spec (0402: 1.00 x 0.50). Ours is KiCad's IPC-7351 land for this size: 0.56 x 0.62 from 0.2 to 0.76",
+   "checked": "2026-11-29"
+  },
+  "C_0805_2012Metric": {
+   "library": "Capacitor_SMD",
+   "drawing": "Samsung MLCC catalog (Nov 2015), 'Design of solder land pattern' (a rule, no table); the part is 2.0 x 1.25 (CL21). Ours is KiCad's IPC-7351 land for this size: 1.0 x 1.45 from 0.45 to 1.45",
+   "checked": "2026-11-29"
+  },
+  "C_1206_3216Metric": {
+   "library": "Capacitor_SMD",
+   "drawing": "Samsung MLCC catalog (Nov 2015), 'Design of solder land pattern' (a rule, no table); the part is 3.2 x 1.6 (CL31). Ours is KiCad's IPC-7351 land for this size: 1.15 x 1.8 from 0.9 to 2.05",
+   "checked": "2026-11-29"
+  },
+  "Crystal_SMD_3215-2Pin_3.2x1.5mm": {
+   "library": "Crystal",
+   "drawing": "Epson FC-135 sheet (Q13FC13500004), '4. Footprint (recommended)': two lands 1.0 x 1.8, 2.5 between centres. Ours the same",
+   "checked": "2026-11-29"
+  },
+  "Crystal_SMD_3225-4Pin_3.2x2.5mm": {
+   "library": "Crystal",
+   "drawing": "Abracon ABM8-272-T3 sheet (drawing 456603), '5.0 Mechanical dimensions': four lands 1.4 x 1.1, 0.8 between them in x, 1.6 pitch in y. Ours 1.4 x 1.2 at the same centres in x, 1.7 pitch in y; the crystal is on the two diagonal lands 1 and 3",
+   "checked": "2026-11-29"
+  },
+  "DOCK_EDGE_5_P2.54mm": {
+   "library": "plisp",
+   "drawing": "no part: our own plated half-holes on the board's edge (CADR-0173, ASK-0156); JLCPCB's rules for castellated holes (hole 0.5 mm or more, 0.5 mm or more between holes; capabilities page, read 2026-11-29): hole 1.0, 1.54 between",
+   "checked": "2026-11-29"
+  },
+  "D_SOD-123": {
+   "library": "Diode_SMD",
+   "drawing": "Goodwork B5819W sheet rev 2.0 (Jan 2025), 'Package dimensions & suggested pad layout' SOD123: lands 1.20 x 1.20, 2.20 between, 4.60 over; part 3.60 to 3.90 over the leads, foot 0.40 min. Ours 0.9 x 1.2 from 1.2 to 2.1 (2.4 between, 4.2 over): the lead's end (1.8 to 1.95) is on it with 0.15 mm past it; the sheet gives the foot's least length only (0.40), and a foot up to 0.6 mm is on the land at every size",
+   "checked": "2026-11-29"
+  },
+  "D_SOD-323": {
+   "library": "Diode_SMD",
+   "drawing": "Hongjiacheng BAT54WS (rev 2.1) and BAS70WS (rev 1.0) sheets, 'Suggested pad layout': X 0.65 to 0.75, Y 0.65 to 0.75, Z 2.10 to 2.20; part 2.3 to 2.8 over the leads, lead 0.25 to 0.40 wide. Ours 0.6 x 0.45 lands from 0.75 to 1.35: smaller than the maker's; the longest part's lead ends 0.05 mm past the land. Fits; a larger land (0.7 x 0.7) is better at the next board change",
+   "checked": "2026-11-29"
+  },
+  "FH34SRJ-10S-0.5SH": {
+   "library": "plisp",
+   "drawing": "Hirose catalog page FH34SRJ, 'Recommended PCB mounting pattern' (2017.5, 1 Nov 2018)",
+   "checked": "2026-11-27"
+  },
+  "Fiducial_1mm_Mask2mm": {
+   "library": "Fiducial",
+   "drawing": "no part: copper mark, KiCad library",
+   "checked": "2026-11-29"
+  },
+  "Fuse_0805_2012Metric": {
+   "library": "Fuse",
+   "drawing": "Jinrui JK-SMD0805-020-30 sheet A0: part 2.0 to 2.2 long, 1.2 to 1.5 wide; 'Recommended pad layout' 1.0 x 1.5, 1.2 between. Ours 0.975 x 1.4, 0.9 between, 2.85 over",
+   "checked": "2026-11-29"
+  },
+  "JST_GH_SM02B-GHS-TB_1x02-1MP_P1.25mm_Horizontal": {
+   "library": "Connector_JST",
+   "drawing": "JST GH connector sheet, 'PC board layout, side entry type': contact lands 0.6 wide at 1.25 pitch, 1.7 long; side lands 1.0 x 2.7, 1.35 from the last contact; 5.4 over all. Ours the same",
+   "checked": "2026-11-29"
+  },
+  "JST_SH_SM02B-SRSS-TB_1x02-1MP_P1.00mm_Horizontal": {
+   "library": "Connector_JST",
+   "drawing": "JST SH connector sheet, 'PC board layout, side entry type': contact lands 0.6 x 1.55 at 1.0 pitch; side lands 1.2 x 1.8, 0.7 from the last contact's centre to their edge; 5.55 over all. Ours the same",
+   "checked": "2026-11-29"
+  },
+  "JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal": {
+   "library": "Connector_JST",
+   "drawing": "JST SH connector sheet, 'PC board layout, side entry type': contact lands 0.6 x 1.55 at 1.0 pitch; side lands 1.2 x 1.8, 0.7 from the last contact's centre to their edge; 5.55 over all. Ours the same",
+   "checked": "2026-11-29"
+  },
+  "KEYRING_3.6mm_PTH_D5.1": {
+   "library": "plisp",
+   "drawing": "no part: our own plated hole",
+   "checked": "2026-11-29"
+  },
+  "L_0805_2012Metric": {
+   "library": "Inductor_SMD",
+   "drawing": "Murata LQM21PN spec JELF243B-0026J-01, 11.1 'Land pattern designing': a 1.2 between the lands, b 3.0 to 4.0 over them, c 1.0 wide. Ours 1.25 between, 3.0 over, 1.2 wide",
+   "checked": "2026-11-29"
+  },
+  "L_1008_2520Metric": {
+   "library": "Inductor_SMD",
+   "drawing": "INPAQ WIP252012P spec A3, 3.3 'Recommend land pattern': A 2.0, B 1.2, C 2.8; part 2.5 x 2.0, ends 0.6 +-0.3. Murata DFE252012F-1R0M sheet: 2.5 x 2.0, ends 0.6 +-0.2, no land given. Ours 1.25 x 2.2 lands, 0.9 between, 3.4 over: both parts' ends are on them at their nominal size; INPAQ's widest end (0.9) starts 0.1 mm inside the gap between the lands",
+   "checked": "2026-11-29"
+  },
+  "L_Abracon_AOTA-B201610S": {
+   "library": "Inductor_SMD",
+   "drawing": "Abracon AOTA-B201610S3R3-101-T sheet rev A (2024-09-13), 'Recommended land pattern': two lands 1.00 x 1.60, 1.00 between. Ours 0.8 x 1.6, 0.7 between (from 0.35 to 1.15 from the middle; the maker's from 0.5 to 1.5): 0.15 mm longer inward, 0.35 mm shorter outward; the part's 0.6 mm ends (0.4 to 1.0) are on them, with 0.15 mm of land past the end",
+   "checked": "2026-11-29"
+  },
+  "MSOP-10_3x3mm_P0.5mm": {
+   "library": "Package_SO",
+   "drawing": "Fairchild FSUSB42 sheet rev 1.1.5, fig. 17 (MKT-MUA10A rev 3): lands 0.30 x 1.40 min at 0.50 pitch, 4.40 between rows; 4.90 over the leads. Ours 1.5 x 0.35, 4.2 between rows (edges 1.35 to 2.85 against 1.5 to 2.9)",
+   "checked": "2026-11-29"
+  },
+  "MSOP-8_3x3mm_P0.65mm": {
+   "library": "Package_SO",
+   "drawing": "Gatemode BM8563 sheet, 'Package dimension MSOP8': body 2.9 to 3.1, 4.7 to 5.1 over the leads, foot 0.45 to 0.75, lead 0.28 to 0.35 wide, 0.65 pitch. Ours 1.625 x 0.4 from 1.3 to 2.925: the foot (1.6 to 2.55) is on it",
+   "checked": "2026-11-29"
+  },
+  "PinHeader_1x08_P2.54mm_Vertical": {
+   "library": "Connector_PinHeader_2.54mm",
+   "drawing": "no part fitted: a row of holes at 2.54 mm",
+   "checked": "2026-11-29"
+  },
+  "PinHeader_2x03_P2.54mm_Vertical": {
+   "library": "Connector_PinHeader_2.54mm",
+   "drawing": "no part fitted: a 2 x 3 field of holes at 2.54 mm (SAO)",
+   "checked": "2026-11-29"
+  },
+  "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm_ThermalVias": {
+   "library": "Package_DFN_QFN",
+   "drawing": "Raspberry Pi RP2350 datasheet, 14.2 'QFN-80 package', fig. 145: 10 x 10, lead 0.2 wide and 0.4 long at 0.4 pitch, middle pad 3.4 square (3.35 to 3.45). Ours 0.2 x 0.8 from 4.55 to 5.35, middle land 3.4 square",
+   "checked": "2026-11-29"
+  },
+  "R_0402_1005Metric": {
+   "library": "Resistor_SMD",
+   "drawing": "Uniroyal thick film chip resistor sheet V.3 (0402: 1.00 +-0.10 x 0.50 +-0.05, ends 0.20 +-0.10), Yageo RC_L sheet V.12 (RC0402: 1.00 x 0.50, ends 0.20), Panasonic ERJ sheet (ERJ2R = 0402). The sheets give the part's size, no land (Panasonic: 'see data files'). Ours is KiCad's IPC-7351 land for this size: 0.54 x 0.64 from 0.24 to 0.78",
+   "checked": "2026-11-29"
+  },
+  "SIQ-02FVS3": {
+   "library": "plisp",
+   "drawing": "Mitsumi sheet 'SIQ Series', 'Land Dimensions' of SIQ-02FVS3 (linked from LCSC C2925423); drawn from it and compared with it again; not yet tried on a real part",
+   "checked": "2026-11-29"
+  },
+  "SOIC-8_3.9x4.9mm_P1.27mm": {
+   "library": "Package_SO",
+   "drawing": "AP Memory APS6404L-3SQR datasheet rev 2.3, 4.1 'SOP-8L(150), package code SN' (JEDEC MS-012 AA): 6.00 over the leads, body 3.8 to 4.0, foot 0.40 to 1.27, lead 0.31 to 0.51 wide, 1.27 pitch. Ours 1.95 x 0.6 from 1.5 to 3.45: the foot (1.73 to 3.0) is on it",
+   "checked": "2026-11-29"
+  },
+  "SOIC-8_5.3x5.3mm_P1.27mm": {
+   "library": "Package_SO",
+   "drawing": "Winbond W25Q128JV sheet rev J, 10.1 '8-pin SOIC 208-mil': 7.7 to 8.1 over the leads, foot 0.5 to 0.8, lead 0.35 to 0.48 wide, 1.27 pitch. Ours 1.625 x 0.65 from 2.775 to 4.4: the foot (3.05 to 4.05) is on it",
+   "checked": "2026-11-29"
+  },
+  "SOT-23": {
+   "library": "Package_TO_SOT_SMD",
+   "drawing": "TI package drawing, 'Example board layout' DBZ0003A (4214838/F), in the TPS3839 sheet: lands 1.3 x 0.6, 2.1 between rows. Yongyutai SI2302 and JCET BSS138 sheets, 'SOT-23 suggested pad layout': 0.6 x 0.8, 1.9 pitch, 2.02 between rows. Ours 1.475 x 0.6, 1.9 pitch, 1.876 between rows (from 0.2 to 1.675 from the middle): it covers the Yongyutai and JCET lands (0.61 to 1.41) and ends 0.025 mm before TI's (0.4 to 1.7). The AO3401A sheet (AOS, rev 3.1) has no drawing: the same JEDEC package",
+   "checked": "2026-11-29"
+  },
+  "SOT-23-5": {
+   "library": "Package_TO_SOT_SMD",
+   "drawing": "TI package drawing, 'Example board layout' DBV0005A (4214839/K), in the TLV62569 sheet: lands 1.1 x 0.6, 0.95 pitch, 2.6 between rows. Ours 1.325 x 0.6, 2.274 between rows (outer edge 1.8 against 1.85)",
+   "checked": "2026-11-29"
+  },
+  "SOT-23-6": {
+   "library": "Package_TO_SOT_SMD",
+   "drawing": "Tech Public USBLC6-2SC6 sheet, 'Land pattern SOT23-6': X 0.60, Y 1.10, P 0.95, C 2.50, Z 3.60. Ours 1.325 x 0.6, 0.95 pitch, outer edges 3.6 apart",
+   "checked": "2026-11-29"
+  },
+  "SOT-363_SC-70-6": {
+   "library": "Package_TO_SOT_SMD",
+   "drawing": "TI package drawing, 'Example board layout' DCK0006A (4214835/D), in the TPS61222 sheet: lands 0.9 x 0.4, 0.65 pitch, 2.2 between rows. Ours 1.025 x 0.35, 1.676 between rows: the lands reach 0.33 mm farther in and end 0.2 mm earlier; the leads' ends (2.1 mm over all) are on them",
+   "checked": "2026-11-29"
+  },
+  "SOT-563": {
+   "library": "Package_TO_SOT_SMD",
+   "drawing": "TI package drawing, 'Example board layout' DRL0006A (4223266/F), in the TPS61023 sheet: lands 0.67 x 0.3, 0.5 pitch, 1.48 between rows. Ours 0.675 x 0.35, 1.426 between rows",
+   "checked": "2026-11-29"
+  },
+  "SW_Push_1P1T_XKB_TS-1187A": {
+   "library": "Button_Switch_SMD",
+   "drawing": "XKB drawing TS-1187A-X-X-X rev A0, 'P.C.B layout': four lands, 7.0 / 5.0 over and between them in x, 4.5 / 3.0 in y (1.0 x 0.75 each). Ours the same. Part number: force B (160 gf), height A (1.5 mm), stake B (brass)",
+   "checked": "2026-11-29"
+  },
+  "SW_SPST_B3U-1000P": {
+   "library": "Button_Switch_SMD",
+   "drawing": "Omron B3U sheet (A-241), B3U-1000P 'PCB pad (top view)': two lands 0.8 x 1.7, 4.2 over them, 2.6 between. Ours 0.9 x 1.7, 4.3 over, 2.5 between",
+   "checked": "2026-11-29"
+  },
+  "SolderJumper-2_P1.3mm_Bridged2Bar_RoundedPad1.0x1.5mm": {
+   "library": "Jumper",
+   "drawing": "no part: copper jumper, KiCad library",
+   "checked": "2026-11-29"
+  },
+  "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm": {
+   "library": "Package_DFN_QFN",
+   "drawing": "Maxim package outline 21-0136 rev O (in the MAX98357A sheet, p. 36 and 37), code T1633-4: body 3.0, lead 0.20 to 0.30 wide and 0.30 to 0.50 long at 0.50 pitch, middle pad 0.95 to 1.25 square (1.10 nominal). Ours 0.25 x 0.825 from 1.026 to 1.85, middle land 1.23 square. Maxim's land pattern 90-0031 was not read (analog.com did not answer)",
+   "checked": "2026-11-29"
+  },
+  "TestPoint_Pad_D1.5mm": {
+   "library": "TestPoint",
+   "drawing": "no part: copper pad, KiCad library",
+   "checked": "2026-11-29"
+  },
+  "Texas_X2QFN-12_1.6x1.6mm_P0.4mm": {
+   "library": "Package_DFN_QFN",
+   "drawing": "TI package drawing, 'Example board layout' RWB0012A (4221631/B), in the TUSB320LI sheet: end rows 0.2 x 0.5 at 0.4 pitch, 1.5 between rows; side lands 0.7 x 0.2, 1.3 between. Ours 0.2 x 0.65 and 0.85 x 0.2 with the same inner edges",
+   "checked": "2026-11-29"
+  },
+  "USB4505_GCT_MidMount_1.0mm": {
+   "library": "plisp",
+   "drawing": "GCT drawing USB4505 rev A2: lands, slots and cutout",
+   "checked": "2026-11-23"
+  },
+  "VQFN-16-1EP_3x3mm_P0.5mm_EP1.6x1.6mm": {
+   "library": "Package_DFN_QFN",
+   "drawing": "TI package drawing, 'Example board layout' RGT0016C (4222419/E), in the BQ2407x sheet: lands 0.6 x 0.24 at 0.5 pitch, 2.8 between rows, middle land 1.68 square. Ours 0.875 x 0.25, 2.876 between rows, middle land 1.6 square",
+   "checked": "2026-11-29"
+  },
+  "VSSOP-8_2.3x2mm_P0.5mm": {
+   "library": "Package_SO",
+   "drawing": "TI package drawing, 'Example board layout' DCU0008A (4225266/A), in the SN74LVC1G74 sheet: lands 0.85 x 0.3 at 0.5 pitch, 3.1 between rows. Ours 1.25 x 0.35, 2.8 between rows (outer edge 2.025 against 1.975)",
+   "checked": "2026-11-29"
+  },
+  "WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm": {
+   "library": "Package_SON",
+   "drawing": "TI package drawing, 'Example board layout' DRV0006D (4225563/A), in the TPS255xx sheet: lands 0.45 x 0.3 at 0.65 pitch, 1.95 between rows, middle land 1.0 x 1.6. Ours 0.375 x 0.4, 1.774 between rows (outer edge 1.075 against 1.2: 0.075 mm past the body's edge), middle land 1.0 x 1.6",
+   "checked": "2026-11-29"
+  }
+ }
+}

@@ -9,13 +9,12 @@ This manual is for the operators who run the test rigs and for the line lead who
 working. It covers every rig, every light and button, every error code, the logs, and the parts that wear out. The
 laminated quick reference at each rig has the parts you need every hour. This manual has the rest.
 
-There are three rigs and one tester. Every unit passes through them in this order:
+There are two rigs and one tester on a bare run (a run with no shell). Every unit passes through them in this order:
 
 | Rig | Tests | About |
 |---|---|---|
 | **S1** bed of nails | the bare board, before anything is fitted: power, chip, memory, clock, USB, charger, sound, keys | 45 s |
-| **S2** open unit | the board with its screen, speaker and cell, shell off: USB-C both ways, screen, every key, both wheels, the speaker, the Qwiic ports | 110 s |
-| **S3** finished unit | the finished unit: USB-C, the docking pads, the keys, the wheels and the sound (on a shelled run also the shell's fit, the screen in its window and the sound through the grille); then it writes the product firmware and prints the label | 70 s |
+| **S2** open unit and finish | the board with its screen, speaker and cell: USB-C both ways, screen, every key, both wheels, the speaker, the Qwiic ports, the docking pads on the bottom edge; then it writes the product firmware, turns the unit off for shipping and prints the label | 145 s |
 | **Parts tester** | each screen, speaker and cell before it is fitted, and a sample of each new lot | 3 to 10 s a part |
 
 A unit goes to the next rig only with a PASS from the one before. The rigs check this from the log and refuse a unit
@@ -28,7 +27,7 @@ that skipped one.
 - **Wear the wrist strap** on the bench's grounded ESD mat whenever you hold a board or a unit.
 - **Cells:** a cell that is puffy, dented, warm or smells goes into the sand bucket at once. Call the line lead. Never
   press, bend or pierce a cell. Never leave a cell on the charger unattended.
-- **Pins:** the pogo pins in S1 and the S3 arm are sharp and fragile. Never press them with a finger or a tool. Never
+- **Pins:** the pogo pins in S1 and the S2 arm are sharp and fragile. Never press them with a finger or a tool. Never
   wipe them sideways.
 - **Power:** each rig takes one 20 W USB-C charger at the back. Use only the charger in the kit, or one marked 9 V
   output.
@@ -40,7 +39,7 @@ that skipped one.
 ## Setting up (the line lead, once per rig)
 
 1. Put each rig on a bench with a grounded ESD mat, the screen at eye height, with room for the trays on both sides.
-2. Plug the 20 W charger into the USB-C port at the back. The rig starts by itself in about 20 s.
+2. Plug the 20 W charger into the USB-C port at the back. The rig starts by itself in about {{rig boot_s}} s.
 3. Put an empty USB stick in the front port, under the screen on the right. It holds the logs.
 4. Check the spares drawer (front left): every pocket full, the refill bag in your cabinet (see "Spares and savers").
 5. **Print the quick reference and laminate it. Mount one at each rig, at eye height beside the screen,** where the
@@ -72,10 +71,10 @@ the one action to take.
 
 **The buttons** (right of the screen):
 
-- **START** lights only when the rig is ready. Press it to begin. At S2 and S3, plugging the unit in also begins.
+- **START** lights only when the rig is ready. Press it to begin. At S2, plugging the unit in also begins.
 - **STOP** ends the test at once, turns the unit off and opens the lid. The unit counts as not tested: run it again.
 - **重试 Retry** and **呼叫组长 Call** are on the screen, beside the result. **中文/EN** switches the screen's language.
-- **The two guard buttons** (S3 only, one on each side of the cradle) are for the OTP step: the screen asks you to hold
+- **The two guard buttons** (S2 only, one on each side of the nest) are for the OTP step: the screen asks you to hold
   both and press START.
 
 **The ports:** USB stick port, front right (logs). USB-C device port beside it (the line lead's laptop sees the rig as
@@ -112,35 +111,31 @@ checker board.
 :::
 
 ::: {.text #rig-s2}
-## S2: the open unit
+## S2: the open unit and the finish
 
-The screen, speaker and cell are fitted; the shell is not.
+The screen, speaker and cell are fitted. A bare run has no shell and no S3, so S2 also does the finish steps: the
+docking pads, the product firmware, shipping mode and the label. The screen shows 裸板 BARE at the top.
 
-1. Lay the unit face up in the open nest under the hood.
-2. Plug in the rig's USB-C cable. The test begins and the unit's own screen lights.
-3. Follow the unit's screen and the yellow light:
+1. Lay the unit face up in the open nest under the hood, its bottom edge against the arm's stop.
+2. Close the arm onto the bottom edge until the magnets hold it.
+3. Plug in the rig's USB-C cable. The test begins and the unit's own screen lights.
+4. Follow the unit's screen and the yellow light:
    - **Keys:** press each of the 26 keys once, in any order. A wrong key does not fail the unit; it asks again.
    - **Wheels:** turn each wheel one full turn up, one full turn down, then press it.
    - **Qwiic:** plug the loopback cable into the left port, then the right port, when asked.
-   - **Power key:** hold C when asked, until the unit turns off.
-4. Green: unplug, the green tray. Red: tag, and the screen's action.
+5. The rig writes the product firmware. **Do not touch the unit while the screen says 正在写入 Writing.**
+6. At the OTP step the screen asks you to **hold both guard buttons and press START**. Keep holding until the screen
+   moves on. The rig checks the unit is seated, the arm is closed and the chip is the same one before it writes.
+7. The unit turns itself off. Tap C once: its screen starts. Hold C: off again.
+8. Green: lift the arm, unplug, stick on the label that the rig printed, the green tray. Red: tag, and the screen's
+   action.
 :::
 
 ::: {.text #rig-s3}
-## S3: the finished unit
+## S3: shelled runs only
 
-**the first run has no shell.** S3 uses the green 裸板 BARE nest, and the bare board slides in on its six feet. The
-rig runs its no-shell test, and the screen shows 裸板 BARE at the top. The shell checks are left out, so the codes marked
-"shelled runs only" never show on this run.
-
-1. Slide the unit **screen down** into the slot, onto the USB-C plug, until it stops. Do not push hard.
-2. Close the arm over the unit's end until the magnets hold it.
-3. The test begins. Follow the yellow light: press the keys and turn the wheels as at S2.
-4. The rig writes the product firmware. **Do not touch the unit while the screen says 正在写入 Writing.**
-5. At the OTP step the screen asks you to **hold both guard buttons and press START**. Keep holding until the screen
-   moves on. The rig checks the unit is seated, the arm is closed and the chip is the same one before it writes.
-6. The unit turns itself off. Tap C once: its screen starts. Hold C: off again.
-7. Green: lift the arm, take the unit out, stick on the label that the rig printed, the green tray.
+S3 tests the unit inside its shell. A bare run does not use it. It comes back, with its own card, for the first run
+with a shell.
 :::
 
 ::: {.text #rig-pt}
@@ -197,7 +192,10 @@ S sound, I owner pins and I2C, R clock, M mechanical, F flashing, X the rig itse
 :::
 
 ::: {.text #rig-codes-s3}
-## Codes at S3
+## Codes for the finish steps
+
+On a bare run S2 shows these at its end. Codes marked "shelled runs only" never show.
+
 
 {{codes S3}}
 :::
@@ -226,7 +224,7 @@ themselves. Each saver has a QR label, and the rig counts how many times it has 
 take the last one of a kind,** tell the line lead. The line lead swaps in the rig's refill bag from the cabinet and
 orders a new bag at once, so the drawer always holds one more swap.
 
-**Pogo pins** (S1 and the S3 arm) are pulled and replaced by the line lead with the pin tool from the drawer, never by
+**Pogo pins** (S1 and the S2 arm) are pulled and replaced by the line lead with the pin tool from the drawer, never by
 bending.
 :::
 
@@ -269,7 +267,7 @@ with a photo of the screen.
 
 | What you see | What to do |
 |---|---|
-| The screen stays black after switching on | Check the charger is the 20 W one, firmly in the back port. Wait 30 s. Still black: call the line lead |
+| The screen stays black after switching on | Check the charger is the 20 W one, firmly in the back port. Wait {{rig boot_wait_s}} s. Still black: call the line lead |
 | No lights, but the screen works | The light cable inside: call the line lead |
 | START stays dark | The screen says why: a check is due, the lid is open, or a saver needs replacing |
 | The rig does not see the USB stick | Take it out and put it back. Try the spare stick |
