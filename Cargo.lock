@@ -327,18 +327,18 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "calc-audio"
-version = "0.1.0"
+version = "0.1.2"
 
 [[package]]
 name = "calc-audio-web"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-audio",
 ]
 
 [[package]]
 name = "calc-bench"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
  "calc-device",
@@ -346,11 +346,11 @@ dependencies = [
 
 [[package]]
 name = "calc-board"
-version = "0.1.0"
+version = "0.1.2"
 
 [[package]]
 name = "calc-core"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "calc-device"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-board",
  "calc-core",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "calc-fw-rp2350"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-audio",
  "calc-board",
@@ -401,7 +401,7 @@ dependencies = [
 
 [[package]]
 name = "calc-host"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
  "calc-device",
@@ -409,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "calc-linux"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
  "ed25519-dalek",
@@ -420,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "calc-linux-wasm"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
  "calc-linux",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "calc-sim"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-audio",
  "calc-core",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "calc-wasm"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-audio",
  "calc-core",
@@ -3081,7 +3081,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plisp-capi"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "plisp-embed",
  "plisp-nrepl",
@@ -3089,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "plisp-cli"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
  "calc-sim",
@@ -3100,14 +3100,14 @@ dependencies = [
 
 [[package]]
 name = "plisp-embed"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
 ]
 
 [[package]]
 name = "plisp-nrepl"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "hmac",
  "proptest",
@@ -3118,7 +3118,7 @@ dependencies = [
 
 [[package]]
 name = "plisp-wasm"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "calc-core",
  "plisp-embed",

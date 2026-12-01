@@ -152,8 +152,9 @@ screen = "(+ 1 2)"
 [[case]]
 name = "about-click-goes-to-the-next-page"
 keys = "LONG TURN-2 CLICK CLICK"
-screen = "Firmware 0.1.0"
-result = "#unknown rt 0.1.0"
+# {version} is the workspace version; lab fills it in (lab/src/h1.rs parse_key_file).
+screen = "Firmware {version}"
+result = "#unknown rt {version}"
 
 [[case]]
 name = "about-turn-toward-the-top-goes-back-a-page"

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="188" viewBox="0 0 640 188" role="img" aria-label="Start time, desktop">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:#e6edf3}.t{font-size:16px;font-weight:600}.n{font-size:12px;fill:#9198a1}.g{font-size:13px;font-weight:600}.l,.v{font-size:12px}.v{fill:#9198a1}.p{fill:#a78bfa}.o{fill:#5d666f}</style>
+<text class="t" x="0" y="18">Start time, desktop</text>
+<text class="n" x="0" y="38">Time to print one line. Shorter is better.</text>
+<text class="l" x="110" y="64" text-anchor="end">plisp</text><rect class="p" x="118" y="52" width="2.7" height="16" rx="2"/><text class="v" x="126.7" y="64">2.21 ms</text>
+<text class="l" x="110" y="84" text-anchor="end">plisp-vm</text><rect class="p" x="118" y="72" width="2.8" height="16" rx="2"/><text class="v" x="126.8" y="84">2.23 ms</text>
+<text class="l" x="110" y="104" text-anchor="end">babashka</text><rect class="o" x="118" y="92" width="14.1" height="16" rx="2"/><text class="v" x="138.1" y="104">11.4 ms</text>
+<text class="l" x="110" y="124" text-anchor="end">JVM</text><rect class="o" x="118" y="112" width="436.0" height="16" rx="2"/><text class="v" x="560.0" y="124">352 ms</text>
+<text class="l" x="110" y="144" text-anchor="end">ClojureScript</text><rect class="o" x="118" y="132" width="24.7" height="16" rx="2"/><text class="v" x="148.7" y="144">19.9 ms</text>
+<text class="l" x="110" y="164" text-anchor="end">nbb</text><rect class="o" x="118" y="152" width="104.4" height="16" rx="2"/><text class="v" x="228.4" y="164">84.3 ms</text>
+</svg>

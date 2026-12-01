@@ -939,6 +939,10 @@ fn big(digits: &[u8], neg: bool) -> Result<BigInt> {
     Ok(if neg { -b } else { b })
 }
 
+/// Fast-mode prototype (docs/design/fast-mode.md §4): when set, decimal and exponent literals read
+/// as doubles. Off by default; `plisp` sets it from `PLISP_NUMBERS=float` for the benchmark only.
+pub static FLOAT_LITERALS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Ratio, decimal or exponent literal; `body` is the token without its sign and holds one of `/`,
 /// `.`, `E`.
 fn exact_literal(tok: &str, body: &[u8], neg: bool) -> Result<Form> {
@@ -952,6 +956,14 @@ fn exact_literal(tok: &str, body: &[u8], neg: bool) -> Result<Form> {
             Box::new(big(n, neg)?),
             Box::new(big(d, false)?),
         ));
+    }
+    if FLOAT_LITERALS.load(core::sync::atomic::Ordering::Relaxed) {
+        // Fast-mode prototype (docs/design/fast-mode.md §4): read `1.5` and `1E-3` as Clojure on
+        // the JVM does, as a double. Ratios stay exact, as there.
+        return match tok.parse::<f64>() {
+            Ok(d) => Ok(Form::Double(d.to_bits())),
+            Err(_) => Err(bad()),
+        };
     }
     let (mant, exp) = match body.iter().position(|b| *b == b'E') {
         Some(i) => (&body[..i], Some(&body[i + 1..])),

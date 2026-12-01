@@ -8,6 +8,8 @@
     <authors>p'lisp</authors>
     <owners>playplisp</owners>
     <projectUrl>https://playplisp.com</projectUrl>
+    <iconUrl>https://playplisp.com/icon-512.png</iconUrl>
+    <packageSourceUrl>https://github.com/playplisp/plisp/tree/main/packaging/choco</packageSourceUrl>
     <projectSourceUrl>https://github.com/playplisp/plisp</projectSourceUrl>
     <bugTrackerUrl>https://github.com/playplisp/plisp/issues</bugTrackerUrl>
     <releaseNotes>https://github.com/playplisp/plisp/releases/tag/v@VERSION@</releaseNotes>

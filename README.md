@@ -107,6 +107,11 @@ Measured 2026-12-01 on a desktop PC (Intel i7-12700KF, Linux under WSL2): the me
 warm-ups. `plisp` runs as installed; `plisp-vm` runs every function on the bytecode VM
 (`PLISP_VM=all`), as apps do on the calculator.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bench/start-dark.svg">
+  <img src="docs/bench/start-light.svg" alt="Start time: p'lisp is fastest, the JVM slowest" width="640">
+</picture>
+
 Start and memory, for `(println "ok")`:
 
 | | Start, ms | Peak memory, MB |
@@ -118,6 +123,11 @@ Start and memory, for `(println "ok")`:
 | ClojureScript 1.12 (`:advanced`, Node 22) | 19.9 | 44.8 |
 | nbb 1.6 | 84.3 | 72.3 |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bench/script-dark.svg">
+  <img src="docs/bench/script-light.svg" alt="Whole-script time per program, start included" width="640">
+</picture>
+
 Whole-script time, start included (what you wait for), in ms:
 
 | Program | `plisp` | `plisp-vm` | babashka | JVM | ClojureScript | nbb |
@@ -128,6 +138,11 @@ Whole-script time, start included (what you wait for), in ms:
 | maps | 4.43 | 3.33 | 12.6 | 517 | 26.1 | 99.5 |
 | sort | 5.81 | 3.68 | 12.9 | 529 | 24.1 | 99.0 |
 | strings | 3.01 | 3.09 | 12.3 | 499 | 23.6 | 93.4 |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bench/warm-dark.svg">
+  <img src="docs/bench/warm-light.svg" alt="Time for one more repeat in a warm process, per program" width="640">
+</picture>
 
 Warm: the time for one more repeat once the same process has already run it many times (K repeats,
 353 to 16,641 for the JIT stacks), in ms. This is where a warm JVM shows its speed:
@@ -155,6 +170,11 @@ Start and memory, for one line of output:
 |---|---:|---:|---:|---:|---:|
 | Start, ms | 3.46 | 3.40 | 3.14 | 3.31 | 3.27 |
 | Peak memory, MB | 3.5 | 3.5 | 1.5 | 1.6 | 1.9 |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bench/pi-warm-dark.svg">
+  <img src="docs/bench/pi-warm-light.svg" alt="Time for one more repeat on a Raspberry Pi 4, per program" width="640">
+</picture>
 
 Per repeat, warm, in ms (lower is faster):
 

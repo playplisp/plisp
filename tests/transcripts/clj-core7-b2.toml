@@ -157,7 +157,7 @@ name = "b2-nthnext"
 form = "[(nthnext [1 2 3] 1) (nthnext [1 2 3] 3) (nthnext [1 2] 0) (nthnext [] 0) (nthnext nil 2)]"
 expect = "[(2 3) nil (1 2) nil nil]"
 
-# (nthrest nil 2) is nil in Clojure and here, () in bb (SCI), so the oracle cannot check it.
+# (nthrest nil 2) is () in Clojure 1.12: see empty-nthrest-runs-out in clj-empty-edges.toml.
 [[case]]
 name = "b2-nthrest"
 form = "[(nthrest [1 2 3] 1) (nthrest [1 2 3] 3) (nthrest [1 2] 0) (nthrest [1] 5)]"

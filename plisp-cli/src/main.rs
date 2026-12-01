@@ -65,6 +65,11 @@ fn main() -> ExitCode {
     if let Some(m) = vm {
         calc_core::vm::MODE.store(m, Ordering::Relaxed);
     }
+    // Fast-mode prototype (docs/design/fast-mode.md §4): `PLISP_NUMBERS=float` reads `1.5` as a
+    // double, as Clojure on the JVM does. For the benchmark in docs/perf/fast-mode/ only.
+    if std::env::var("PLISP_NUMBERS").as_deref() == Ok("float") {
+        calc_core::reader::FLOAT_LITERALS.store(true, Ordering::Relaxed);
+    }
     let _ = ctrlc::set_handler(|| {
         if IN_REPL.load(Ordering::Relaxed) {
             run::INTERRUPT.store(true, Ordering::Relaxed);

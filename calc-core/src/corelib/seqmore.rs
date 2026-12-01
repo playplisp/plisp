@@ -596,21 +596,24 @@ fn nthrest(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     };
     let n = int(n, "nthrest")?;
     let mut s = take_arg(args, 0);
+    // Clojure 1.12: `coll` itself when n is 0 or less; otherwise what is left, and `()` (never
+    // `nil`) when the collection runs out: `(nthrest nil 1)`, `(nthrest [] 1)` and
+    // `(nthrest [1] 5)` are all `()`, while `(nthrest nil 0)` is `nil`.
+    if n <= 0 {
+        return Ok(s);
+    }
     let mut i = 0;
     while i < n {
         cx.step()?;
         let q = seq::seq(cx, &s)?;
         if matches!(q, Value::Nil) {
-            // Clojure returns the collection it stopped at: `(nthrest [1] 5)` is `()`,
-            // `(nthrest nil 2)` is `nil`. A vector drops through Clojure 1.12's `IDrop`, which
-            // gives `()` when it runs out: `(nthrest [] 1)` is `()`.
-            if matches!(s, Value::Vector(_)) {
-                return Value::list(Vec::new());
-            }
-            return Ok(s);
+            return Value::list(Vec::new());
         }
         s = seq::rest(cx, &q)?;
         i += 1;
+    }
+    if matches!(seq::seq(cx, &s)?, Value::Nil) {
+        return Value::list(Vec::new());
     }
     Ok(s)
 }
