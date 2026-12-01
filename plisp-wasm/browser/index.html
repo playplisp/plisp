@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>plisp browser test</title>
+<pre id="out">running</pre>
+<script type="module" src="./setup.js"></script>
+<script type="module" src="./npm/auto.js"></script>
+<script type="application/x-plisp">
+  (def answer (page/double 21))
+  (println "auto ran" answer)
+</script>
+<script type="module" src="./page.js"></script>

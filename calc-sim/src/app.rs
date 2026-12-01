@@ -531,6 +531,9 @@ pub struct CalcSimApp {
     /// The site theme the face is drawn in (GRW1-T2): `?theme=`, the embed's `theme` message,
     /// or `--theme` on the desktop. `reset` keeps it.
     theme: &'static Theme,
+    /// The theme whose colours egui's own widgets and the window behind the face last took
+    /// (`apply_theme_visuals`); `None` until the first frame.
+    visuals_for: Option<&'static str>,
     /// The device body drawn round the calc face (GRW1-T2); `None` without the keys.
     body_rect: Option<Rect>,
     /// The panel's dots as one image (nearest-neighbour), its rect and physical pixels per dot.
@@ -769,6 +772,7 @@ impl CalcSimApp {
             wheels: Default::default(),
             wheel_clip: WHEEL_CLIP,
             theme: crate::theme::default_theme(),
+            visuals_for: None,
             body_rect: None,
             dots_tex: None,
             dots_rect: None,
@@ -3044,9 +3048,10 @@ impl eframe::App for CalcSimApp {
         self.frame_ui(ui);
     }
 
-    /// The embed clears to transparent, so the host page shows round the device.
+    /// The embed on a web page clears to transparent, so the host page shows round the device.
+    /// A native window has no host page: it clears to the theme's page colour.
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        if self.embed_mode {
+        if self.page_shows_through() {
             [0.0; 4]
         } else {
             visuals.panel_fill.to_normalized_gamma_f32()
@@ -3184,6 +3189,7 @@ impl CalcSimApp {
     /// One frame. Input is handled and consumed BEFORE any widget runs, and no widget keeps
     /// keyboard focus (except the debug inject box), so Enter/Space never also "click" a button.
     pub fn frame_ui(&mut self, ui: &mut egui::Ui) {
+        self.apply_theme_visuals(ui.ctx());
         let (events, now, hover) = ui.input(|i| (i.events.clone(), i.time, i.pointer.hover_pos()));
         // Clock first, so a key that wakes or arrives after a long idle sees the elapsed time
         // (auto-off, the idle save) before it is handled.
@@ -3195,6 +3201,7 @@ impl CalcSimApp {
             self.embed_drain_inbox(now);
             self.embed_fit_zoom(ui);
         }
+
         // F7 = plug / unplug, F8 = fast charge (not keypad keys; F1-F6 are). Not while typing.
         // The embed has no battery controls.
         if !self.embed_mode && !ui.memory(|m| m.has_focus(inject_id())) {
@@ -3285,10 +3292,17 @@ impl CalcSimApp {
             // The face only, centred across and at the top of the frame (the maintainer,
             // 2026-11-22: top-aligned, not centred up and down), no header (design §2).
             let keys = self.embed_keys_visible();
-            // No fill: the host page shows round the device (the maintainer, 2026-11-22: the embed
-            // should feel local to the page; `clear_color` and embed.css are transparent too).
+            // No fill on a web page: the host page shows round the device (the maintainer,
+            // 2026-11-22: the embed should feel local to the page; `clear_color` and embed.css
+            // are transparent too). A native window (the `plisp` command's) is its own page: the
+            // theme's `--bg`, as round the device on playplisp.com (the maintainer, 2026-12-01).
+            let fill = if self.page_shows_through() {
+                Color32::TRANSPARENT
+            } else {
+                rgb(self.theme.bg)
+            };
             egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(Color32::TRANSPARENT))
+                .frame(egui::Frame::NONE.fill(fill).inner_margin(self.window_pad()))
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
@@ -3346,6 +3360,38 @@ impl CalcSimApp {
         }
     }
 
+    /// The embed inside a web page draws nothing round the device: the host page shows through.
+    fn page_shows_through(&self) -> bool {
+        self.embed_mode && cfg!(target_arch = "wasm32")
+    }
+
+    /// The room round the face in a native window, in points, as the site leaves round its
+    /// device; none on a web page, where the host page places the frame.
+    fn window_pad(&self) -> f32 {
+        if self.page_shows_through() {
+            0.0
+        } else {
+            NATIVE_PAD
+        }
+    }
+
+    /// egui's own colours from the site theme (the maintainer, 2026-12-01: the native window should
+    /// look like the web one). Everything round the face (the window, the header, the debug
+    /// panel) takes the page's colours, and in dark mode whatever the system's mode is: macOS in
+    /// light mode would otherwise put the purple device on a light gray window. Once per theme.
+    fn apply_theme_visuals(&mut self, ctx: &egui::Context) {
+        if self.page_shows_through() || self.visuals_for == Some(self.theme.id) {
+            return;
+        }
+        self.visuals_for = Some(self.theme.id);
+        let v = theme_visuals(self.theme);
+        ctx.set_theme(egui::ThemePreference::Dark);
+        ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+        ctx.set_visuals_of(egui::Theme::Light, v);
+        // This frame's root `Ui` already took the old style: draw once more in the new one.
+        ctx.request_repaint();
+    }
+
     /// Embed: scale the whole egui UI so the face fills the frame and keeps its aspect (design
     /// §2 "Size"). The face is laid out in points; the zoom factor maps points to the frame's
     /// pixels. Does nothing where the platform reports no native scale (tests).
@@ -3360,7 +3406,7 @@ impl CalcSimApp {
         }
         let whole = face_size(true);
         self.note_cramped((px.x / whole.x).min(px.y / whole.y) / native);
-        let total = face_size(self.embed_keys_visible());
+        let total = face_size(self.embed_keys_visible()) + Vec2::splat(2.0 * self.window_pad());
         let want = (px.x / total.x).min(px.y / total.y);
         let zoom = (want / native).clamp(0.2, 8.0);
         let off = (zoom - ctx.zoom_factor()).abs() > 0.002;
@@ -3373,6 +3419,9 @@ impl CalcSimApp {
         }
     }
 }
+
+/// The room round the face in a native window (`window_pad`), in points.
+const NATIVE_PAD: f32 = 16.0;
 
 /// A whole number of pixels per dot is used when it fills at least this much of the glass.
 const WHOLE_FILLS: f32 = 0.94;
@@ -3431,6 +3480,44 @@ fn key_kind(k: Key) -> KeyKind {
         Key::Mul | Key::Div | Key::Add | Key::Sub => KeyKind::Op,
         Key::Eq => KeyKind::Eq,
     }
+}
+
+/// egui's visuals in a site theme: the page in `--bg`, text in `--text`, widgets in the key
+/// colours, selection and links in `--accent` (`web/public/themes.css`). Flat: no shadows.
+pub(crate) fn theme_visuals(th: &Theme) -> egui::Visuals {
+    let mut v = egui::Visuals::dark();
+    let (bg, text, muted) = (rgb(th.bg), rgb(th.text), rgb(th.text_muted));
+    v.panel_fill = bg;
+    v.window_fill = rgb(th.shadow);
+    v.extreme_bg_color = rgb(th.shadow);
+    v.faint_bg_color = rgb(mix_rgb(th.bg, th.key_fn, 0.5));
+    v.code_bg_color = rgb(th.key_fn);
+    v.override_text_color = None;
+    v.hyperlink_color = rgb(th.link);
+    v.window_stroke = Stroke::new(1.0, rgb(th.key_num));
+    v.window_shadow = egui::Shadow::NONE;
+    v.popup_shadow = egui::Shadow::NONE;
+    v.selection.bg_fill = rgb(mix_rgb(th.bg, th.accent, 0.45));
+    v.selection.stroke = Stroke::new(1.0, rgb(th.accent));
+    let w = &mut v.widgets;
+    w.noninteractive.bg_fill = bg;
+    w.noninteractive.weak_bg_fill = bg;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, rgb(th.key_num));
+    w.noninteractive.fg_stroke = Stroke::new(1.0, muted);
+    for (s, fill) in [
+        (&mut w.inactive, th.key_num),
+        (&mut w.hovered, th.key_op),
+        (&mut w.active, th.key_down),
+        (&mut w.open, th.key_op),
+    ] {
+        s.bg_fill = rgb(fill);
+        s.weak_bg_fill = rgb(fill);
+        s.fg_stroke = Stroke::new(1.0, text);
+    }
+    w.inactive.bg_stroke = Stroke::NONE;
+    w.hovered.bg_stroke = Stroke::new(1.0, rgb(th.accent));
+    w.active.bg_stroke = Stroke::new(1.0, rgb(th.accent));
+    v
 }
 
 /// A key's (cap, legend) colours in a theme, up or pressed (`.key.is-down`, `.k-eq.is-down`).
@@ -6044,6 +6131,35 @@ mod tests {
         );
         app.set_wheel_clip(-1.0);
         assert_eq!(app.wheel_clip, 0.0);
+    }
+
+    #[test]
+    fn a_native_window_is_painted_in_the_theme_like_the_site() {
+        // the maintainer, 2026-12-01: the native window should look like the web one. Natively the
+        // embed (the `plisp` window) has no host page: it clears to the theme's `--bg` and leaves
+        // room round the face; egui's widgets take the theme in dark mode.
+        let mut app = CalcSimApp::new_embed(true);
+        let coal = crate::theme::by_id("coal").unwrap();
+        app.set_theme(coal);
+        assert!(!app.page_shows_through());
+        assert_eq!(app.window_pad(), NATIVE_PAD);
+        let v = theme_visuals(coal);
+        assert_eq!(
+            eframe::App::clear_color(&app, &v),
+            rgb(coal.bg).to_normalized_gamma_f32()
+        );
+        assert!(v.dark_mode);
+        assert_eq!(v.panel_fill, rgb(coal.bg));
+        assert_eq!(v.widgets.inactive.bg_fill, rgb(coal.key_num));
+        assert_eq!(v.selection.stroke.color, rgb(coal.accent));
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::ThemePreference::Light);
+        app.apply_theme_visuals(&ctx);
+        assert_eq!(ctx.theme(), egui::Theme::Dark);
+        assert_eq!(
+            ctx.style_of(egui::Theme::Dark).visuals.panel_fill,
+            rgb(coal.bg)
+        );
     }
 
     #[test]

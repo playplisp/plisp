@@ -101,6 +101,8 @@ mod window {
             instant: true,
             autoplay: false,
             side: Side::Right,
+            paths: Vec::new(),
+            data: Vec::new(),
         };
         sim.embed_inbox()
             .borrow_mut()
@@ -170,6 +172,11 @@ mod window {
             for e in errors(&mut self.sim) {
                 crate::errln!("Error: {e}");
             }
+        }
+
+        /// The theme's page colour, as the simulator's own window clears to.
+        fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+            eframe::App::clear_color(&self.sim, visuals)
         }
     }
 

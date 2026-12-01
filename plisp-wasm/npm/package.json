@@ -1,0 +1,23 @@
+{
+  "name": "plisp",
+  "version": "0.1.0",
+  "description": "p'lisp, a small Clojure, as a sandboxed wasm runtime: step budgets, heap caps, and no way out but the functions you give it",
+  "keywords": ["clojure", "lisp", "wasm", "webassembly", "sandbox", "scripting", "interpreter"],
+  "homepage": "https://playplisp.com",
+  "repository": { "type": "git", "url": "git+https://github.com/playplisp/plisp.git", "directory": "plisp-wasm" },
+  "bugs": "https://github.com/playplisp/plisp/issues",
+  "license": "MIT",
+  "author": "p'lisp <hello@playplisp.com>",
+  "type": "module",
+  "main": "./plisp.js",
+  "types": "./plisp.d.ts",
+  "exports": {
+    ".": { "types": "./plisp.d.ts", "default": "./plisp.js" },
+    "./auto": { "types": "./auto.d.ts", "default": "./auto.js" },
+    "./auto.js": { "types": "./auto.d.ts", "default": "./auto.js" },
+    "./plisp.wasm": "./plisp.wasm"
+  },
+  "files": ["plisp.js", "auto.js", "plisp.d.ts", "auto.d.ts", "plisp.wasm", "README.md", "LICENSE"],
+  "sideEffects": ["./auto.js"],
+  "engines": { "node": ">=18" }
+}

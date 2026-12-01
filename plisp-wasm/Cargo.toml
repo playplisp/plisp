@@ -1,0 +1,14 @@
+[package]
+name = "plisp-wasm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "p'lisp as a standalone wasm runtime: the npm package `plisp` (docs/design/plisp-wasm.md, CADR-0242)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Language only (TB-16-F1): a path with default features off, as plisp-embed does.
+calc-core = { path = "../calc-core", default-features = false }
+plisp-embed = { path = "../plisp-embed" }

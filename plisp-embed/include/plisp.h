@@ -3,7 +3,8 @@
  *
  * FROZEN TEXT (LIB1-T0, CADR-0225 proposed; values per CADR-0223). This file is written by hand and is
  * the source of truth for the C API. Batch 2's extern "C" layer implements exactly these declarations;
- * cbindgen output is only checked against it. Change it only by a new CADR.
+ * cbindgen output is only checked against it. Change it only by a new CADR. CADR-0243 added doubles, double
+ * arrays and the package loader (additive: nothing earlier changed).
  *
  * Rules that hold for every call:
  *   - A plisp* is used by one thread at a time. The cross-thread part is a plisp_interrupter.
@@ -77,6 +78,7 @@ typedef int32_t plisp_kind;
 #define PLISP_K_VECTOR  6
 #define PLISP_K_MAP     7
 #define PLISP_K_OTHER   8 /* lists, sets, ratios, decimals, big integers, functions, ... */
+#define PLISP_K_DOUBLE  9 /* a Clojure double (CADR-0237, CADR-0243) */
 
 /* Limits for one instance. Zero means "no limit" for each field. */
 typedef struct plisp_config {
@@ -170,12 +172,22 @@ plisp_status plisp_symbol(plisp *p, const char *s, size_t len, plisp_val *out);
 plisp_status plisp_vector(plisp *p, const plisp_val *items, size_t n, plisp_val *out);
 /* kvs[2i] is a key and kvs[2i+1] its value, for i in 0..npairs. A later duplicate key wins. */
 plisp_status plisp_map(plisp *p, const plisp_val *kvs, size_t npairs, plisp_val *out);
+/* A Clojure double (CADR-0243). NaN and the infinities cross unchanged. */
+plisp_status plisp_double(plisp *p, double d, plisp_val *out);
+/* A vector of n doubles: a Vector2, Vector3, Quaternion or Color in one call (CADR-0243). */
+plisp_status plisp_doubles(plisp *p, const double *xs, size_t n, plisp_val *out);
 
 /* ---- Typed accessors (wrong kind = PLISP_BAD_HANDLE) ------------------------------------------------- */
 
 plisp_status plisp_kind_of(const plisp *p, plisp_val v, plisp_kind *out);
 plisp_status plisp_to_bool(const plisp *p, plisp_val v, bool *out);
 plisp_status plisp_to_int(const plisp *p, plisp_val v, int64_t *out);
+/* A double, or an integer that fits int64_t, as a double. A ratio or an exact decimal is PLISP_BAD_HANDLE:
+   convert it with (double x) in p'lisp first (CADR-0243). */
+plisp_status plisp_to_double(const plisp *p, plisp_val v, double *out);
+/* A vector of numbers (doubles, or integers that fit) into buf; *n gets the count. cap < count gives
+   PLISP_ERROR with *n set, so the caller can size buf. Any other item gives PLISP_BAD_HANDLE (CADR-0243). */
+plisp_status plisp_to_doubles(const plisp *p, plisp_val v, double *buf, size_t cap, size_t *n);
 /* A string's text, copied out. */
 plisp_status plisp_to_string(const plisp *p, plisp_val v, char *buf, size_t cap, size_t *len);
 /* A keyword's or a symbol's name, without the colon, namespace included ("ns/name"), copied out. */
@@ -197,6 +209,15 @@ plisp_status plisp_entry(plisp *p, plisp_val map, size_t i, plisp_val *key, plis
 plisp_status plisp_read_edn(plisp *p, const char *s, size_t len, plisp_val *out);
 /* Print a value as EDN text, copied out. */
 plisp_status plisp_print_edn(const plisp *p, plisp_val v, char *buf, size_t cap, size_t *len);
+
+/* ---- Packages (S-503, CADR-0243) --------------------------------------------------------------------- */
+
+/* require asks this for the source of namespace ns[0..len) (UTF-8, not NUL-terminated). Write a string handle
+   to *out, or PLISP_NIL when the host has none (require then fails as it does without a loader). Return
+   PLISP_OK, or PLISP_ERROR with plisp_set_error to make require fail with that message. */
+typedef plisp_status (*plisp_loader)(plisp *p, void *userdata, const char *ns, size_t len, plisp_val *out);
+/* Set this instance's loader; f = NULL clears it. userdata is passed back to f and never freed by p'lisp. */
+plisp_status plisp_set_loader(plisp *p, plisp_loader f, void *userdata);
 
 #ifdef __cplusplus
 }

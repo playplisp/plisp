@@ -127,6 +127,8 @@ pub(crate) struct Hooks {
     pub(crate) thrown: RefCell<Option<(usize, Value)>>,
     /// The last patterns compiled (`corelib::regexfn`).
     pub(crate) patterns: RefCell<Vec<Value>>,
+    /// This instance's host functions (`host.rs`, LIB1-T4): per `Env`, never per thread (TB-16-F3).
+    pub(crate) host: crate::host::Table,
 }
 
 impl core::fmt::Debug for Hooks {

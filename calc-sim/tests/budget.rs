@@ -87,8 +87,10 @@ fn t_x1_ooms_before_200_defs_and_recovers() {
     // fits again is checked where the sizes are the device's: `node tools/bench/calc.mjs` (wasm32),
     // which exits 1 when it does not. Here: the Calculator is not wedged, and a def still works.
     if cfg!(feature = "clojure-calc") {
-        // A 64-bit host has room for few definitions, so its history is too short to shed.
-        for k in 2..6 {
+        // A 64-bit host has room for few definitions, so its history is too short to shed. Free
+        // the ones the fill made (a1 is done), and only those: `(def a{k} nil)` for a k past the
+        // first OOM makes a new var, which takes back the room the frees gave.
+        for k in 2..n {
             enter(&mut app, &format!("(def a{k} nil)"), now);
         }
     }

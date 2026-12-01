@@ -120,6 +120,8 @@ pub enum Kind {
     Vector = 6,
     Map = 7,
     Other = 8,
+    /// A Clojure double (CADR-0243).
+    Double = 9,
 }
 
 /// Why [`Plisp::open`] failed (`plisp_open` and `plisp_open_error`): `NoMem` or `Error`, and the message.
@@ -303,12 +305,49 @@ impl Plisp {
         todo!("LIB1-T7")
     }
 
+    // ---- doubles and the package loader (CADR-0243; LIB1-C2 and LIB1-C4 build them) -------------------
+
+    /// A Clojure double (`plisp_double`).
+    pub fn double(&self, d: f64) -> Result<Val, Status> {
+        let _ = d;
+        todo!("LIB1-C4")
+    }
+
+    /// A vector of doubles (`plisp_doubles`).
+    pub fn doubles(&self, xs: &[f64]) -> Result<Val, Status> {
+        let _ = xs;
+        todo!("LIB1-C4")
+    }
+
+    /// A double, or an integer that fits, as `f64` (`plisp_to_double`).
+    pub fn to_double(&self, v: Val) -> Result<f64, Status> {
+        let _ = v;
+        todo!("LIB1-C4")
+    }
+
+    /// A vector of numbers into `buf`; the count. `buf` too short: `Err(Status::Error)`, and
+    /// [`Plisp::count`] gives the size needed (`plisp_to_doubles`).
+    pub fn to_doubles(&self, v: Val, buf: &mut [f64]) -> Result<usize, Status> {
+        let _ = (v, buf);
+        todo!("LIB1-C4")
+    }
+
+    /// Where `require` gets a namespace's source (`plisp_set_loader`); `None` clears it. The loader returns
+    /// `Ok(Some(source))`, `Ok(None)` when it has none, or `Err(message)`.
+    pub fn set_loader(&self, f: Option<Loader>) -> Result<(), Status> {
+        let _ = f;
+        todo!("LIB1-C4")
+    }
+
     /// Print a value as EDN text (`plisp_print_edn`).
     pub fn print_edn(&self, v: Val) -> Result<String, Status> {
         let _ = v;
         todo!("LIB1-T7")
     }
 }
+
+/// A package loader (`plisp_loader`, CADR-0243): the namespace name in, its source out.
+pub type Loader = Box<dyn Fn(&Plisp, &str) -> Result<Option<String>, String>>;
 
 /// The C layer's copy-out rule (`plisp.h`, "Copy-out strings"): how many bytes of `text` to write into a
 /// buffer of `cap` bytes, leaving room for the NUL and never cutting a code point. 0 when `cap` is 0.
@@ -395,10 +434,12 @@ mod tests {
             "#define PLISP_K_VECTOR  6",
             "#define PLISP_K_MAP     7",
             "#define PLISP_K_OTHER   8",
+            "#define PLISP_K_DOUBLE  9",
         ] {
             assert!(h.contains(line), "plisp.h lacks `{line}`");
         }
         assert_eq!(Kind::Other as i32, 8);
         assert_eq!(Kind::Map as i32, 7);
+        assert_eq!(Kind::Double as i32, 9);
     }
 }
