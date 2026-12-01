@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>p'lisp apt repository</title>
+<p>The p'lisp apt repository, for Debian, Ubuntu and Raspberry Pi OS (amd64, arm64, armhf). Set it up with:</p>
+<pre>curl -fsSL https://playplisp.github.io/plisp/apt/plisp.gpg | sudo tee /usr/share/keyrings/plisp.gpg &gt;/dev/null
+echo "deb [signed-by=/usr/share/keyrings/plisp.gpg] https://playplisp.github.io/plisp/apt stable main" | sudo tee /etc/apt/sources.list.d/plisp.list
+sudo apt update &amp;&amp; sudo apt install plisp</pre>
+<p>Source and docs: <a href="https://github.com/playplisp/plisp">github.com/playplisp/plisp</a></p>

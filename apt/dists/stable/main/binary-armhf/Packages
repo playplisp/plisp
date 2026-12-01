@@ -1,0 +1,16 @@
+Package: plisp
+Architecture: armhf
+Version: 0.1.2
+Priority: optional
+Maintainer: p'lisp <hello@playplisp.com>
+Installed-Size: 9069
+Filename: pool/main/p/plisp/plisp_0.1.2_armhf.deb
+Size: 4024754
+MD5sum: 43a2fd686a7062ebde6eaeb0ccdda8a8
+SHA1: 5c2a7732a8de92bad005bcbec22e4be47a061bed
+SHA256: f83e8f37cfcf2a7f706682a66c8df969a1ebda524310993c359e272d4116a051
+SHA512: 330a1d3b9b7cb8bc7c9151a3b9b308b6262fa3a55fbd75a163dd7a99b7263d54c4a3512c0966c3808a224406701267a15a4471370f0f71705647c56a909469d1
+Homepage: https://playplisp.com
+Description: Clojure for a pocket calculator: REPL, scripts and the simulator
+License: MIT OR Apache-2.0
+
