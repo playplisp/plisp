@@ -626,3 +626,58 @@ pub extern "C" fn bench_calc() -> u32 {
     OUT.with(|o| *o.borrow_mut() = out);
     n
 }
+
+thread_local! {
+    static PROGRAM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Room for a program of `len` bytes (UTF-8) for `bench_program`; the caller writes it there.
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_program_buf(len: u32) -> *mut u8 {
+    PROGRAM.with(|p| {
+        let mut p = p.borrow_mut();
+        p.clear();
+        p.resize(len as usize, 0);
+        p.as_mut_ptr()
+    })
+}
+
+/// One stack-benchmark program (`tools/bench/stacks/programs`) under the calculator's meter, with
+/// 32-bit pointers as on the device (`tools/bench/stacks/heap32.mjs`, METHOD.md §8). `vm` 1 runs every
+/// function on the VM (`PLISP_VM=all`), 0 on the tree evaluator. `bench_out` gets
+/// `heap: prelude <bytes> peak <bytes> budget <bytes>`, then `out of memory` or `error: …` if it
+/// did not finish.
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_program(vm: u32) -> u32 {
+    use std::fmt::Write as _;
+    let text = PROGRAM.with(|p| String::from_utf8_lossy(&p.borrow()).into_owned());
+    calc_core::vm::MODE.store(
+        if vm != 0 { calc_core::vm::ALL } else { calc_core::vm::OFF },
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let mut out = String::new();
+    mem::scoped(|| {
+        let env = calc_core::Env::with_prelude();
+        let base = mem::in_use();
+        mem::reset_peak();
+        // One form, so the reader reads the whole file; `do` runs each top-level form in turn.
+        let r = calc_core::read(&format!("(do\n{text}\n)")).and_then(|f| calc_core::eval(&f, &env));
+        let peak = mem::peak();
+        mem::uncounted(|| {
+            let _ = write!(out, "heap: prelude {base} peak {peak} budget {}", mem::HEAP_BUDGET);
+            match r {
+                Ok(_) => {}
+                Err(calc_core::Error::OutOfMemory) => out.push_str("\nout of memory"),
+                Err(e) => {
+                    let _ = write!(out, "\nerror: {e:?}");
+                }
+            }
+        });
+        drop(env);
+    });
+    // Leave the default for the other exports of this instance.
+    calc_core::vm::MODE.store(calc_core::vm::IMAGES, std::sync::atomic::Ordering::Relaxed);
+    let n = out.len() as u32;
+    OUT.with(|o| *o.borrow_mut() = out);
+    n
+}

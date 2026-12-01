@@ -45,7 +45,7 @@ fixed by regenerating it, never by editing it by hand.
 - The calculator memory functions of `prelude.rs` (`m+`, `m-`, `mc`) are Clojure source, not
   registry rows, and are not listed.
 
-Totals: 63 special forms and macros, 415 functions.
+Totals: 69 special forms and macros, 437 functions.
 
 ## Special forms and macros
 
@@ -72,16 +72,20 @@ Totals: 63 special forms and macros, 415 functions.
 | `defn` | clojure.core | macro | 164 | 162 | 2 | 0 | 54, 60, 61, 85, 94 |
 | `defn-` | clojure.core | macro | 10 | 10 | 0 | 0 | 77 |
 | `defonce` | clojure.core | special form | 6 | 6 | 0 | 0 | - |
-| `defprotocol` | clojure.core | macro | 5 | 5 | 0 | 0 | - |
+| `defprotocol` | clojure.core | macro | 10 | 10 | 0 | 0 | - |
+| `defrecord` | clojure.core | macro | 6 | 6 | 0 | 0 | - |
+| `deftype` | clojure.core | macro | 1 | 1 | 0 | 0 | - |
 | `delay` | clojure.core | macro | 1 | 1 | 0 | 0 | 127 |
-| `do` | clojure.core | special form | 110 | 110 | 0 | 0 | - |
+| `dir` | clojure.repl | macro | 0 | 0 | 0 | 0 | - |
+| `do` | clojure.core | special form | 118 | 118 | 0 | 0 | - |
+| `doc` | clojure.repl | macro | 0 | 0 | 0 | 0 | - |
 | `doseq` | clojure.core | special form | 9 | 9 | 0 | 0 | 60 |
 | `dotimes` | clojure.core | special form | 5 | 5 | 0 | 0 | - |
 | `doto` | clojure.core | macro | 3 | 3 | 0 | 0 | - |
 | `extend` | clojure.core | macro | 1 | 1 | 0 | 0 | - |
-| `extend-protocol` | clojure.core | macro | 2 | 2 | 0 | 0 | - |
-| `extend-type` | clojure.core | macro | 2 | 2 | 0 | 0 | - |
-| `fn` | clojure.core | special form | 222 | 220 | 1 | 1 | 111, 106 |
+| `extend-protocol` | clojure.core | macro | 3 | 3 | 0 | 0 | - |
+| `extend-type` | clojure.core | macro | 3 | 3 | 0 | 0 | - |
+| `fn` | clojure.core | special form | 243 | 241 | 1 | 1 | 111, 106 |
 | `fn*` | clojure.core | special form | 0 | 0 | 0 | 0 | 54 |
 | `for` | clojure.core | special form | 32 | 32 | 0 | 0 | - |
 | `if` | clojure.core | special form | 85 | 84 | 1 | 0 | 61 |
@@ -91,18 +95,20 @@ Totals: 63 special forms and macros, 415 functions.
 | `in-ns` | clojure.core | special form | 15 | 15 | 0 | 0 | 73, 85 |
 | `lazy-cat` | clojure.core | macro | 4 | 4 | 0 | 0 | - |
 | `lazy-seq` | clojure.core | special form | 50 | 50 | 0 | 0 | 59 |
-| `let` | clojure.core | special form | 212 | 209 | 3 | 0 | 60, 93, 94 |
+| `let` | clojure.core | special form | 219 | 216 | 3 | 0 | 60, 93, 94 |
 | `letfn` | clojure.core | macro | 5 | 5 | 0 | 0 | - |
 | `loop` | clojure.core | special form | 33 | 33 | 0 | 0 | 60, 95 |
 | `ns` | clojure.core | special form | 43 | 38 | 4 | 1 | 73, 74, 114 |
 | `or` | clojure.core | special form | 5 | 5 | 0 | 0 | - |
 | `quote` | clojure.core | special form | 3 | 3 | 0 | 0 | - |
 | `recur` | clojure.core | special form | 39 | 39 | 0 | 0 | 78 |
+| `reify` | clojure.core | macro | 1 | 1 | 0 | 0 | - |
 | `require` | clojure.core | special form | 143 | 134 | 8 | 1 | 73, 74, 75, 84 |
 | `set!` | clojure.core | special form | 3 | 3 | 0 | 0 | - |
 | `some->` | clojure.core | special form | 16 | 16 | 0 | 0 | - |
 | `some->>` | clojure.core | special form | 19 | 19 | 0 | 0 | - |
-| `try` | clojure.core | special form | 72 | 72 | 0 | 0 | - |
+| `source` | clojure.repl | macro | 0 | 0 | 0 | 0 | - |
+| `try` | clojure.core | special form | 75 | 75 | 0 | 0 | - |
 | `var` | clojure.core | special form | 14 | 14 | 0 | 0 | - |
 | `when` | clojure.core | special form | 8 | 8 | 0 | 0 | - |
 | `when-first` | clojure.core | macro | 6 | 6 | 0 | 0 | - |
@@ -123,18 +129,18 @@ Totals: 63 special forms and macros, 415 functions.
 | `pow` | calc | 33 | 0 | 33 | 0 | 32, 34 |
 | `sq` | calc | 6 | 1 | 5 | 0 | 26, 32 |
 | `sqrt` | calc | 10 | 0 | 10 | 0 | 32, 33 |
-| `*` | clojure.core | 61 | 60 | 1 | 0 | 10, 19 |
+| `*` | clojure.core | 67 | 66 | 1 | 0 | 10, 19 |
 | `*'` | clojure.core | 24 | 24 | 0 | 0 | 6 |
-| `+` | clojure.core | 118 | 114 | 2 | 2 | 1, 19, 31, 37, 60, 73, 94 |
+| `+` | clojure.core | 120 | 116 | 2 | 2 | 1, 19, 31, 37, 60, 73, 94 |
 | `+'` | clojure.core | 0 | 0 | 0 | 0 | 6 |
-| `-` | clojure.core | 21 | 21 | 0 | 0 | 9 |
+| `-` | clojure.core | 24 | 24 | 0 | 0 | 9 |
 | `-'` | clojure.core | 0 | 0 | 0 | 0 | 6 |
 | `.getCause` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `.getMessage` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `/` | clojure.core | 39 | 38 | 1 | 0 | 31, 35 |
-| `<` | clojure.core | 29 | 28 | 1 | 0 | 69 |
+| `<` | clojure.core | 30 | 29 | 1 | 0 | 69 |
 | `<=` | clojure.core | 11 | 10 | 1 | 0 | 69 |
-| `=` | clojure.core | 109 | 107 | 2 | 0 | 59 |
+| `=` | clojure.core | 113 | 111 | 2 | 0 | 59 |
 | `==` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `>` | clojure.core | 18 | 17 | 1 | 0 | 69 |
 | `>=` | clojure.core | 8 | 7 | 1 | 0 | 69 |
@@ -159,9 +165,9 @@ Totals: 63 special forms and macros, 415 functions.
 | `alter-var-root` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `ancestors` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `any?` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `apply` | clojure.core | 23 | 23 | 0 | 0 | 53, 106 |
+| `apply` | clojure.core | 26 | 26 | 0 | 0 | 53, 106 |
 | `array-map` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `assoc` | clojure.core | 23 | 21 | 2 | 0 | 66 |
+| `assoc` | clojure.core | 30 | 28 | 2 | 0 | 66 |
 | `assoc!` | clojure.core | 9 | 9 | 0 | 0 | 110 |
 | `assoc-in` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `associative?` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -188,20 +194,20 @@ Totals: 63 special forms and macros, 415 functions.
 | `char` | clojure.core | 5 | 5 | 0 | 0 | - |
 | `char?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `clojure-version` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `coll?` | clojure.core | 5 | 5 | 0 | 0 | - |
+| `coll?` | clojure.core | 6 | 6 | 0 | 0 | - |
 | `comp` | clojure.core | 4 | 4 | 0 | 0 | 106 |
 | `comparator` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `compare` | clojure.core | 25 | 24 | 1 | 0 | 69, 70 |
+| `compare` | clojure.core | 35 | 34 | 1 | 0 | 69, 70 |
 | `compare-and-set!` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `complement` | clojure.core | 1 | 1 | 0 | 0 | 106 |
 | `completing` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `concat` | clojure.core | 14 | 14 | 0 | 0 | 53, 106 |
-| `conj` | clojure.core | 25 | 21 | 3 | 1 | 81 |
+| `conj` | clojure.core | 33 | 29 | 3 | 1 | 81 |
 | `conj!` | clojure.core | 15 | 15 | 0 | 0 | 111 |
 | `cons` | clojure.core | 37 | 37 | 0 | 0 | 106 |
 | `constantly` | clojure.core | 5 | 5 | 0 | 0 | 106 |
-| `contains?` | clojure.core | 17 | 16 | 1 | 0 | 81 |
-| `count` | clojure.core | 79 | 75 | 3 | 1 | 111, 106 |
+| `contains?` | clojure.core | 19 | 18 | 1 | 0 | 81 |
+| `count` | clojure.core | 91 | 87 | 3 | 1 | 111, 106 |
 | `counted?` | clojure.core | 0 | 0 | 0 | 0 | 124 |
 | `create-ns` | clojure.core | 6 | 6 | 0 | 0 | - |
 | `cycle` | clojure.core | 4 | 4 | 0 | 0 | - |
@@ -213,9 +219,9 @@ Totals: 63 special forms and macros, 415 functions.
 | `deref` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `derive` | clojure.core | 14 | 14 | 0 | 0 | 123 |
 | `descendants` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `disj` | clojure.core | 6 | 5 | 1 | 0 | 81 |
+| `disj` | clojure.core | 8 | 7 | 1 | 0 | 81 |
 | `disj!` | clojure.core | 3 | 3 | 0 | 0 | - |
-| `dissoc` | clojure.core | 7 | 7 | 0 | 0 | - |
+| `dissoc` | clojure.core | 10 | 10 | 0 | 0 | - |
 | `dissoc!` | clojure.core | 5 | 5 | 0 | 0 | 109 |
 | `distinct` | clojure.core | 2 | 2 | 0 | 0 | 106 |
 | `distinct?` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -225,7 +231,7 @@ Totals: 63 special forms and macros, 415 functions.
 | `drop-last` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `drop-while` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `eduction` | clojure.core | 1 | 1 | 0 | 0 | 130 |
-| `empty` | clojure.core | 3 | 3 | 0 | 0 | - |
+| `empty` | clojure.core | 6 | 6 | 0 | 0 | - |
 | `empty?` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `ensure-reduced` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `even?` | clojure.core | 8 | 8 | 0 | 0 | - |
@@ -234,18 +240,18 @@ Totals: 63 special forms and macros, 415 functions.
 | `ex-cause` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `ex-data` | clojure.core | 12 | 12 | 0 | 0 | - |
 | `ex-info` | clojure.core | 20 | 20 | 0 | 0 | - |
-| `ex-message` | clojure.core | 21 | 21 | 0 | 0 | - |
+| `ex-message` | clojure.core | 22 | 22 | 0 | 0 | - |
 | `extenders` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `extends?` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `false?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `ffirst` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `filter` | clojure.core | 22 | 22 | 0 | 0 | 50, 61 |
 | `filterv` | clojure.core | 1 | 1 | 0 | 0 | 106 |
-| `find` | clojure.core | 2 | 2 | 0 | 0 | - |
+| `find` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `find-keyword` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `find-ns` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `find-var` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `first` | clojure.core | 50 | 50 | 0 | 0 | - |
+| `first` | clojure.core | 52 | 52 | 0 | 0 | - |
 | `flatten` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `flush` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `fn?` | clojure.core | 3 | 3 | 0 | 0 | - |
@@ -253,14 +259,14 @@ Totals: 63 special forms and macros, 415 functions.
 | `fnil` | clojure.core | 16 | 16 | 0 | 0 | 91 |
 | `force` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `format` | clojure.core | 7 | 7 | 0 | 0 | 129 |
-| `frequencies` | clojure.core | 3 | 3 | 0 | 0 | 106 |
+| `frequencies` | clojure.core | 4 | 4 | 0 | 0 | 106 |
 | `gensym` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `get` | clojure.core | 28 | 27 | 1 | 0 | 67 |
+| `get` | clojure.core | 32 | 31 | 1 | 0 | 67 |
 | `get-in` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `get-method` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `get-thread-bindings` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `get-validator` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `group-by` | clojure.core | 1 | 1 | 0 | 0 | 106 |
+| `group-by` | clojure.core | 2 | 2 | 0 | 0 | 106 |
 | `halt-when` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `hash-map` | clojure.core | 5 | 4 | 1 | 0 | 56 |
 | `hash-set` | clojure.core | 3 | 2 | 1 | 0 | 81 |
@@ -277,7 +283,7 @@ Totals: 63 special forms and macros, 415 functions.
 | `interleave` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `intern` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `interpose` | clojure.core | 3 | 3 | 0 | 0 | 106 |
-| `into` | clojure.core | 30 | 28 | 2 | 0 | 79, 81 |
+| `into` | clojure.core | 40 | 38 | 2 | 0 | 79, 81 |
 | `isa?` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `iterate` | clojure.core | 11 | 11 | 0 | 0 | - |
 | `iteration` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -285,10 +291,10 @@ Totals: 63 special forms and macros, 415 functions.
 | `keep` | clojure.core | 2 | 2 | 0 | 0 | 106 |
 | `keep-indexed` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `key` | clojure.core | 1 | 1 | 0 | 0 | 71 |
-| `keys` | clojure.core | 9 | 8 | 1 | 0 | 71 |
+| `keys` | clojure.core | 11 | 10 | 1 | 0 | 71 |
 | `keyword` | clojure.core | 8 | 8 | 0 | 0 | - |
 | `keyword?` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `last` | clojure.core | 37 | 37 | 0 | 0 | 60 |
+| `last` | clojure.core | 38 | 38 | 0 | 0 | 60 |
 | `list` | clojure.core | 8 | 8 | 0 | 0 | - |
 | `list*` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `list?` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -296,22 +302,22 @@ Totals: 63 special forms and macros, 415 functions.
 | `macroexpand` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `macroexpand-1` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `make-hierarchy` | clojure.core | 10 | 10 | 0 | 0 | - |
-| `map` | clojure.core | 116 | 113 | 3 | 0 | 50, 51, 61, 73, 99, 111 |
+| `map` | clojure.core | 120 | 117 | 3 | 0 | 50, 51, 61, 73, 99, 111 |
 | `map-entry?` | clojure.core | 1 | 1 | 0 | 0 | 125 |
 | `map-indexed` | clojure.core | 3 | 3 | 0 | 0 | - |
-| `map?` | clojure.core | 1 | 1 | 0 | 0 | 90 |
+| `map?` | clojure.core | 4 | 4 | 0 | 0 | 90 |
 | `mapcat` | clojure.core | 4 | 4 | 0 | 0 | 106 |
 | `mapv` | clojure.core | 9 | 9 | 0 | 0 | - |
 | `max` | clojure.core | 7 | 6 | 1 | 0 | 69 |
 | `max-key` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `memoize` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `merge` | clojure.core | 7 | 7 | 0 | 0 | 65 |
+| `merge` | clojure.core | 10 | 10 | 0 | 0 | 65 |
 | `merge-with` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `meta` | clojure.core | 20 | 20 | 0 | 0 | - |
+| `meta` | clojure.core | 21 | 21 | 0 | 0 | - |
 | `methods` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `min` | clojure.core | 6 | 5 | 1 | 0 | 69 |
 | `min-key` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `mod` | clojure.core | 19 | 18 | 1 | 0 | 98 |
+| `mod` | clojure.core | 21 | 20 | 1 | 0 | 98 |
 | `name` | clojure.core | 5 | 5 | 0 | 0 | 119 |
 | `namespace` | clojure.core | 6 | 6 | 0 | 0 | - |
 | `nat-int?` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -359,7 +365,7 @@ Totals: 63 special forms and macros, 415 functions.
 | `pos-int?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `pos?` | clojure.core | 13 | 13 | 0 | 0 | - |
 | `pr` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `pr-str` | clojure.core | 12 | 12 | 0 | 0 | - |
+| `pr-str` | clojure.core | 14 | 14 | 0 | 0 | - |
 | `prefer-method` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `prefers` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `print` | clojure.core | 9 | 9 | 0 | 0 | - |
@@ -377,7 +383,7 @@ Totals: 63 special forms and macros, 415 functions.
 | `rand-int` | clojure.core | 9 | 9 | 0 | 0 | 112 |
 | `rand-nth` | clojure.core | 12 | 12 | 0 | 0 | - |
 | `random-sample` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `range` | clojure.core | 148 | 142 | 4 | 2 | 49, 51, 58, 60, 61, 94, 124, 128 |
+| `range` | clojure.core | 155 | 149 | 4 | 2 | 49, 51, 58, 60, 61, 94, 124, 128 |
 | `ratio?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `rational?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `rationalize` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -385,11 +391,11 @@ Totals: 63 special forms and macros, 415 functions.
 | `re-matches` | clojure.core | 7 | 7 | 0 | 0 | - |
 | `re-pattern` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `re-seq` | clojure.core | 20 | 20 | 0 | 0 | 120 |
-| `read-string` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `read-string` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `realized?` | clojure.core | 3 | 3 | 0 | 0 | 128 |
-| `record?` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `reduce` | clojure.core | 65 | 62 | 1 | 2 | 60, 90, 94 |
-| `reduce-kv` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `record?` | clojure.core | 5 | 5 | 0 | 0 | - |
+| `reduce` | clojure.core | 68 | 65 | 1 | 2 | 60, 90, 94 |
+| `reduce-kv` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `reduced` | clojure.core | 16 | 16 | 0 | 0 | 90 |
 | `reduced?` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `reductions` | clojure.core | 5 | 5 | 0 | 0 | - |
@@ -400,7 +406,7 @@ Totals: 63 special forms and macros, 415 functions.
 | `remove-method` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `remove-ns` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `remove-watch` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `repeat` | clojure.core | 12 | 12 | 0 | 0 | 49, 53, 128 |
+| `repeat` | clojure.core | 13 | 13 | 0 | 0 | 49, 53, 128 |
 | `repeatedly` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `replace` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `reset!` | clojure.core | 8 | 7 | 1 | 0 | - |
@@ -408,21 +414,22 @@ Totals: 63 special forms and macros, 415 functions.
 | `reset-vals!` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `resolve` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `rest` | clojure.core | 17 | 17 | 0 | 0 | - |
-| `reverse` | clojure.core | 3 | 3 | 0 | 0 | - |
+| `reverse` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `reversible?` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `rseq` | clojure.core | 2 | 2 | 0 | 0 | - |
+| `rseq` | clojure.core | 5 | 5 | 0 | 0 | - |
+| `rsubseq` | clojure.core | 9 | 9 | 0 | 0 | - |
 | `run!` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `satisfies?` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `satisfies?` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `second` | clojure.core | 8 | 8 | 0 | 0 | - |
-| `select-keys` | clojure.core | 10 | 10 | 0 | 0 | - |
-| `seq` | clojure.core | 27 | 27 | 0 | 0 | 124, 106 |
+| `select-keys` | clojure.core | 13 | 13 | 0 | 0 | - |
+| `seq` | clojure.core | 29 | 29 | 0 | 0 | 124, 106 |
 | `seq?` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `seqable?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `sequence` | clojure.core | 1 | 1 | 0 | 0 | 130 |
 | `sequential?` | clojure.core | 0 | 0 | 0 | 0 | - |
-| `set` | clojure.core | 10 | 9 | 1 | 0 | 81 |
+| `set` | clojure.core | 11 | 10 | 1 | 0 | 81 |
 | `set-validator!` | clojure.core | 2 | 2 | 0 | 0 | 126 |
-| `set?` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `set?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `shuffle` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `simple-ident?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `simple-keyword?` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -432,19 +439,25 @@ Totals: 63 special forms and macros, 415 functions.
 | `some?` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `sort` | clojure.core | 13 | 13 | 0 | 0 | - |
 | `sort-by` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `sorted-map` | clojure.core | 41 | 41 | 0 | 0 | - |
+| `sorted-map-by` | clojure.core | 11 | 11 | 0 | 0 | - |
+| `sorted-set` | clojure.core | 47 | 47 | 0 | 0 | - |
+| `sorted-set-by` | clojure.core | 10 | 10 | 0 | 0 | - |
+| `sorted?` | clojure.core | 9 | 9 | 0 | 0 | - |
 | `special-symbol?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `split-at` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `split-with` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `splitv-at` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `str` | clojure.core | 33 | 30 | 3 | 0 | 88, 99 |
+| `str` | clojure.core | 37 | 34 | 3 | 0 | 88, 99 |
 | `string?` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `subs` | clojure.core | 23 | 20 | 3 | 0 | - |
+| `subseq` | clojure.core | 13 | 13 | 0 | 0 | - |
 | `subvec` | clojure.core | 6 | 6 | 0 | 0 | 80 |
 | `swap!` | clojure.core | 52 | 52 | 0 | 0 | - |
 | `swap-vals!` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `symbol` | clojure.core | 5 | 5 | 0 | 0 | - |
 | `symbol?` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `take` | clojure.core | 56 | 56 | 0 | 0 | 49, 50 |
+| `take` | clojure.core | 57 | 57 | 0 | 0 | 49, 50 |
 | `take-last` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `take-nth` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `take-while` | clojure.core | 3 | 3 | 0 | 0 | - |
@@ -453,35 +466,40 @@ Totals: 63 special forms and macros, 415 functions.
 | `throw` | clojure.core | 38 | 38 | 0 | 0 | - |
 | `trampoline` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `transduce` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `transient` | clojure.core | 59 | 59 | 0 | 0 | - |
+| `transient` | clojure.core | 60 | 60 | 0 | 0 | - |
 | `tree-seq` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `true?` | clojure.core | 0 | 0 | 0 | 0 | - |
-| `type` | clojure.core | 1 | 1 | 0 | 0 | 129 |
+| `type` | clojure.core | 3 | 3 | 0 | 0 | 129 |
 | `underive` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `unreduced` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `unsigned-bit-shift-right` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `update` | clojure.core | 10 | 10 | 0 | 0 | - |
+| `update` | clojure.core | 12 | 12 | 0 | 0 | - |
 | `update-in` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `update-keys` | clojure.core | 1 | 1 | 0 | 0 | - |
-| `update-vals` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `update-vals` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `val` | clojure.core | 1 | 1 | 0 | 0 | 71 |
-| `vals` | clojure.core | 3 | 3 | 0 | 0 | 71 |
+| `vals` | clojure.core | 6 | 6 | 0 | 0 | 71 |
 | `var-get` | clojure.core | 5 | 5 | 0 | 0 | - |
 | `var-set` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `var?` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `vary-meta` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `vec` | clojure.core | 40 | 36 | 3 | 1 | - |
-| `vector` | clojure.core | 3 | 3 | 0 | 0 | 90 |
+| `vector` | clojure.core | 6 | 6 | 0 | 0 | 90 |
 | `vector?` | clojure.core | 4 | 4 | 0 | 0 | - |
 | `volatile!` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `volatile?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `vreset!` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `vswap!` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `with-bindings*` | clojure.core | 2 | 2 | 0 | 0 | - |
-| `with-meta` | clojure.core | 8 | 8 | 0 | 0 | - |
+| `with-meta` | clojure.core | 10 | 10 | 0 | 0 | - |
 | `with-redefs-fn` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `zero?` | clojure.core | 33 | 32 | 1 | 0 | 61 |
-| `zipmap` | clojure.core | 4 | 4 | 0 | 0 | 106 |
+| `zipmap` | clojure.core | 5 | 5 | 0 | 0 | 106 |
+| `apropos` | clojure.repl | 0 | 0 | 0 | 0 | - |
+| `dir-fn` | clojure.repl | 0 | 0 | 0 | 0 | - |
+| `find-doc` | clojure.repl | 0 | 0 | 0 | 0 | - |
+| `pst` | clojure.repl | 0 | 0 | 0 | 0 | - |
+| `source-fn` | clojure.repl | 0 | 0 | 0 | 0 | - |
 | `difference` | clojure.set | 1 | 1 | 0 | 0 | - |
 | `index` | clojure.set | 1 | 1 | 0 | 0 | - |
 | `intersection` | clojure.set | 1 | 1 | 0 | 0 | - |
@@ -522,15 +540,41 @@ Totals: 63 special forms and macros, 415 functions.
 | `prewalk-replace` | clojure.walk | 1 | 1 | 0 | 0 | - |
 | `stringify-keys` | clojure.walk | 1 | 1 | 0 | 0 | - |
 | `walk` | clojure.walk | 1 | 1 | 0 | 0 | - |
+| `call` | plisp.embed | 0 | 0 | 0 | 0 | - |
 | `add` | plisp.multi | 0 | 0 | 0 | 0 | - |
 | `dispatch` | plisp.multi | 0 | 0 | 0 | 0 | - |
 | `new` | plisp.multi | 0 | 0 | 0 | 0 | - |
 | `call` | plisp.native | 0 | 0 | 0 | 0 | - |
 | `call` | plisp.proto | 0 | 0 | 0 | 0 | - |
+| `deftag` | plisp.proto | 0 | 0 | 0 | 0 | - |
+| `field` | plisp.proto | 0 | 0 | 0 | 0 | - |
+| `from-map` | plisp.proto | 0 | 0 | 0 | 0 | - |
+| `inst` | plisp.proto | 0 | 0 | 0 | 0 | - |
+| `record` | plisp.proto | 0 | 0 | 0 | 0 | - |
+| `reify` | plisp.proto | 0 | 0 | 0 | 0 | - |
 | `tname` | plisp.proto | 0 | 0 | 0 | 0 | - |
 | `cast` | plisp.ray | 0 | 0 | 0 | 0 | - |
 | `cos` | plisp.ray | 0 | 0 | 0 | 0 | - |
 | `sin` | plisp.ray | 0 | 0 | 0 | 0 | - |
 | `tokens` | plisp.reader | 0 | 0 | 0 | 0 | - |
+| `dir` | plisp.repl | 0 | 0 | 0 | 0 | - |
+| `doc` | plisp.repl | 0 | 0 | 0 | 0 | - |
+| `source` | plisp.repl | 0 | 0 | 0 | 0 | - |
 | `delay` | plisp.state | 0 | 0 | 0 | 0 | - |
 | `local` | plisp.vars | 0 | 0 | 0 | 0 | - |
+
+## Dynamic vars
+
+The vars of `clojure.core` that `binding` and `set!` take (`calc_core::Env::core_var_names`), and `*ns*`.
+
+| Var | Namespace | Cases | Compared | Divergence | Pending | DIVERGENCES rows |
+|---|---|---:|---:|---:|---:|---|
+| `*1` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*2` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*3` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*e` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*ns*` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*print-length*` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*print-level*` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*print-namespace-maps*` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `*repl*` | clojure.core | 0 | 0 | 0 | 0 | - |

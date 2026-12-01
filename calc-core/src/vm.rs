@@ -52,7 +52,16 @@ pub struct Pool {
     vars: Vec<(Weak<Var>, Text)>,
     globals: Vec<Text>,
     rows: Vec<&'static CoreFn>,
+    /// Empty register buffers that calls inside a running call reuse, so a call costs no
+    /// allocation (`run`). Freed when the outermost call returns: nothing stays at rest.
+    spare: Vec<Vec<Value>>,
+    /// How many `run`s are on the stack.
+    active: u32,
 }
+
+/// At most this many spare register buffers, of at most `SPARE_REGS` registers each.
+const SPARE: usize = 16;
+const SPARE_REGS: usize = 32;
 
 // What `run` charges for what it calls, in 64-byte units: thumbv8m release frames, 2026-11-23:
 // `run` 328, `tree` 136, `call_value` 16, `call_closure` 128, `call_other` 76, a core row at most
@@ -133,6 +142,8 @@ struct Site {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Op {
     Const(R, u16),
+    /// A small integer constant, with no pool entry.
+    Small(R, i16),
     Move(R, R),
     /// Last use: the register is left nil (locals clearing).
     Take(R, R),
@@ -156,6 +167,9 @@ pub(crate) enum Op {
     /// Function in `.1`, `.2` arguments after it.
     Call(R, R, u8),
     Core(R, u16, R, u8),
+    /// `Core` for a row with an integer fast path (`fast`): target, which (`F_`), base, row. On
+    /// integers whose result fits it runs inline; on anything else it is that `Core` call.
+    Fast(R, u8, R, u16),
     Vec(R, R, u8),
     Map(R, R, u8),
     Tree(R, u16, bool),
@@ -707,7 +721,7 @@ fn after(ops: &[Op], pc: usize, live: &[Regs], m: &More) -> Regs {
 /// From what may be read after word `op` to what may be read before it.
 fn before(op: &Op, l: &mut Regs, m: &More) {
     match *op {
-        Op::Const(d, _) | Op::Var(d, _) | Op::Global(d, _) | Op::Up(d, _) => l.del(d),
+        Op::Const(d, _) | Op::Small(d, _) | Op::Var(d, _) | Op::Global(d, _) | Op::Up(d, _) => l.del(d),
         Op::Move(d, s) | Op::Take(d, s) => {
             l.del(d);
             l.add(s);
@@ -736,6 +750,10 @@ fn before(op: &Op, l: &mut Regs, m: &More) {
         Op::Core(d, _, b, n) | Op::Vec(d, b, n) => {
             l.del(d);
             l.add_run(b, n as usize);
+        }
+        Op::Fast(d, f, b, _) => {
+            l.del(d);
+            l.add_run(b, fast_arity(f) as usize);
         }
         Op::Map(d, b, n) => {
             l.del(d);
@@ -1105,16 +1123,17 @@ impl Comp<'_> {
         let v = match f {
             Form::Nil => Value::Nil,
             Form::Bool(b) => Value::Bool(*b),
-            Form::Int(n) => Value::Int(*n),
+            Form::Int(n) => match i16::try_from(*n) {
+                Ok(n) => return self.op(Op::Small(d, n)),
+                Err(_) => Value::Int(*n),
+            },
             Form::Char(c) => Value::Char(*c),
             Form::Str(s) => {
                 mem::check(s.len() + 16)?;
                 Value::string(s)
             }
-            Form::Keyword(s) => {
-                mem::check(s.len() + 16)?;
-                Value::keyword(s)
-            }
+            // The form's own name: no copy, and none at all for a name in flash (CADR-0238).
+            Form::Keyword(s) => Value::keyword_text(s.clone()),
             Form::Symbol(s) => return self.symbol(s, d),
             _ => return self.tree(f, d, false),
         };
@@ -1136,6 +1155,9 @@ impl Comp<'_> {
             let b = self.run(args)?;
             let k = pool(&mut self.pool.borrow_mut().rows, row, |a, b| core::ptr::eq(*a, *b))?;
             let k = self.link(Kind::Row, k)?;
+            if let Some(f) = fast_kind(row.name, args.len()) {
+                return self.op(Op::Fast(d, f, b, k));
+            }
             return self.op(Op::Core(d, k, b, small(args.len())?));
         }
         let b = self.run(v)?;
@@ -1287,6 +1309,97 @@ fn take(v: &mut Value) -> Value {
     core::mem::replace(v, Value::Nil)
 }
 
+/// `*slot = v`, without the call to drop the old value when it owns nothing (an integer, nil).
+#[inline(always)]
+fn put(slot: &mut Value, v: Value) {
+    if matches!(slot, Value::Nil | Value::Bool(_) | Value::Int(_)) {
+        core::mem::forget(core::mem::replace(slot, v))
+    } else {
+        *slot = v
+    }
+}
+
+// The rows with an integer fast path (`Op::Fast`).
+const F_ADD: u8 = 0;
+const F_SUB: u8 = 1;
+const F_MUL: u8 = 2;
+const F_LT: u8 = 3;
+const F_GT: u8 = 4;
+const F_LE: u8 = 5;
+const F_GE: u8 = 6;
+const F_EQ: u8 = 7;
+const F_QUOT: u8 = 8;
+const F_REM: u8 = 9;
+const F_MOD: u8 = 10;
+// one argument
+const F_INC: u8 = 11;
+const F_DEC: u8 = 12;
+const F_ZERO: u8 = 13;
+const F_POS: u8 = 14;
+const F_NEG: u8 = 15;
+
+/// Which fast path a call of core row `name` with `n` arguments has.
+fn fast_kind(name: &str, n: usize) -> Option<u8> {
+    let f = match (name, n) {
+        ("+", 2) => F_ADD,
+        ("-", 2) => F_SUB,
+        ("*", 2) => F_MUL,
+        ("<", 2) => F_LT,
+        (">", 2) => F_GT,
+        ("<=", 2) => F_LE,
+        (">=", 2) => F_GE,
+        ("=", 2) => F_EQ,
+        ("quot", 2) => F_QUOT,
+        ("rem", 2) => F_REM,
+        ("mod", 2) => F_MOD,
+        ("inc", 1) => F_INC,
+        ("dec", 1) => F_DEC,
+        ("zero?", 1) => F_ZERO,
+        ("pos?", 1) => F_POS,
+        ("neg?", 1) => F_NEG,
+        _ => return None,
+    };
+    Some(f)
+}
+
+#[inline(always)]
+fn fast_arity(f: u8) -> u8 {
+    if f >= F_INC { 1 } else { 2 }
+}
+
+/// The row's result on integers, as the row gives it; `None`: the row must run (not integers,
+/// an overflow, a division by zero).
+#[inline(always)]
+fn fast(f: u8, a: &[Value]) -> Option<Value> {
+    let Value::Int(x) = a[0] else { return None };
+    if f >= F_INC {
+        return match f {
+            F_INC => x.checked_add(1).map(Value::Int),
+            F_DEC => x.checked_sub(1).map(Value::Int),
+            F_ZERO => Some(Value::Bool(x == 0)),
+            F_POS => Some(Value::Bool(x > 0)),
+            _ => Some(Value::Bool(x < 0)),
+        };
+    }
+    let Value::Int(y) = a[1] else { return None };
+    match f {
+        F_ADD => x.checked_add(y).map(Value::Int),
+        F_SUB => x.checked_sub(y).map(Value::Int),
+        F_MUL => x.checked_mul(y).map(Value::Int),
+        F_LT => Some(Value::Bool(x < y)),
+        F_GT => Some(Value::Bool(x > y)),
+        F_LE => Some(Value::Bool(x <= y)),
+        F_GE => Some(Value::Bool(x >= y)),
+        F_EQ => Some(Value::Bool(x == y)),
+        F_QUOT => x.checked_div(y).map(Value::Int),
+        F_REM => x.checked_rem(y).map(Value::Int),
+        _ => match x.checked_rem(y) {
+            Some(r) if r != 0 && (r < 0) != (y < 0) => Some(Value::Int(r + y)),
+            r => r.map(Value::Int),
+        },
+    }
+}
+
 fn truthy(v: &Value) -> bool {
     !matches!(v, Value::Nil | Value::Bool(false))
 }
@@ -1297,18 +1410,59 @@ pub(crate) fn run(p: &Proto, up: &Locals, args: &mut [Value], env: &Env, depth: 
         return Err(Error::StackOverflow);
     }
     eval::tick(env)?;
-    let mut regs: Vec<Value> = mem::with_capacity(p.regs as usize)?;
-    match p.more().rest {
-        None => regs.extend(args.iter_mut().map(take)),
-        Some(n) => variadic(&mut regs, args, n)?,
+    let mut regs = {
+        let mut pool = p.pool.borrow_mut();
+        pool.active += 1;
+        pool.spare.pop().unwrap_or_default()
+    };
+    let r = enter(p, up, args, env, depth, &mut regs);
+    // drop the values first: no pool borrow while they go
+    clear(&mut regs);
+    let mut pool = p.pool.borrow_mut();
+    pool.active -= 1;
+    if pool.active == 0 {
+        pool.spare = Vec::new();
+    } else if pool.spare.len() < SPARE && regs.capacity() <= SPARE_REGS {
+        pool.spare.push(regs);
     }
-    regs.resize(p.regs as usize, Value::Nil);
+    r
+}
+
+#[inline(always)]
+fn enter(p: &Proto, up: &Locals, args: &mut [Value], env: &Env, depth: usize, regs: &mut Vec<Value>) -> Result<Value> {
+    let n = p.regs as usize;
+    if regs.capacity() < n {
+        mem::reserve_exact(regs, n)?;
+    }
+    match p.more().rest {
+        None => args.iter_mut().for_each(|a| regs.push(take(a))),
+        Some(n) => variadic(regs, args, n)?,
+    }
+    regs.resize_with(n, || Value::Nil);
     let mut pc = 0usize;
-    let r = step(p, up, &mut regs, env, depth, &mut pc);
+    let r = step(p, up, regs, env, depth, &mut pc);
     if r.is_err() {
         failed(env, pc - 1);
     }
     r
+}
+
+/// `fill(Nil)`, with no call to drop a value that owns nothing.
+#[inline(always)]
+fn nils(a: &mut [Value]) {
+    a.iter_mut().for_each(|x| put(x, Value::Nil));
+}
+
+/// Empty the buffer, with no call to drop a value that owns nothing.
+#[inline(always)]
+fn clear(regs: &mut Vec<Value>) {
+    while let Some(v) = regs.pop() {
+        if matches!(v, Value::Nil | Value::Bool(_) | Value::Int(_)) {
+            core::mem::forget(v)
+        } else {
+            drop(v)
+        }
+    }
 }
 
 /// `run`'s loop; `pc` stays past the word that ran last, for an error.
@@ -1319,9 +1473,22 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
         let op = &ops[*at];
         *at += 1;
         match *op {
-            Op::Const(d, k) => g[d as usize] = p.pool.borrow().consts[p.link[k as usize] as usize].clone(),
-            Op::Move(d, s) => g[d as usize] = g[s as usize].clone(),
-            Op::Take(d, s) => g[d as usize] = take(&mut g[s as usize]),
+            Op::Const(d, k) => {
+                let v = match &p.pool.borrow().consts[p.link[k as usize] as usize] {
+                    Value::Int(n) => Value::Int(*n),
+                    v => v.clone(),
+                };
+                put(&mut g[d as usize], v)
+            }
+            Op::Small(d, n) => put(&mut g[d as usize], Value::Int(n as i64)),
+            Op::Move(d, s) => match g[s as usize] {
+                Value::Int(n) => put(&mut g[d as usize], Value::Int(n)),
+                ref v => g[d as usize] = v.clone(),
+            },
+            Op::Take(d, s) => {
+                let v = take(&mut g[s as usize]);
+                put(&mut g[d as usize], v)
+            }
             Op::Drop(a, b) => g[a as usize..b as usize].fill(Value::Nil),
             Op::Var(d, k) => {
                 if env.epoch() == p.epoch {
@@ -1341,11 +1508,11 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
                 if truthy(&g[r as usize]) == when {
                     *at = t as usize
                 }
-                g[r as usize] = Value::Nil;
+                put(&mut g[r as usize], Value::Nil);
             }
             Op::JumpF(r, t) => {
                 if truthy(&g[r as usize]) {
-                    g[r as usize] = Value::Nil
+                    put(&mut g[r as usize], Value::Nil)
                 } else {
                     *at = t as usize
                 }
@@ -1354,11 +1521,12 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
                 if truthy(&g[r as usize]) {
                     *at = t as usize
                 } else {
-                    g[r as usize] = Value::Nil
+                    put(&mut g[r as usize], Value::Nil)
                 }
             }
+            // No tick: a row is no loop, and a row that loops ticks for each item itself. The
+            // steps are counted at each call and each backward jump (`run`, `Recur`, `Tree`).
             Op::Core(d, row, b, n) => {
-                eval::tick(env)?;
                 let row = p.pool.borrow().rows[p.link[row as usize] as usize];
                 if env.epoch() == p.epoch {
                     core_call(row, g, d, b, n, env, depth)?
@@ -1366,10 +1534,20 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
                     core_moved(row, g, d, b, n, env, depth)?
                 }
             }
-            Op::Call(d, b, n) => {
-                eval::tick(env)?;
-                call(g, d, b, n, env, depth)?
-            }
+            Op::Fast(d, f, b, row) => match fast(f, &g[b as usize..]) {
+                Some(v) if env.epoch() == p.epoch => put(&mut g[d as usize], v),
+                _ => {
+                    let row = p.pool.borrow().rows[p.link[row as usize] as usize];
+                    let n = fast_arity(f);
+                    if env.epoch() == p.epoch {
+                        core_call(row, g, d, b, n, env, depth)?
+                    } else {
+                        core_moved(row, g, d, b, n, env, depth)?
+                    }
+                }
+            },
+            // The callee's `run` (or the evaluator it calls) counts the step.
+            Op::Call(d, b, n) => call(g, d, b, n, env, depth)?,
             Op::Vec(d, b, n) => vector(g, d, b, n)?,
             Op::Map(d, b, n) => map(g, d, b, n)?,
             Op::Tree(d, k, tail) => {
@@ -1381,7 +1559,8 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
             Op::Recur { to, from, n, pc: t } => {
                 eval::tick(env)?;
                 for i in 0..n as usize {
-                    g[to as usize + i] = take(&mut g[from as usize + i]);
+                    let v = take(&mut g[from as usize + i]);
+                    put(&mut g[to as usize + i], v);
                 }
                 *at = t as usize;
             }
@@ -1641,7 +1820,7 @@ fn core_moved(row: &CoreFn, g: &mut [Value], d: R, b: R, n: u8, env: &Env, depth
 fn core_call(row: &CoreFn, g: &mut [Value], d: R, b: R, n: u8, env: &Env, depth: usize) -> Result<()> {
     let a = &mut g[b as usize..b as usize + n as usize];
     let v = (row.f)(&mut eval::at(env, depth + COST_ROW), a)?;
-    a.fill(Value::Nil);
+    nils(a);
     g[d as usize] = v;
     Ok(())
 }
@@ -1652,7 +1831,7 @@ fn call(g: &mut [Value], d: R, b: R, n: u8, env: &Env, depth: usize) -> Result<(
     let f = take(&mut a[0]);
     let cost = if matches!(f, Value::Fn(_)) { COST_FN } else { COST_OTHER };
     let v = eval::call_value(&f, &mut a[1..], env, depth + cost)?;
-    a.fill(Value::Nil);
+    nils(a);
     g[d as usize] = v;
     Ok(())
 }

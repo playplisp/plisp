@@ -650,6 +650,18 @@ impl<'a> Reader<'a> {
                     }
                     // `#'x` is `(var x)`.
                     Some('\'') => self.wrap(depth, "var"),
+                    // `#:a{:x 1}` is `{:a/x 1}`: what the REPL prints (`*print-namespace-maps*`).
+                    Some(':') => {
+                        self.pos += 1;
+                        let start = self.pos;
+                        self.skim_token();
+                        let ns = &self.src[start..self.pos];
+                        if ns.is_empty() || ns.starts_with(':') || self.peek() != Some('{') {
+                            return Err(read_err(&["Namespaced map must specify a namespace"]));
+                        }
+                        self.pos += 1;
+                        ns_map(ns, self.items(depth, '}', "map")?)
+                    }
                     None => Err(read_err(&["EOF while reading dispatch macro"])),
                     Some(c) => {
                         let mut b = [0u8; 4];
@@ -724,6 +736,37 @@ fn has_duplicate<'f>(items: impl Iterator<Item = &'f Form> + Clone) -> bool {
         .clone()
         .enumerate()
         .any(|(i, a)| items.clone().take(i).any(|b| a == b))
+}
+
+/// `#:ns{k v …}`: each keyword or symbol key with no namespace gets `ns`, and one with the
+/// namespace `_` loses it, as Clojure's reader.
+fn ns_map(ns: &str, mut items: Vec<Form>) -> Result<Form> {
+    for k in items.iter_mut().step_by(2) {
+        let (Form::Keyword(t) | Form::Symbol(t)) = &*k else { continue };
+        let name = match crate::value::split_ns(t) {
+            (None, n) => {
+                let mut q = String::new();
+                mem::reserve_str(&mut q, ns.len() + 1 + n.len())?;
+                q.push_str(ns);
+                q.push('/');
+                q.push_str(n);
+                q
+            }
+            (Some("_"), n) => {
+                let mut q = String::new();
+                mem::reserve_str(&mut q, n.len())?;
+                q.push_str(n);
+                q
+            }
+            _ => continue,
+        };
+        let t = Text::try_from_string(name)?;
+        *k = match k {
+            Form::Keyword(_) => Form::Keyword(t),
+            _ => Form::Symbol(t),
+        };
+    }
+    map(items)
 }
 
 /// `{k v …}`: an even number of forms, keys unique as `Form`s.
@@ -934,8 +977,50 @@ fn exact_literal(tok: &str, body: &[u8], neg: bool) -> Result<Form> {
     Ok(Form::Decimal(Box::new(big(&digits, neg)?), scale))
 }
 
-/// `0x1F`, `-0xff`: `hex` is what follows the `0x`.
+/// `123N`, `-7N`, `010N`: Clojure's BigInt literal, which the printer writes for every BigInt. A
+/// BigInt even when the value fits `i64`, as Clojure reads it (BigInt is contagious, so `2N` stays
+/// `2N`). A leading zero means octal, as without the `N`: `010N` is `8N`. `digits` is the token
+/// without its sign and its `N`.
+fn bigint_literal(tok: &str, digits: &[u8], neg: bool) -> Result<Form> {
+    let radix = if digits[0] == b'0' && digits.len() > 1 {
+        if digits.iter().any(|b| *b >= b'8') {
+            return Err(read_err(&["Invalid number: ", tok]));
+        }
+        8
+    } else {
+        10
+    };
+    if too_long(digits, 5462) {
+        return Err(too_big());
+    }
+    mem::check(digits.len() + digits.len() / 2 + 16)?;
+    let Some(b) = BigInt::parse_bytes(digits, radix) else {
+        return Err(read_err(&["invalid number: ", tok]));
+    };
+    if b.bits() > crate::numbers::MAX_BIGINT_BITS {
+        return Err(too_big());
+    }
+    Ok(Form::BigInt(Box::new(if neg { -b } else { b })))
+}
+
+/// `0x1F`, `-0xff`: `hex` is what follows the `0x`. `0x1FN` is a BigInt (`31N`), as in Clojure.
 fn hex_literal(tok: &str, hex: &str, neg: bool) -> Result<Form> {
+    if let Some(h) = hex.strip_suffix('N')
+        && !h.is_empty()
+        && h.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        if too_long(h.as_bytes(), 4552) {
+            return Err(too_big());
+        }
+        mem::check(h.len() + 16)?;
+        let Some(b) = BigInt::parse_bytes(h.as_bytes(), 16) else {
+            return Err(read_err(&["Invalid number: ", tok]));
+        };
+        if b.bits() > crate::numbers::MAX_BIGINT_BITS {
+            return Err(too_big());
+        }
+        return Ok(Form::BigInt(Box::new(if neg { -b } else { b })));
+    }
     if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(read_err(&["Invalid number: ", tok]));
     }
@@ -1000,6 +1085,11 @@ fn token(tok: &str) -> Result<Form> {
         let body = &bytes[digits_start..];
         if let Some(hex) = tok[digits_start..].strip_prefix("0x").or(tok[digits_start..].strip_prefix("0X")) {
             return hex_literal(tok, hex, bytes.first() == Some(&b'-'));
+        }
+        if let Some(digits) = body.strip_suffix(b"N")
+            && all_digits(digits)
+        {
+            return bigint_literal(tok, digits, bytes.first() == Some(&b'-'));
         }
         if !body.iter().all(|b| b.is_ascii_digit()) {
             return exact_literal(tok, body, bytes.first() == Some(&b'-'));
@@ -1186,6 +1276,46 @@ mod tests {
 
     fn list(v: Vec<Form>) -> Form {
         Form::List(v.into())
+    }
+
+    /// Clojure's `N` suffix: always a BigInt, octal and hex as without it (values from `bb`).
+    #[test]
+    fn the_n_suffix_reads_a_bigint() {
+        let big = |src: &str| match ok(src) {
+            Form::BigInt(b) => b.to_string(),
+            other => panic!("{src}: expected a BigInt, got {other:?}"),
+        };
+        assert_eq!(big("2N"), "2");
+        assert_eq!(big("-5N"), "-5");
+        assert_eq!(big("+7N"), "7");
+        assert_eq!(big("0N"), "0");
+        assert_eq!(big("-0N"), "0");
+        assert_eq!(big("010N"), "8");
+        assert_eq!(big("0x1FN"), "31");
+        assert_eq!(big("-0x1FN"), "-31");
+        assert_eq!(big("99999999999999999999999N"), "99999999999999999999999");
+        for bad in ["1.5N", "1/2N", "12Nx", "019N", "0xN", "1NN"] {
+            err(bad);
+        }
+        // `N` alone, and `-N`, stay symbols.
+        assert_eq!(ok("N"), sym("N"));
+        assert_eq!(ok("-N"), sym("-N"));
+    }
+
+    /// Every BigInt the printer writes reads back as the same value.
+    #[test]
+    fn a_printed_bigint_reads_back() {
+        for src in [
+            "2N",
+            "-99999999999999999999999N",
+            "123456789012345678901234567890N",
+        ] {
+            let v = crate::forms::form_to_value(&ok(src)).unwrap();
+            let printed = crate::printer::print(&v);
+            assert_eq!(printed, src.trim_start_matches('+'));
+            let again = crate::forms::form_to_value(&ok(&printed)).unwrap();
+            assert!(again.equiv(&v), "{src}");
+        }
     }
 
     #[test]

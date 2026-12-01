@@ -7,6 +7,7 @@
 //! and the native namespaces (`clojure.string` …) are built-in rows, not vars: they exist, but
 //! their maps are empty, and `resolve` of a core name gives the built-in itself
 //! (DIVERGENCES 131).
+use crate::Text;
 use super::{CoreFn, arity_err};
 use crate::env::Namespace;
 use crate::eval::Cx;
@@ -21,10 +22,10 @@ enum Ns {
     /// One in the `Env`.
     Env(Gc<Namespace>),
     /// `clojure.core` or a native namespace (rows, not vars).
-    Rows(Gc<str>),
+    Rows(Text),
 }
 
-fn ns_name_of(v: &Value, who: &str) -> Result<Gc<str>> {
+fn ns_name_of(v: &Value, who: &str) -> Result<Text> {
     match v {
         Value::Symbol(s) => Ok(s.clone()),
         _ => Err(Error::Eval(format!("{who} expects a namespace symbol"))),
@@ -53,7 +54,7 @@ fn the(cx: &Cx<'_>, v: &Value, who: &str) -> Result<Ns> {
 
 fn sym_of(ns: &Ns) -> Value {
     match ns {
-        Ns::Env(n) => Value::Symbol(Gc::from(&*n.name)),
+        Ns::Env(n) => Value::symbol(&n.name),
         Ns::Rows(n) => Value::Symbol(n.clone()),
     }
 }
@@ -298,7 +299,7 @@ fn remove_ns(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     }
     let gone = env.remove_ns(&name);
     env.names_changed();
-    Ok(gone.map(|ns| Value::Symbol(Gc::from(&*ns.name))).unwrap_or(Value::Nil))
+    Ok(gone.map(|ns| Value::symbol(&ns.name)).unwrap_or(Value::Nil))
 }
 
 /// `(refer 'ns)`, `(refer 'ns :only [a b])`, `(refer 'ns :exclude [c])`, `:rename {a b}`: the
@@ -326,13 +327,13 @@ fn refer(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             }
         }
     }
-    let names: Vec<Gc<str>> = match (&ns, only) {
+    let names: Vec<Text> = match (&ns, only) {
         (_, Some(list)) => symbols(list)?,
         (Ns::Env(n), None) => {
             let vars = n.vars.borrow();
             let mut out = Vec::new();
             mem::reserve_exact(&mut out, vars.len())?;
-            out.extend(vars.keys().filter(|k| !k.starts_with(' ')).map(|k| Gc::from(&**k)));
+            out.extend(vars.keys().filter(|k| !k.starts_with(' ')).map(|k| Text::from(&**k)));
             out
         }
         // Every row of a native namespace, by its short name.
@@ -341,7 +342,7 @@ fn refer(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             let rows = super::NATIVE_NS.iter().find(|x| x.name == &**n).map(|x| x.fns).unwrap_or(&[]);
             let mut out = Vec::new();
             mem::reserve_exact(&mut out, rows.len())?;
-            out.extend(rows.iter().map(|r| Gc::from(crate::value::split_ns(r.name).1)));
+            out.extend(rows.iter().map(|r| Text::from_static(crate::value::split_ns(r.name).1)));
             out
         }
     };
@@ -360,7 +361,7 @@ fn refer(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             return Err(Error::Eval(format!("{n} does not exist")));
         }
         let v = crate::ns::refer_value(env, &tname, n)?;
-        let mut name: Gc<str> = n.clone();
+        let mut name: Text = n.clone();
         if let Some(Value::Map(m)) = rename
             && let Some((_, Value::Symbol(to))) =
                 m.entries().iter().find(|(k, _)| matches!(k, Value::Symbol(k) if k == n))
@@ -381,7 +382,7 @@ fn refer(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 }
 
 /// The symbols of a vector or list.
-fn symbols(v: &Value) -> Result<Vec<Gc<str>>> {
+fn symbols(v: &Value) -> Result<Vec<Text>> {
     let items: &[Value] = match v {
         Value::Vector(s) => s.items(),
         Value::Nil => &[],
@@ -445,12 +446,12 @@ pub const FNS: &[CoreFn] = &[
             let all = cx.env().namespaces();
             let mut out = Vec::new();
             mem::reserve_exact(&mut out, all.len() + 1 + super::NATIVE_NS.len())?;
-            out.push(Value::symbol("clojure.core"));
+            out.push(Value::symbol_static("clojure.core"));
             // The `plisp.*` native namespaces hold internal rows: left out.
             out.extend(
                 super::NATIVE_NS.iter().filter(|n| n.name.starts_with("clojure.")).map(|n| Value::symbol(n.name)),
             );
-            out.extend(all.iter().filter(|n| !n.name.starts_with(' ')).map(|n| Value::Symbol(Gc::from(&*n.name))));
+            out.extend(all.iter().filter(|n| !n.name.starts_with(' ')).map(|n| Value::symbol(&n.name)));
             Value::list(out)
         },
     },
@@ -516,9 +517,9 @@ pub const FNS: &[CoreFn] = &[
     CoreFn {
         name: "find-keyword",
         f: |_cx, args| match args {
-            [Value::Str(s) | Value::Symbol(s)] => Ok(Value::keyword(s)),
-            [Value::Str(n) | Value::Symbol(n), Value::Str(s) | Value::Symbol(s)] => {
-                Ok(Value::keyword(&format!("{n}/{s}")))
+            [a @ (Value::Str(_) | Value::Symbol(_))] => Ok(Value::keyword(a.name_str().unwrap_or(""))),
+            [n @ (Value::Str(_) | Value::Symbol(_)), s @ (Value::Str(_) | Value::Symbol(_))] => {
+                Ok(Value::keyword(&format!("{}/{}", n.name_str().unwrap_or(""), s.name_str().unwrap_or(""))))
             }
             [_] | [_, _] => Err(Error::Eval("find-keyword expects strings".into())),
             _ => Err(arity_err("find-keyword", args.len())),

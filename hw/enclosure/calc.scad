@@ -51,8 +51,9 @@ cap_r = 8 * U; cap_gap = 0.2;
 // A printed case and keypad (FDM) need more room than the mould: a printed key comes out a little fat and a printed hole a little
 // thin (the maintainer's first print, 2026-11-30: the keys would not all go in at once). fdm_fit is the extra room a side, on the key holes
 // and on the keypad's rings round the middle posts, with a lead-in under each key hole; 0 (the default) is the mould's shape.
-// The Library's printable front and keypad pass 0.15; fit-coupon.scad prints 0, 0.1, 0.2 and 0.3 side by side to choose it.
-fdm_fit = 0; fdm_lead = 0.6;
+// The Library's printable front passes 0.05 (2026-12-01: ribs of three lines; the printed caps are smaller instead), its keypad 0.05
+// with its rings at fdm_ring; fit-coupon.scad prints 0, 0.1, 0.2 and 0.3 side by side.
+fdm_fit = 0; fdm_lead = 0.2;   // the lead-in was 0.6 until the maintainer's third print (2026-12-01): it ate the ribs between the holes from below; the printed caps carry their own 0.6 lead-in
 flange = 0.5; flange_t = 0.8; socket_d = 3.7; socket_h = 0.15;   // socket: 0.15 deep on the 0.6 mm of plunger above the cover, so a pressed key clears the cover
 cap_above = 1.5; legend_h = 0.6;
 // theme "midnight"
@@ -95,11 +96,11 @@ pad_x = 0.3; pad_l = 8.4;                                    // the wall is thic
 slot_clr = 0.3;
 
 // USB-C on the top edge, on the back of the board (place.py J1)
-// GCT USB4505 (drawing rev A2): shell 8.94 x 3.16 x 6.5, opening 8.34 x 2.56; mid mount, the shell
-// goes 1.00 into the board; board cutout 9.24 x 6.20; the mouth is 0.50 past the board edge; legs at
+// HCTL HC-TYPE-C-16P-CB0.8 (LCSC C2894900; board rev 3; it replaced the GCT USB4505, drawing rev A2, with the same shell, lands
+// and cutout): shell 8.94 x 3.16 x 6.5, opening 8.34 x 2.56; mid mount, the shell goes 0.80 into the board (the USB4505: 1.00); board cutout 9.24 x 6.20; the mouth is 0.50 past the board edge; legs at
 // +-5.62. When a plug is in, its overmould (6.5 high at most) stays 2.05 or more from the mouth, and
 // this wall is 2.0, so the plug needs almost no recess.
-usb_x = 40; usb_w = 8.94; usb_h = 3.16; usb_l = 6.5; usb_sink = 1.0; usb_over = 0.5;
+usb_x = 40; usb_w = 8.94; usb_h = 3.16; usb_l = 6.5; usb_sink = 0.8; usb_over = 0.5;
 usb_cut_w = 9.24; usb_cut_l = 6.2; usb_leg_x = 5.62;
 usb_clr = 0.2; plug_w = 12.6; plug_h = 7.0; relief_d = 0.5;    // plug_w ASSUMED
 
@@ -208,7 +209,9 @@ assert(posts[0][1] - post_hole / 2 - (y_flat + wall + clr - arc * 4 * post_t * (
 assert(posts[0][1] - head_d / 2 - (y_flat - arc * 4 * post_t * (1 - post_t) + back_r) >= 0.05, "a screw recess breaks the back fillet");
 assert(2 * sqrt((rim_out + scoop) * (dial_d - rim_out - scoop)) / (PI * dial_d / 15) >= swipe_min, "a swipe turns too few detents");
 // The port is on the board: if the front is thicker (front_grow), it is front_grow / 2 behind the middle, as the wheels.
-assert(abs(usb_z - z_top / 2 + front_grow / 2) < 0.1, "USB-C is not in the middle of the thickness");
+// The rev 3 port (HC-TYPE-C-16P-CB0.8) sits 0.8 into the board, not 1.0, so it is 0.2 behind the middle until the rev 3 shell
+// (the module on tape, a thinner front) sets the stack again and centres it.
+assert(abs(usb_z - z_top / 2 + front_grow / 2) < 0.25, "USB-C is not in the middle of the thickness");
 assert(cell_x + cell_l / 2 + cell_clr + rib_t < board_w + clr + wall + rim_out - dial_d - 0.8, "a dial meets the cell ribs");
 assert(cell_y + cell_w / 2 + 2 < wheel_y - dial_d / 2, "a dial meets the cell");
 

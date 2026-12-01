@@ -11,6 +11,10 @@
 //! file is stale. The seam is the same for a later cell image (CADR-0088 F2): `load_libs` and
 //! `eval_file` in `clojure_app` are the places the host takes an image, and `share` the one
 //! place the evaluator asks whether code is in one.
+//!
+//! The baked app images are behind calc-core's `apps` feature (default on, LIB1-T1): without it,
+//! `app` finds nothing and `share` and `cleared` look in the libraries only, so the app images do
+//! not link.
 
 use crate::value::{Form, Slice, Text};
 
@@ -88,21 +92,45 @@ pub fn hash(text: &str) -> u64 {
 /// built (the apps calc-sim and the benchmark bake). Its forms follow the split of `text` with
 /// `^:private` removed, as `eval_file` splits it.
 pub fn app(text: &str) -> Option<&'static Image> {
-    if APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) {
+    let apps = app_images();
+    if apps.is_empty() {
         return None;
     }
     let h = hash(text);
-    APPS.iter().find(|(k, _)| *k == h).map(|(_, i)| *i)
+    apps.iter().find(|(k, _)| *k == h).map(|(_, i)| *i)
 }
 
 /// For the benchmark: the app images are not looked in, so a game loads as an app that is in no
-/// image does (its functions are found by value, whatever its text). The libraries stay.
+/// image does (its functions are found by value, whatever its text). The libraries stay. Without
+/// the `apps` feature there are no app images to look in, so it changes nothing.
 #[doc(hidden)]
 pub static APPS_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// The baked app images the evaluator may look in: `APPS`, unless `APPS_OFF` is set.
+///
+/// This function is the only place that names `APPS`. Without the `apps` feature (LIB1-T1,
+/// TB-16-F1) nothing names it, so the linker drops the table and the 31 app images it points at:
+/// a program that embeds the language links the prelude and the libraries only. `APPS` itself is
+/// still compiled (it is in the generated `image_libs.rs`, with the library images).
+#[cfg(feature = "apps")]
+fn app_images() -> &'static [(u64, &'static Image)] {
+    if APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) { &[] } else { &APPS }
+}
+
+/// Without the `apps` feature: no app images.
+#[cfg(not(feature = "apps"))]
+fn app_images() -> &'static [(u64, &'static Image)] {
+    &[]
+}
+
 fn images() -> impl Iterator<Item = &'static Image> {
-    let n = if APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) { 0 } else { APPS.len() };
-    libs().into_iter().chain(APPS[..n].iter().map(|(_, i)| *i))
+    libs().into_iter().chain(app_images().iter().map(|(_, i)| *i))
+}
+
+/// The number of baked app images this build looks in: 0 without the `apps` feature or while
+/// `APPS_OFF` is set.
+pub fn app_count() -> usize {
+    app_images().len()
 }
 
 /// `s` as a `Slice` that shares it, if it is a run of children inside a code image (a `fn` body

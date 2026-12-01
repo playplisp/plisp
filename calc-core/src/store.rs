@@ -208,7 +208,7 @@ impl Saves {
         let (keys, why) = self.refused.take()?;
         let keys = keys.iter().map(|k| Value::keyword(k)).collect();
         Value::vector(alloc::vec![
-            Value::keyword("store/refused"),
+            Value::keyword_static("store/refused"),
             Value::vector(keys).ok()?,
             Value::keyword(why.reason()),
         ])

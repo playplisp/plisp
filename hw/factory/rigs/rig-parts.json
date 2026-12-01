@@ -2,6 +2,24 @@
  "schema": 1,
  "about": "The factory rigs' parts and cost, per station, in USD. One source: docs/design/factory-test.md §5, §10, §25 and the How to Clone page read this file. [E] = estimate, not a quote. low/high are per unit of the line. A bare run (no shell) has no S3: S2 does its finish steps (docking pins, product firmware, OTP, shipping mode, label), the maintainer 2026-11-30. S3 and its cradle (test-cradle.scad) come back for the first shelled run.",
  "base": "Each rig: a Raspberry Pi Compute Module 5 (eMMC, no SD card) on the official CM5 IO board, held on M2.5 standoffs in a printed case; one 20 W USB-C PD input (factory-test.md §25.2).",
+ "filament": {
+  "about": "Each station prints in its own colour, so a part on the bench says which rig it belongs to. The intent: the factory should find the rigs endearing (the maintainer, 2026-12-01); red and gold are lucky colours in China. Renders use the hex values: web/scripts/rigs3d.mjs copies them into rigs3d.bin. A bare run has no S3; its gold waits for the first shelled run.",
+  "S1": {
+   "en": "black",
+   "zh": "黑色",
+   "hex": "#1D1D20"
+  },
+  "S2": {
+   "en": "red",
+   "zh": "红色",
+   "hex": "#C8102E"
+  },
+  "S3": {
+   "en": "sparkly gold",
+   "zh": "闪光金色",
+   "hex": "#C9A227"
+  }
+ },
  "stations": [
   {
    "id": "S1",

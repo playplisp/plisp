@@ -173,6 +173,8 @@ name = "b10-prefer-method"
 setup = ["(derive :user/a :user/p)", "(derive :user/a :user/q)", "(defmulti both identity)", "(defmethod both :user/p [_] :p)", "(defmethod both :user/q [_] :q)", "(prefer-method both :user/p :user/q)"]
 form = "[(both :user/a) (prefers both)]"
 expect = "[:p {:user/p #{:user/q}}]"
+# The device REPL prints namespace maps as Clojure's REPL does (*print-namespace-maps*).
+device = "[:p #:user{:p #{:user/q}}]"
 
 [[case]]
 name = "b10-preference-conflict"

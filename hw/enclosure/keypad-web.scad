@@ -6,7 +6,7 @@
 include <calc.scad>
 part = "none";
 // rings: the four posts of SH (CS has the first two)
-inset = 0.9; web_t = 0.6; arm_w = 0.6; arm_gap = 0.4; spine_w = 0.8; rings = concat(mids, [[15.82, 13.6], [64.18, 13.6]]); bump_d = 1.6;
+inset = 0.9; web_t = 0.8; arm_w = 0.8; arm_gap = 0.4; spine_w = 1.6; rings = concat(mids, [[15.82, 13.6], [64.18, 13.6]]); bump_d = 1.6;
 w0 = z_seat; w1 = w0 + web_t; cap0 = w1 + travel + 0.15;
 // A ring's hole clears the middle post's four gussets (shell.scad: r 1.4 at z_bt + 0.6, 2.6 at the plate), not only its tube: until
 // 2026-11-30 it was mid_top_d + 0.4 across and sat 0.26 into each gusset, so the web stood on the posts and would not go down
@@ -14,22 +14,46 @@ w0 = z_seat; w1 = w0 + web_t; cap0 = w1 + travel + 0.15;
 // Round a middle post the four keys' necks (arm_gap clear) cut the ring into four pieces, each on a spine, which hold the post
 // from four sides; web_2d drops any sliver under 0.3 mm that is left.
 function gusset_r(z) = 1.4 + (2.6 - 1.4) * (z - (z_bt + 0.6)) / (z_in - (z_bt + 0.6));
-post_ring_hole = 2 * (gusset_r(w1) + mr * (w1 - w0) + 0.2 + fdm_fit); post_ring_d = post_ring_hole + 1.8;
+// the maintainer's coupon (2026-11-30): cell 2 (fdm_fit 0.2) fits best, and the posts cannot get smaller, so a ring gets ring_more on top:
+// the key is held by its hole in the front, not by the ring. The web's sizes are under cap_less below.
+ring_more = 0.1;
+function post_ring_hole_at(f) = 2 * (gusset_r(w1) + mr * (w1 - w0) + 0.2 + f + ring_more);
+// The rings keep the coupon's 0.2 when the front's holes go tighter (fdm_fit 0.05 from 2026-12-01, for ribs of three walls).
+fdm_ring = 0.2;
+post_ring_hole = post_ring_hole_at(fdm_fit > 0 ? max(fdm_fit, fdm_ring) : 0); post_ring_d = post_ring_hole + 1.8;
 // The shoulder from the neck out to the cap rises at 40 degrees from upright (it was 45), from cap0 to the plate's underside, so a
 // slicer does not put support under it, where it would be trapped against the web (the maintainer's first print).
 shoulder_h = z_in - cap0;
-assert(atan(inset / shoulder_h) <= 41, "the cap's shoulder is too flat to print without support");
+assert(atan((inset - cap_less) / shoulder_h) <= 41, "the cap's shoulder is too flat to print without support");
 module neck_2d(r) key_2d(r, -inset);
-module pcap(r, c) difference() {
+// The printed caps are cap_less a side smaller than the moulded keys (the maintainer's print of 2026-12-01: the keys did not go into the
+// fit 0.2 front, and its ribs cannot get thinner; since then the front is 0.05 and its ribs stronger). The front keeps its holes; the cap's room in them is cap_gap + fdm_fit + cap_less.
+cap_less = 0.3;   // 0.15 until the maintainer's second print (2026-12-01): the printed front's grid is not true, so the caps meet slightly wrong holes
+// That print also found the web too weak: it is 0.8 thick (4 layers; 0.6 before), its spines 1.6 wide and its arms 0.8 (1.2 and 0.6 before).
+// The smaller caps let the thicker web keep the shoulder under 41 degrees. Each cap's top edge has a 0.6 lead-in (0.4 before),
+// so a cap finds a hole that is a little off.
+module cap_2d(r, d = 0) key_2d(r, -cap_less + d);
+// The main legends stand legend_raise proud of the dish (the maintainer, 2026-11-30: "prefer raised to inset"): two 0.2 mm layers on top
+// of the key, in the key's own filament, so one filament prints them. Each stroke grows by legend_grow a side: the bold font's
+// thinnest strokes (0.15 of the size, 0.32 on a 2.1 legend) become 0.48 or more, over a 0.4 nozzle's 0.45 line. The SHIFT legends
+// (1.9 high, 0.29 strokes, too fine to print raised) are left off: they go on the sticker sheet with the hacker layer.
+legend_raise = 0.4; legend_grow = 0.08;
+assert(0.15 * 2.1 + 2 * legend_grow >= 0.45, "a raised legend's thinnest stroke is under one 0.4 nozzle line");
+module raised_legend(r, c) translate([0, 0, z_seat]) intersection() {
+    translate([0, 0, key_top_h - dish_d - 0.1]) linear_extrude(dish_d + legend_raise + 0.2) offset(r = legend_grow, $fn = 16) main_2d(r, c);
+    difference() { dish_cyl(r, eps); dish_cyl(r, -legend_raise); }
+}
+module pcap(r, c) union() { pcap_body(r, c); raised_legend(r, c); }
+module pcap_body(r, c) difference() {
     union() {
         translate([0, 0, w0]) linear_extrude(cap0 - w0 + eps) neck_2d(r);
-        hull() { translate([0, 0, cap0]) linear_extrude(eps) neck_2d(r); translate([0, 0, cap0 + shoulder_h]) linear_extrude(eps) key_2d(r); }
-        translate([0, 0, cap0 + shoulder_h]) linear_extrude(cap_top - 0.5 - cap0 - shoulder_h) key_2d(r);
-        hull() { translate([0, 0, cap_top - 0.5 - eps]) linear_extrude(eps) key_2d(r); translate([0, 0, cap_top - eps]) linear_extrude(eps) key_2d(r, -0.4); }
+        hull() { translate([0, 0, cap0]) linear_extrude(eps) neck_2d(r); translate([0, 0, cap0 + shoulder_h]) linear_extrude(eps) cap_2d(r); }
+        translate([0, 0, cap0 + shoulder_h]) linear_extrude(cap_top - 0.5 - cap0 - shoulder_h) cap_2d(r);
+        hull() { translate([0, 0, cap_top - 0.5 - eps]) linear_extrude(eps) cap_2d(r); translate([0, 0, cap_top - eps]) linear_extrude(eps) cap_2d(r, -0.6); }
     }
     translate([0, 0, w0 - eps]) cylinder(d = socket_d, h = socket_h);
     translate([-kx(r, c), -ky(r), 0]) cable_relief();   // the screen's cable loop under the top row (calc.scad)
-    translate([0, 0, z_seat]) { dish_cyl(r); legend_3d() { main_2d(r, c); shift_2d(r, c); } }   // the dish and the inlays of calc.scad's key_top
+    translate([0, 0, z_seat]) dish_cyl(r);   // calc.scad's key_top dish; the legends stand on it (raised_legend)
 }
 gy = [for (r = [0:3]) ((ky(r) - kh(r) / 2) + (ky(r + 1) + kh(r + 1) / 2)) / 2];
 bot_y = 0.5; top_y = ky(0) + kh(0) / 2; x0 = 0.9; x1 = 79.1;

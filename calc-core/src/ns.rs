@@ -291,6 +291,8 @@ fn parse_vector_spec<'a>(v: Vec<Item<'a>>) -> Result<Req<'a>> {
                     }
                 }
             }
+            // Every `clojure.repl` name already works unqualified.
+            ("refer", Item::Kw("all")) if target == "clojure.repl" => {}
             ("refer", Item::Kw("all")) => return err(":refer :all is not supported"),
             ("refer", _) => return err(":refer takes a vector of symbols"),
             (other, _) => return err(format!("Unsupported require option :{other}")),
@@ -469,6 +471,10 @@ fn plan<'a>(
             aliases.push((a, r.target));
         }
         for &sym in &r.refers {
+            // `doc` `dir` `source` are macros that work everywhere: their refer is a no-op.
+            if r.target == "clojure.repl" && corelib::repl::MACROS.contains(&sym) {
+                continue;
+            }
             let v = refer_value(env, r.target, sym)?;
             mem::reserve_exact(&mut refers, 1)?;
             refers.push((sym, v));
@@ -482,7 +488,7 @@ fn plan<'a>(
 #[cold]
 #[inline(never)]
 fn current_ns_symbol(env: &Env) -> Value {
-    Value::Symbol(Gc::from(&*env.current_ns().name))
+    Value::symbol(&env.current_ns().name)
 }
 
 /// `*ns*` and the dynamic vars of `clojure.core` (`*print-length*` …), read now; `None` for any

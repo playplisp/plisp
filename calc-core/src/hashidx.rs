@@ -127,8 +127,18 @@ pub(crate) enum Probe {
     Scan,
 }
 
+/// What sits in a map's or set's `index` slot: the hash table past 8 entries (CADR-0175), or, for a
+/// sorted map or set, its comparator. A sorted collection keeps its entries in key order and finds
+/// a key by binary search (`corelib::sorted`), so it has no hash table; `nil` as the comparator is
+/// `compare`.
 #[derive(Debug)]
-pub(crate) struct Index {
+pub(crate) enum Index {
+    Hash(Table),
+    Sorted(Value),
+}
+
+#[derive(Debug)]
+pub(crate) struct Table {
     slots: Slots,
     /// Slots that hold an entry or a tombstone (the load the probe length depends on).
     filled: usize,
@@ -149,19 +159,41 @@ impl Index {
             return Ok(None);
         }
         mem::check(core::mem::size_of::<Index>())?;
-        let mut ix = Index { slots: Slots::new(cap_for(n))?, filled: 0, unstable: 0 };
+        let mut ix = Table { slots: Slots::new(cap_for(n))?, filled: 0, unstable: 0 };
         for i in 0..n {
             ix.place(hash_key(keys.key(i)), i);
         }
-        Ok(Some(Box::new(ix)))
+        Ok(Some(Box::new(Index::Hash(ix))))
+    }
+
+    /// The `index` of an empty sorted map or set whose comparator is `cmp` (`nil`: `compare`).
+    pub(crate) fn sorted(cmp: Value) -> Result<Option<Box<Index>>> {
+        mem::check(core::mem::size_of::<Index>())?;
+        Ok(Some(Box::new(Index::Sorted(cmp))))
     }
 
     /// A copy, its room reserved through `mem` first.
     pub(crate) fn copy(&self) -> Result<Box<Index>> {
         mem::check(core::mem::size_of::<Index>())?;
-        Ok(Box::new(Index { slots: self.slots.copy()?, filled: self.filled, unstable: self.unstable }))
+        Ok(Box::new(match self {
+            Index::Hash(t) => {
+                Index::Hash(Table { slots: t.slots.copy()?, filled: t.filled, unstable: t.unstable })
+            }
+            Index::Sorted(c) => Index::Sorted(c.clone()),
+        }))
     }
 
+    /// The comparator of a sorted map or set (`nil` for `compare`), or `None` for any other.
+    pub(crate) fn comparator(ix: Option<&Index>) -> Option<&Value> {
+        match ix {
+            Some(Index::Sorted(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+}
+
+impl Table {
     /// Put entry `i` in the table, which has room.
     fn place(&mut self, h: Option<u32>, i: usize) {
         let Some(h) = h else {
@@ -176,17 +208,21 @@ impl Index {
         self.slots.set(p, i + 1);
         self.filled += 1;
     }
+}
 
+impl Index {
     /// The entry `keys` just gained at position `i` (the last): index it, building or growing the
     /// table when it needs to.
     pub(crate) fn added<K: Keys + ?Sized>(ix: &mut Option<Box<Index>>, keys: &K, i: usize) -> Result<()> {
-        match ix {
+        match ix.as_deref_mut() {
+            // A sorted collection has no hash table.
+            Some(Index::Sorted(_)) => {}
             None => {
                 if keys.count() >= INDEX_FROM {
                     *ix = Index::build(keys)?;
                 }
             }
-            Some(t) => {
+            Some(Index::Hash(t)) => {
                 let h = hash_key(keys.key(i));
                 // A narrow slot holds positions below 49,152 only: past that, a wide table.
                 let narrow_full = matches!(t.slots, Slots::Narrow(_)) && keys.count() > NARROW_MAX * 3 / 4;
@@ -205,7 +241,10 @@ impl Index {
     /// the slot becomes a tombstone and the positions above `i` go down by one. The table goes
     /// when the entries fall below `INDEX_FROM`.
     pub(crate) fn removed(ix: &mut Option<Box<Index>>, remaining: usize, i: usize) {
-        let Some(t) = ix else { return };
+        let t = match ix.as_deref_mut() {
+            Some(Index::Hash(t)) => t,
+            _ => return,
+        };
         if remaining < INDEX_FROM {
             *ix = None;
             return;
@@ -235,11 +274,12 @@ impl Index {
         key: &Value,
         step: &mut dyn FnMut() -> Result<()>,
     ) -> Result<Probe> {
+        let Index::Hash(t) = self else { return Ok(Probe::Scan) };
         let Some(h) = hash_key(key) else { return Ok(Probe::Scan) };
-        let mask = self.slots.len() - 1;
+        let mask = t.slots.len() - 1;
         let mut p = h as usize & mask;
         loop {
-            match self.slots.get(p) {
+            match t.slots.get(p) {
                 0 => break,
                 TOMB => {}
                 x => {
@@ -251,7 +291,7 @@ impl Index {
             }
             p = (p + 1) & mask;
         }
-        Ok(if self.unstable > 0 { Probe::Scan } else { Probe::Miss })
+        Ok(if t.unstable > 0 { Probe::Scan } else { Probe::Miss })
     }
 }
 
@@ -277,6 +317,16 @@ pub(crate) fn find<K: Keys + ?Sized>(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+impl Index {
+    fn unstable(&self) -> usize {
+        match self {
+            Index::Hash(t) => t.unstable,
+            Index::Sorted(_) => 0,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -351,7 +401,7 @@ mod tests {
         let mut e = entries(12);
         e.push((pending.clone(), Value::Int(-1)));
         let ix = Index::build(&e[..]).unwrap().unwrap();
-        assert_eq!(ix.unstable, 1);
+        assert_eq!(ix.unstable(), 1);
         assert_eq!(at(Some(&ix), &e, &pending), Some(12));
         assert_eq!(at(Some(&ix), &e, &Value::Int(3)), Some(3));
         // A miss scans (the unstable key could be equal), and still says no.
@@ -359,7 +409,7 @@ mod tests {
         let mut ix = Some(ix);
         e.remove(12);
         Index::removed(&mut ix, e.len(), 12);
-        assert_eq!(ix.as_ref().unwrap().unstable, 0);
+        assert_eq!(ix.as_ref().unwrap().unstable(), 0);
     }
 
     #[test]
@@ -393,6 +443,6 @@ mod tests {
         let m2 = Value::map(rev).unwrap();
         assert!(m1.equiv(&m2));
         assert_eq!(hash_key(&m1), hash_key(&m2));
-        assert_ne!(hash_key(&Value::string("a")), hash_key(&Value::keyword("a")));
+        assert_ne!(hash_key(&Value::string("a")), hash_key(&Value::keyword_static("a")));
     }
 }

@@ -24,7 +24,7 @@ pub struct Evaluator {
     env: Env,
     ans: Option<String>,
     /// The person's definitions, for `save`.
-    defs: Defs,
+    defs: alloc::rc::Rc<core::cell::RefCell<Defs>>,
     /// The cancel hook stopped the evaluation that runs.
     stopped: Gc<Cell<bool>>,
     runs: usize,
@@ -35,6 +35,7 @@ impl Evaluator {
     /// is called once if it runs long.
     pub fn new(cancel: CancelHook, busy: BusyHook) -> Evaluator {
         let env = Env::with_prelude();
+        env.enter_repl();
         let stopped = Gc::new(Cell::new(false));
         let s = stopped.clone();
         env.set_hooks(
@@ -47,10 +48,12 @@ impl Evaluator {
             }),
             busy,
         );
+        let defs = alloc::rc::Rc::default();
+        env.set_def_sources(Some(Defs::source_hook(&defs)));
         Evaluator {
             env,
             ans: None,
-            defs: Defs::default(),
+            defs,
             stopped,
             runs: 0,
         }
@@ -92,9 +95,9 @@ impl Evaluator {
         mem::rearm(); // the answer is the host's: its texts may use the room that was left
         match outcome {
             Ok(v) => {
-                self.defs.note(&ns, src);
+                self.defs.borrow_mut().note(&ns, src);
                 let approx = v.is_approx();
-                let printed = crate::printer::print(&v);
+                let printed = self.env.print_repl(&v);
                 if bind {
                     self.bind(v, &printed);
                 }
@@ -106,20 +109,25 @@ impl Evaluator {
                 }
             }
             Err(_) if self.stopped.get() => EvalAnswer::Cancelled,
-            Err(e) => EvalAnswer::Error(error_text(&e)),
+            Err(e) => {
+                self.env.repl_error(&e);
+                EvalAnswer::Error(error_text(&e))
+            }
         }
     }
 
     /// The session (definitions, namespace, `ans`, `*1` to `*3`, `m`) for the key `session`, at most
     /// `max` bytes (§20.1). `Err` if the heap has no room for it.
     pub fn save_session(&self, max: usize) -> crate::Result<Vec<u8>> {
-        self.defs.encode_session(&self.env, max)
+        self.defs.borrow().encode_session(&self.env, max)
     }
 
     /// Into a fresh evaluator: a saved session, or a whole snapshot of the Rust Calculator (its history
     /// and line are the app's). `false`, with nothing changed: not a session.
     pub fn restore_session(&mut self, bytes: &[u8]) -> bool {
-        match self.defs.restore_session(bytes, &self.env) {
+        let defs = self.defs.clone();
+        let restored = defs.borrow_mut().restore_session(bytes, &self.env);
+        match restored {
             None => false,
             Some(ans) => {
                 self.ans = ans;
@@ -135,19 +143,7 @@ impl Evaluator {
         {
             return;
         }
-        let take = |name: &str| {
-            self.env
-                .var(name)
-                .and_then(|var| var.root.borrow_mut().take())
-        };
-        let (p1, p2) = (take("*1"), take("*2"));
-        if let Some(p2) = p2 {
-            self.env.intern("*3", p2);
-        }
-        if let Some(p1) = p1 {
-            self.env.intern("*2", p1);
-        }
-        self.env.intern("*1", v.clone());
+        self.env.repl_result(v.clone());
         self.env.intern("ans", v);
         self.ans = copy(printed);
     }
@@ -193,11 +189,11 @@ fn is_nonzero(v: &Value) -> Option<bool> {
 pub fn vars_value(ans: Option<&str>, memory_nonzero: Option<bool>) -> Value {
     Value::map(alloc::vec![
         (
-            Value::keyword("ans"),
+            Value::keyword_static("ans"),
             ans.map_or(Value::Nil, Value::string)
         ),
         (
-            Value::keyword("m-nonzero?"),
+            Value::keyword_static("m-nonzero?"),
             memory_nonzero.map_or(Value::Nil, Value::Bool)
         ),
     ])

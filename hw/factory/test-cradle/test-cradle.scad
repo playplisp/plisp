@@ -47,6 +47,18 @@ om_hole = [om_max[0] + 0.6, om_max[1] + 0.6];
 float = 0.6;                                  // the carriage floats this much each way across, so the plug finds the port
 car = [18, 34, 14];                           // the plug carriage: across, along u, through z
 car_travel = 4;                               // its springs let it go down this far: the plug goes fully in, then the unit lands
+// The nest-to-base joint (the maintainer's first print, 2026-12-01: the round pegs and the tight pocket are poor for FDM). Diamond
+// pegs (self-centring, no round top to sag), 0.25 mm a side round each peg and 0.4 mm a side round the nest in its pocket
+// (FDM 0.3-0.5), a 45-degree lead-in on the pocket's mouth and on every peg tip, rounded inside corners. Both mating faces
+// print as top or bottom faces (the block's top, the nest's floor on the bed): no support touches them. view = "coupon_base"
+// and "coupon_nest" print just the joint, in the same orientation as the full parts, to test the fit first.
+peg_s = 4;                                    // the diamond peg: a 4 mm square turned 45 degrees (5.7 mm across the points)
+peg_h = 4.6;                                  // its height above the block's top
+peg_c = 0.25;                                 // room round each peg, a side
+pocket_c = 0.4;                               // room round the nest in the base's pocket, a side
+pocket_lead = 1.2;                            // the pocket's 45-degree lead-in
+corner_r = 1.5;                               // the nest's outside corners, round its floor (the pocket's: corner_r + pocket_c)
+peg_q = [[-(Wd / 2 - 6), zb + 4], [Wd / 2 - 6, zf - 2]];   // across and through z; one off centre, so the nest goes in one way only
 u0 = 52;                                      // the stop face's middle, this high above the desk (room for the carriage and the cable's bend)
 
 assert(wall_h < (bare ? board_h : y_end) - (wheel_y + dial_d / 2), "the funnel's walls reach the wheels");
@@ -92,15 +104,18 @@ module funnel_walls() {
 }
 module nest() color(bare ? "#3FA34D" : "#7B4FD0") difference() {
     union() {
-        translate([0, -nest_t, 0]) linear_extrude_u(nest_t) end_box(fit + 3);
+        translate([0, -nest_t, 0]) linear_extrude_u(nest_t) offset(r = corner_r) offset(delta = -corner_r) end_box(fit + 3);
         funnel_walls();
     }
     // the overmould passes through; the unit's own relief (shell) or nothing (bare) takes it above the floor
     translate([0, -nest_t - 1, usb_z]) cube([om_hole[0], 2 * nest_t + 4, om_hole[1]], center = true);
     // the receptacle's shell, 0.5 out past the bare board's edge
     if (bare) translate([0, -0.6, usb_z]) cube([usb_w + 1, 1.3, usb_h + 1], center = true);
-    // two holes for the base's pegs (one off centre: the nest goes in one way only)
-    for (q = [[-(Wd / 2 - 6), zb + 4], [Wd / 2 - 6, zf - 2]]) translate([q[0], -nest_t - 0.01, q[1]]) rotate([-90, 0, 0]) cylinder(d = 5.4, h = 3);
+    // two diamond holes for the base's pegs, with a 0.5 mm lead-in at the floor
+    for (q = peg_q) translate([q[0], -nest_t - 0.01, q[1]]) rotate([-90, 0, 0]) {
+        linear_extrude(3) diamond(peg_s + 2 * peg_c);
+        linear_extrude(0.5, scale = (peg_s + 2 * peg_c) / (peg_s + 2 * peg_c + 1)) diamond(peg_s + 2 * peg_c + 1);
+    }
     // the label, cut 0.6 into the front of the floor
     translate([0, -nest_t / 2, zf + fit + 3 - 0.6]) linear_extrude(1) text(bare ? "裸板 BARE" : "外壳 SHELL", size = 3.2, halign = "center", valign = "center", font = "Noto Sans CJK SC:style=Bold");
 }
@@ -222,7 +237,8 @@ module fin(s) hull() {
 module inserts() for (s = [-1, 1], u = ins_u) to_desk() translate([s * fin_x, u, zb - fit - spine_t + 0.01]) mirror([0, 0, 1]) cylinder(d = 4.0, h = 6.5);   // M3 x 5.7 heat-set inserts
 module csk() for (s = [-1, 1], u = ins_u) translate([s * fin_x, u, zb - fit - spine_t - 0.01]) { cylinder(d = 3.4, h = spine_t + 1); translate([0, 0, spine_t - 1.7 + 0.02]) cylinder(d1 = 3.4, d2 = 6.6, h = 1.7); }
 // the lower part, as it sits on the desk (and as it prints: the plinth on the bed)
-module base_lower() color("#5A5F6B") difference() {
+module base_lower() color(bare ? "#C8102E" : "#C9A227") // rig-parts.json "filament": S2 red, S3 gold
+   difference() {
     union() {
         plinth_body();
         // the box under the nest, grounded and solid (a hollow box has a ceiling that needs support), every edge rounded
@@ -260,15 +276,32 @@ module spine_plate() color("#5A5F6B") difference() {
     translate([0, u_dock, pivot_z]) rotate([0, 90, 0]) cylinder(d = 3.05, h = 50, center = true);
     translate([0, y_end - spk_y, zb - fit - spine_t - 1]) cylinder(d = 10, h = spine_t + 1.01);
 }
+module diamond(a) rotate(45) square(a, center = true);
+module pocket_2d(d = 0) offset(r = corner_r + pocket_c + d) offset(delta = -corner_r) end_box(fit + 3);
 module base_cuts() to_desk() {
-    translate([0, -nest_t, 0]) linear_extrude_u(nest_t + 40) end_box(fit + 3.3);
+    translate([0, -nest_t, 0]) linear_extrude_u(nest_t + 40) pocket_2d();
+    // the lead-in: the pocket's mouth opens 45 degrees, so the nest finds its way in and a layer edge cannot catch it
+    translate([0, -nest_t + 2.5 - pocket_lead, 0]) hull() { linear_extrude_u(0.01) pocket_2d(); translate([0, pocket_lead, 0]) linear_extrude_u(40) pocket_2d(pocket_lead); }
     translate([-car[0] / 2 - float, car_u0 - car_travel - 2.5, usb_z - car[2] / 2 - float]) cube([car[0] + 2 * float, car[1] + car_travel + 4, car[2] + 2 * float]);   // opens into the nest's room: no sliver of a ceiling
     translate([-4, block_u0 - 1, usb_z - 4]) cube([8, wall_b + 2, 8]);
     translate([0, u_dock, pivot_z]) rotate([0, 90, 0]) cylinder(d = 3.05, h = 50, center = true);
     for (s = [-1, 1]) translate([s * 11, u_dock - 4, pivot_z + 8]) rotate([90, 0, 0]) cylinder(d = mag_d + 0.3, h = mag_h + 0.2, center = true);
 }
 module base() { base_lower(); to_desk() spine_plate(); to_desk() pegs(); }
-module pegs() for (q = [[-(Wd / 2 - 6), zb + 4], [Wd / 2 - 6, zf - 2]]) translate([q[0], -nest_t - 2, q[1]]) rotate([-90, 0, 0]) cylinder(d = 5, h = 4.6);
+// the pegs: diamonds standing on the block's top, a 45-degree point on each tip
+module pegs() for (q = peg_q) translate([q[0], -nest_t - 2, q[1]]) rotate([-90, 0, 0]) {
+    linear_extrude(peg_h - 0.8) diamond(peg_s);
+    translate([0, 0, peg_h - 0.8]) linear_extrude(0.8, scale = (peg_s - 1.6) / peg_s) diamond(peg_s);
+}
+// The fit coupons: just the joint, cut from the real parts and printed the same way up, so the layers act as in the full
+// parts (the maintainer, 2026-12-01). The base's: a slab of the block round the pocket, cut flat at coupon_z and set on the bed,
+// still leaning back by lean. The nest's: its floor and the first 3 mm of its walls, floor on the bed as the nest prints.
+coupon_z = 38;                                // cut this far above the desk: about 10 mm under the block's top
+module coupon_base() translate([0, 0, -coupon_z]) intersection() {
+    union() { base_lower(); to_desk() pegs(); }
+    translate([-(Wd / 2 + 14), -40, coupon_z]) cube([Wd + 28, 46, 22]);
+}
+module coupon_nest() intersection() { rotate([90, 0, 0]) translate([0, nest_t, 0]) nest(); translate([-100, -100, 0]) cube([200, 200, nest_t + 3]); }
 module everything(a = 0, lift = 0) {
     base();
     to_desk() { nest(); carriage(); jaw(); springs(); cable(); arm(a); translate([0, lift, 0]) unit_ghost(); }
@@ -286,6 +319,8 @@ if (view == "view") everything();
 if (view == "open") everything(arm_open, 30);
 if (view == "section") intersection() { everything(); translate([-1, -200, -1]) cube([200, 400, 300]); }
 if (view == "base") base();
+if (view == "coupon_base") coupon_base();
+if (view == "coupon_nest") coupon_nest();
 if (view == "sole") sole_plan();                                        // the steel sole, for the laser (DXF)
 if (view == "base_lower") union() { base_lower(); to_desk() pegs(); }      // the plinth on the bed
 if (view == "base_spine") translate([0, 0, zb - fit]) mirror([0, 0, 1]) spine_plate();   // front face down, the knuckles up

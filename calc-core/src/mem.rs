@@ -6,6 +6,16 @@
 //!
 //! One meter per process: the counters are module statics, and a target installs exactly one
 //! `Metered<_>` as its `#[global_allocator]`. calc-core itself never installs an allocator.
+//!
+//! **Instances** (LIB1-T2, CADR-0225 §3). A program that embeds several p'lisp instances gives each a
+//! [`Instance`] with its own cap. While [`Instance::enter`]'s guard lives, that instance is the
+//! thread's current one: every counted allocation is charged to it as well as to the process meter,
+//! [`check`] and the `reserve` helpers refuse past its cap, and [`low`] is true while it is over its
+//! cap, so an evaluation stops with `Error::OutOfMemory` and the instance stays usable. Each block
+//! records its owner, so a free gives the bytes back to the instance that allocated them, whichever
+//! instance is current then. On std hosts the owner sits in `Metered`'s existing header (no extra
+//! bytes); on bare metal it needs [`InstanceMetered`], which adds one header per block, so the calc
+//! firmware (plain `Metered`) is unchanged. With no instance current the meter works as before.
 use crate::{Error, Result};
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -273,27 +283,34 @@ mod host {
         }
     }
 
-    /// Write the counted size into the header at `base`; return the user pointer.
+    /// Where the owner tag sits in the header (after the counted size; the header is at least 16
+    /// bytes, so it fits on 32- and 64-bit hosts alike).
+    const OWNER_AT: usize = 8;
+
+    /// Write the counted size and the owner tag into the header at `base`; return the user pointer.
     ///
     /// # Safety
     /// `base` points to at least `hdr(align)` writable bytes.
     #[inline]
-    pub unsafe fn stamp(base: *mut u8, align: usize, counted: usize) -> *mut u8 {
+    pub unsafe fn stamp(base: *mut u8, align: usize, counted: usize, owner: u32) -> *mut u8 {
         unsafe {
             (base as *mut usize).write_unaligned(counted);
+            (base.add(OWNER_AT) as *mut u32).write_unaligned(owner);
             base.add(hdr(align))
         }
     }
 
-    /// Read the counted size from the header in front of the user pointer `ptr`.
+    /// Read the counted size and the owner tag from the header in front of the user pointer `ptr`.
     ///
     /// # Safety
     /// `ptr` came from `stamp` with the same `align`.
     #[inline]
-    pub unsafe fn counted_of(ptr: *mut u8, align: usize) -> (*mut u8, usize) {
+    pub unsafe fn counted_of(ptr: *mut u8, align: usize) -> (*mut u8, usize, u32) {
         unsafe {
             let base = ptr.sub(hdr(align));
-            (base, (base as *const usize).read_unaligned())
+            let n = (base as *const usize).read_unaligned();
+            let owner = (base.add(OWNER_AT) as *const u32).read_unaligned();
+            (base, n, owner)
         }
     }
 }
@@ -314,9 +331,11 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Metered<A> {
         if base.is_null() {
             return base;
         }
+        mark_installed();
         let n = host::count_now(layout.size());
         host::account(0, n);
-        unsafe { host::stamp(base, layout.align(), n) }
+        let owner = charge(n);
+        unsafe { host::stamp(base, layout.align(), n, owner) }
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
@@ -328,14 +347,17 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Metered<A> {
         if base.is_null() {
             return base;
         }
+        mark_installed();
         let n = host::count_now(layout.size());
         host::account(0, n);
-        unsafe { host::stamp(base, layout.align(), n) }
+        let owner = charge(n);
+        unsafe { host::stamp(base, layout.align(), n, owner) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        let (base, n) = unsafe { host::counted_of(ptr, layout.align()) };
+        let (base, n, owner) = unsafe { host::counted_of(ptr, layout.align()) };
         host::account(n, 0);
+        credit(owner, n);
         // `outer` cannot fail here: the same layout was accepted by `alloc`.
         if let Some(outer) = host::outer(layout.size(), layout.align()) {
             unsafe { self.inner.dealloc(base, outer) }
@@ -350,16 +372,19 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Metered<A> {
         ) else {
             return core::ptr::null_mut();
         };
-        let (base, old_n) = unsafe { host::counted_of(ptr, align) };
+        let (base, old_n, old_owner) = unsafe { host::counted_of(ptr, align) };
         let nb = unsafe { self.inner.realloc(base, old_outer, new_outer.size()) };
         if nb.is_null() {
             return nb; // the old block is untouched and keeps its header and its count
         }
         // §18.3: free of the old size + allocation of the new size. Whether the new block is
-        // counted follows the scope of the thread that reallocates it.
+        // counted, and whose it is, follows the scope and the instance of the thread that
+        // reallocates it.
         let new_n = host::count_now(new_size);
         host::account(old_n, new_n);
-        unsafe { host::stamp(nb, align, new_n) }
+        credit(old_owner, old_n);
+        let owner = charge(new_n);
+        unsafe { host::stamp(nb, align, new_n, owner) }
     }
 }
 
@@ -423,7 +448,7 @@ pub fn overshoots() -> usize {
 /// the next `rearm()`; also true while the test hook is on.
 #[inline]
 pub fn low() -> bool {
-    forced() || METER.state.load(Relaxed) & FLAG != 0
+    forced() || METER.state.load(Relaxed) & FLAG != 0 || instance_over_cap()
 }
 
 /// Test hook: force `low()` on (or off again). On std hosts it acts on the calling thread only,
@@ -497,8 +522,17 @@ pub fn uncounted<R>(f: impl FnOnce() -> R) -> R {
 /// whose allocation is not a `Vec` (a BigInt result, an `Rc<[T]>`). Always `Ok` when `counted()`
 /// is false (a std host outside a scope).
 pub fn check(bytes: usize) -> Result<()> {
-    if counted() && in_use().saturating_add(block_size(bytes)) > ceiling() {
-        return Err(Error::OutOfMemory);
+    if counted() {
+        let bs = block_size(bytes);
+        if in_use().saturating_add(bs) > ceiling() {
+            return Err(Error::OutOfMemory);
+        }
+        // The current instance's cap (LIB1-T2).
+        if let Some(s) = current_slot()
+            && s.in_use.load(Relaxed).saturating_add(bs) > s.cap.load(Relaxed)
+        {
+            return Err(Error::OutOfMemory);
+        }
     }
     Ok(())
 }
@@ -543,6 +577,281 @@ pub fn reserve_str(s: &mut String, additional: usize) -> Result<()> {
     s.try_reserve_exact(n).map_err(|_| Error::OutOfMemory)
 }
 
+// ---- instances (LIB1-T2, CADR-0225 §3) ---------------------------------------------------------
+
+/// How many instances may exist at once in one process.
+pub const MAX_INSTANCES: usize = 64;
+
+/// One instance's counters. A slot is reused after its `Instance` drops; `generation` moves on then,
+/// so a block the old instance allocated and frees later credits nobody.
+struct Slot {
+    used: core::sync::atomic::AtomicBool,
+    /// The low 24 bits go into every owner tag this slot hands out.
+    generation: core::sync::atomic::AtomicU32,
+    in_use: AtomicUsize,
+    peak: AtomicUsize,
+    cap: AtomicUsize,
+}
+
+impl Slot {
+    const fn new() -> Slot {
+        Slot {
+            used: core::sync::atomic::AtomicBool::new(false),
+            generation: core::sync::atomic::AtomicU32::new(0),
+            in_use: AtomicUsize::new(0),
+            peak: AtomicUsize::new(0),
+            cap: AtomicUsize::new(usize::MAX),
+        }
+    }
+}
+
+static SLOTS: [Slot; MAX_INSTANCES] = [const { Slot::new() }; MAX_INSTANCES];
+
+/// True once a meter that charges instances has run: `Metered` on a std host, `InstanceMetered` on
+/// bare metal.
+static INSTALLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+#[inline]
+fn mark_installed() {
+    if !INSTALLED.load(Relaxed) {
+        INSTALLED.store(true, Relaxed);
+    }
+}
+
+/// True when this program's global allocator can charge instances (`Metered` on a std host,
+/// [`InstanceMetered`] on bare metal) and has allocated at least once. A host refuses a heap cap
+/// without it, so a cap is never silently ignored (CADR-0225 §2). Plain `Metered` on bare metal
+/// (the calc firmware) answers false.
+pub fn installed() -> bool {
+    INSTALLED.load(Relaxed)
+}
+
+/// An owner tag: slot index + 1 in the low 8 bits, the slot's generation in the high 24. 0 = nobody.
+fn tag_of(index: usize, generation: u32) -> u32 {
+    (generation & 0x00ff_ffff) << 8 | (index as u32 + 1)
+}
+
+/// The slot a tag names, if it still belongs to the instance that made the tag.
+fn slot_of(tag: u32) -> Option<&'static Slot> {
+    let i = (tag & 0xff) as usize;
+    if i == 0 {
+        return None;
+    }
+    let s = SLOTS.get(i - 1)?;
+    (s.generation.load(Relaxed) & 0x00ff_ffff == tag >> 8).then_some(s)
+}
+
+/// The current instance's slot on this thread, if one is current.
+#[inline]
+fn current_slot() -> Option<&'static Slot> {
+    match imp::current() {
+        0 => None,
+        t => slot_of(t),
+    }
+}
+
+/// True while the current instance holds more than its cap.
+#[inline]
+fn instance_over_cap() -> bool {
+    match current_slot() {
+        Some(s) => s.in_use.load(Relaxed) > s.cap.load(Relaxed),
+        None => false,
+    }
+}
+
+/// Charge `n` counted bytes to the current instance; its tag for the block's header (0 if none).
+#[inline]
+fn charge(n: usize) -> u32 {
+    if n == 0 {
+        return 0;
+    }
+    let t = imp::current();
+    if let Some(s) = slot_of(t) {
+        let nu = s.in_use.fetch_add(n, Relaxed).saturating_add(n);
+        s.peak.fetch_max(nu, Relaxed);
+        t
+    } else {
+        0
+    }
+}
+
+/// Give `n` bytes back to the instance `tag` names, if it still exists.
+#[inline]
+fn credit(tag: u32, n: usize) {
+    if n == 0 {
+        return;
+    }
+    if let Some(s) = slot_of(tag) {
+        let mut cur = s.in_use.load(Relaxed);
+        while let Err(actual) =
+            s.in_use.compare_exchange_weak(cur, cur.saturating_sub(n), Relaxed, Relaxed)
+        {
+            cur = actual;
+        }
+    }
+}
+
+/// One instance's share of the heap (CADR-0225 §3): a cap, and the bytes its allocations hold now.
+/// Not `Clone`; dropping it frees its slot, and blocks it still owns then credit nobody when freed.
+pub struct Instance {
+    index: usize,
+    tag: u32,
+}
+
+impl Instance {
+    /// A new instance with room for `cap` live bytes (`usize::MAX` for no cap). `Err(OutOfMemory)`
+    /// when `MAX_INSTANCES` already exist.
+    pub fn new(cap: usize) -> Result<Instance> {
+        for (index, s) in SLOTS.iter().enumerate() {
+            if s.used.compare_exchange(false, true, Acquire, Relaxed).is_ok() {
+                let generation = s.generation.fetch_add(1, Relaxed).wrapping_add(1);
+                s.in_use.store(0, Relaxed);
+                s.peak.store(0, Relaxed);
+                s.cap.store(cap, Relaxed);
+                return Ok(Instance { index, tag: tag_of(index, generation) });
+            }
+        }
+        Err(Error::OutOfMemory)
+    }
+
+    fn slot(&self) -> &'static Slot {
+        &SLOTS[self.index]
+    }
+
+    /// Make this instance the thread's current one until the guard drops; the previous one (if any)
+    /// is current again then. Guards nest. Also enters a [`Scope`], so its allocations count on std
+    /// hosts.
+    pub fn enter(&self) -> Entered<'_> {
+        let scope = Scope::enter();
+        let prev = imp::set_current(self.tag);
+        Entered {
+            prev,
+            _scope: scope,
+            _instance: core::marker::PhantomData,
+        }
+    }
+
+    /// Live bytes charged to this instance.
+    pub fn in_use(&self) -> usize {
+        self.slot().in_use.load(Relaxed)
+    }
+
+    /// The highest `in_use` since it was made.
+    pub fn peak(&self) -> usize {
+        self.slot().peak.load(Relaxed)
+    }
+
+    pub fn cap(&self) -> usize {
+        self.slot().cap.load(Relaxed)
+    }
+
+    /// Change the cap. Bytes already held stay; past the cap only new allocations are refused.
+    pub fn set_cap(&self, cap: usize) {
+        self.slot().cap.store(cap, Relaxed)
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        let s = self.slot();
+        // A later free of a block this instance owned names an old generation: it credits nobody.
+        s.generation.fetch_add(1, Relaxed);
+        s.used.store(false, Release);
+    }
+}
+
+/// While it lives, its instance is the thread's current one (`Instance::enter`). Not `Send`.
+pub struct Entered<'a> {
+    prev: u32,
+    _scope: Scope,
+    _instance: core::marker::PhantomData<&'a Instance>,
+}
+
+impl Drop for Entered<'_> {
+    fn drop(&mut self) {
+        imp::set_current(self.prev);
+    }
+}
+
+/// Bare metal: the meter for a program that embeds instances (the Pico static library of LIB1 batch
+/// 2), in place of `Metered`. It counts as `Metered` does and refuses past `HEAP_BUDGET` the same way,
+/// and puts a header of `max(4, align)` bytes in front of every block to hold its owner tag, so a free
+/// credits the instance that allocated the block. That header is the cost of per-instance caps on
+/// bare metal; the calc firmware keeps plain `Metered` and pays nothing.
+#[cfg(target_os = "none")]
+pub struct InstanceMetered<A> {
+    inner: A,
+}
+
+#[cfg(target_os = "none")]
+impl<A> InstanceMetered<A> {
+    pub const fn new(inner: A) -> Self {
+        InstanceMetered { inner }
+    }
+
+    /// The wrapped allocator (for `LlffHeap::init`).
+    pub const fn inner(&self) -> &A {
+        &self.inner
+    }
+
+    /// The header in front of a block of alignment `align`: room for the owner tag, keeping the
+    /// alignment.
+    pub const fn header(align: usize) -> usize {
+        if align > 4 { align } else { 4 }
+    }
+}
+
+// SAFETY: every block is `header(align)` bytes larger than the caller's and the pointer handed out
+// is `header(align)` bytes past the inner block's start, so it keeps the caller's alignment
+// (`header` is a multiple of `align`). `dealloc` steps back by the same amount and passes the inner
+// allocator exactly the layout it allocated. The counted size is `block_size` of the whole inner
+// block, recomputed from the layout on free. The owner tag is read and written as a `u32` at the
+// inner block's start, which is at least 4-aligned (`header` >= 4 and the outer align is >= 4).
+#[cfg(target_os = "none")]
+unsafe impl<A: GlobalAlloc> GlobalAlloc for InstanceMetered<A> {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let h = Self::header(layout.align());
+        let Some(outer) = layout
+            .size()
+            .checked_add(h)
+            .and_then(|n| Layout::from_size_align(n, layout.align().max(4)).ok())
+        else {
+            return core::ptr::null_mut();
+        };
+        let bs = block_size(outer.size());
+        let Some((_, was)) = apply(0, bs, Some(HEAP_BUDGET)) else {
+            return core::ptr::null_mut();
+        };
+        let base = unsafe { self.inner.alloc(outer) };
+        if base.is_null() {
+            METER.undo(bs, was);
+            return base;
+        }
+        mark_installed();
+        let owner = charge(bs);
+        unsafe {
+            (base as *mut u32).write(owner);
+            base.add(h)
+        }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        let h = Self::header(layout.align());
+        let size = layout.size() + h;
+        let bs = block_size(size);
+        unsafe {
+            let base = ptr.sub(h);
+            let owner = (base as *const u32).read();
+            apply(bs, 0, None);
+            credit(owner, bs);
+            // The same layout `alloc` accepted, so this cannot fail.
+            if let Ok(outer) = Layout::from_size_align(size, layout.align().max(4)) {
+                self.inner.dealloc(base, outer)
+            }
+        }
+    }
+}
+
 // ---- per-target state ------------------------------------------------------------------------
 
 #[cfg(target_os = "none")]
@@ -568,6 +877,17 @@ mod imp {
         0
     }
     pub fn restore(_: u32) {}
+
+    // One thread on bare metal: the current instance is a plain static.
+    static CURRENT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+    #[inline]
+    pub fn current() -> u32 {
+        CURRENT.load(Relaxed)
+    }
+    pub fn set_current(tag: u32) -> u32 {
+        CURRENT.swap(tag, Relaxed)
+    }
 }
 
 #[cfg(not(target_os = "none"))]
@@ -579,6 +899,8 @@ mod imp {
     std::thread_local! {
         static FORCED: Cell<bool> = const { Cell::new(false) };
         static DEPTH: Cell<u32> = const { Cell::new(0) };
+        /// The current instance's owner tag (0 = none), LIB1-T2.
+        static CURRENT: Cell<u32> = const { Cell::new(0) };
     }
 
     pub fn set_forced(on: bool) {
@@ -604,6 +926,14 @@ mod imp {
     }
     pub fn restore(depth: u32) {
         let _ = DEPTH.try_with(|d| d.set(depth));
+    }
+    #[inline]
+    pub fn current() -> u32 {
+        CURRENT.try_with(Cell::get).unwrap_or(0)
+    }
+    /// Set the current instance; return the one before.
+    pub fn set_current(tag: u32) -> u32 {
+        CURRENT.try_with(|c| c.replace(tag)).unwrap_or(0)
     }
 }
 

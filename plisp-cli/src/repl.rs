@@ -66,7 +66,7 @@ fn history_file() -> Option<PathBuf> {
 const HELP: &str = "\
 Type a form and press Enter. A form that is not finished goes on to the next line.
 Tab completes a name. Ctrl-C stops a running form.
-*1 *2 *3 are the last values. :quit, exit or Ctrl-D leaves.";
+*1 *2 *3 are the last values, *e the last error. :quit, exit or Ctrl-D leaves.";
 
 /// Returns the exit code.
 pub fn repl(s: &Session, quiet: bool) -> i32 {
@@ -91,6 +91,7 @@ pub fn repl(s: &Session, quiet: bool) -> i32 {
         let _ = ed.load_history(f);
     }
     let roots = [PathBuf::from(".")];
+    s.env.enter_repl();
     let code = loop {
         let prompt = format!("{}=> ", s.env.current_ns().name);
         let line = match ed.readline(&prompt) {
@@ -122,7 +123,7 @@ pub fn repl(s: &Session, quiet: bool) -> i32 {
         match s.run(&line, "REPL", &roots) {
             Ok(End::Exit(n)) => break n,
             Ok(End::Value(Some(v))) => {
-                println!("{}", calc_core::print(&v));
+                println!("{}", s.env.print_repl(&v));
                 remember(s, v);
             }
             Ok(End::Value(None)) => {}
@@ -136,11 +137,5 @@ pub fn repl(s: &Session, quiet: bool) -> i32 {
 }
 
 fn remember(s: &Session, v: Value) {
-    for (to, from) in [("*3", "*2"), ("*2", "*1")] {
-        let old = s.env.var(from).and_then(|x| x.root.borrow().clone());
-        if let Some(x) = old {
-            s.env.intern(to, x);
-        }
-    }
-    s.env.intern("*1", v);
+    s.env.repl_result(v);
 }

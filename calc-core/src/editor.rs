@@ -539,7 +539,7 @@ pub struct Editor {
     /// What line 2 showed just before Continue from answer inserted `(op ans `.
     pre_continue_shown: Sh,
     /// The user's definitions as entered (`Source` bodies only), oldest first, within `DEFS_BYTES`.
-    defs: Defs,
+    defs: Rc<RefCell<Defs>>,
     /// The half-typed line in the last snapshot (`line_mark`).
     saved_line: u64,
     /// How many evaluations have run (for hosts that must know whether `=` made an entry).
@@ -573,7 +573,9 @@ impl Editor {
 
     /// The calculator's env: the language plus the prelude (`m`, `m+`, `m-`, `mc`).
     fn new_env() -> Env {
-        Env::with_prelude()
+        let env = Env::with_prelude();
+        env.enter_repl();
+        env
     }
 
     /// An editor that owns `services` (§13): loads the saved snapshot, if any, and saves a new one
@@ -611,7 +613,7 @@ impl Editor {
             c_hold: None,
             replay_pos: None,
             pre_continue_shown: Sh::Nothing,
-            defs: Defs::default(),
+            defs: Rc::default(),
             saved_line: 0,
             evals: 0,
             refused: false,
@@ -626,6 +628,12 @@ impl Editor {
         ed
     }
 
+    /// Where what a program prints goes (`println`, `doc`, `pst` …): `None` drops it (the default:
+    /// the device's screen shows only the result). A REPL host such as the workbench sets one.
+    pub fn set_out(&self, out: Option<crate::env::OutHook>) {
+        self.env.set_out(out);
+    }
+
     /// Wire the services' `cancel_requested` / `busy` into the env's eval hooks (R§12).
     fn install_hooks(&self) {
         let (a, b) = (self.services.clone(), self.services.clone());
@@ -633,6 +641,7 @@ impl Editor {
             Gc::new(move || a.borrow_mut().cancel_requested()),
             Gc::new(move || b.borrow_mut().busy()),
         );
+        self.env.set_def_sources(Some(Defs::source_hook(&self.defs)));
     }
 
     fn now(&self) -> u64 {
@@ -806,7 +815,8 @@ impl Editor {
 
     /// Rebuild the definitions and the half-typed line.
     fn apply_session(&mut self, s: Session) {
-        self.defs.restore(s.defs, &self.env);
+        let defs = self.defs.clone();
+        defs.borrow_mut().restore(s.defs, &self.env);
         let n = s.line.chars().count();
         if n <= MAX_ENTRY_CHARS {
             self.buffer = s.line;
@@ -834,17 +844,18 @@ impl Editor {
         if self.try_save() {
             return true;
         }
-        if self.defs.0.is_empty() {
+        if self.defs.borrow().0.is_empty() {
             return false;
         }
-        self.defs = Defs::default();
+        *self.defs.borrow_mut() = Defs::default();
         self.try_save()
     }
 
     fn try_save(&self) -> bool {
+        let defs = self.defs.borrow();
         let bytes = with_person(
             &self.env,
-            &self.defs,
+            &defs,
             &self.history,
             (&self.buffer, self.cursor),
             |mut parts| {
@@ -1544,7 +1555,7 @@ impl Editor {
             let ns = self.env.current_ns().name.clone();
             let o = read(&input).and_then(|f| eval(&f, &self.env));
             if o.is_ok() {
-                self.defs.note(&ns, &input);
+                self.defs.borrow_mut().note(&ns, &input);
             }
             o
         };
@@ -1552,7 +1563,7 @@ impl Editor {
         let output = match outcome {
             Ok(v) => {
                 approx = v.is_approx();
-                let printed = print(&v);
+                let printed = self.env.print_repl(&v);
                 if bind {
                     // Continue from answer only if `ans` really holds this result.
                     self.continue_ok = self.bind(v, &printed);
@@ -1569,6 +1580,7 @@ impl Editor {
             }
             Err(e) => {
                 self.shown = Sh::Error;
+                self.env.repl_error(&e);
                 Err(error_text(&e))
             }
         };
@@ -1595,19 +1607,7 @@ impl Editor {
             }
         }
         // Move the old values down (no copy): *2 -> *3, then *1 -> *2.
-        let take = |name: &str| {
-            self.env
-                .var(name)
-                .and_then(|var| var.root.borrow_mut().take())
-        };
-        let (p1, p2) = (take("*1"), take("*2"));
-        if let Some(p2) = p2 {
-            self.env.intern("*3", p2);
-        }
-        if let Some(p1) = p1 {
-            self.env.intern("*2", p1);
-        }
-        self.env.intern("*1", v.clone());
+        self.env.repl_result(v.clone());
         self.env.intern("ans", v);
         // A refused copy leaves `ans` unshown (`None`); the env still holds the value.
         self.ans = try_string(printed);
@@ -1810,6 +1810,20 @@ pub enum DefBody {
 pub struct Defs(Vec<Def>);
 
 impl Defs {
+    /// What `clojure.repl/source` asks (`Env::set_def_sources`): the entry that defined `ns/name`.
+    /// Nothing while the definitions are being rebuilt (they are borrowed then).
+    pub fn source_hook(defs: &Rc<RefCell<Defs>>) -> crate::env::DefSourceHook {
+        let defs = Rc::downgrade(defs);
+        Gc::new(move |ns: &str, name: &str| {
+            let defs = defs.upgrade()?;
+            let defs = defs.try_borrow().ok()?;
+            defs.0.iter().rev().find_map(|d| match &d.body {
+                DefBody::Source(src) if d.ns == ns && d.name == name => try_string(src),
+                _ => None,
+            })
+        })
+    }
+
     /// Remember a successful top-level entry if it defines something. `ns` is the namespace it was entered
     /// in. A refused copy forgets it; nothing else changes.
     pub fn note(&mut self, ns: &str, input: &str) {
@@ -1949,15 +1963,12 @@ impl Defs {
 
 /// `ans`, `*1` to `*3` and `m` into `env`; the printed `ans`.
 fn restore_values(s: &mut Snapshot, env: &Env) -> Option<String> {
-    let vars = [
-        ("ans", &s.ans),
-        ("*1", &s.stars[0]),
-        ("*2", &s.stars[1]),
-        ("*3", &s.stars[2]),
-    ];
-    for (name, v) in vars {
+    if let Some(v) = &s.ans {
+        env.intern("ans", v.clone());
+    }
+    for (i, v) in s.stars.iter().enumerate() {
         if let Some(v) = v {
-            env.intern(name, v.clone());
+            *env.star(i).root.borrow_mut() = Some(v.clone());
         }
     }
     // `m` = the prelude, then `(reset! m <v>)`; done directly on the atom.
@@ -1977,7 +1988,11 @@ fn with_person<R>(
     (line, cursor): (&str, usize),
     f: impl FnOnce(SnapParts<'_>) -> R,
 ) -> R {
-    let vars = ["ans", "*1", "*2", "*3", "m"].map(|n| env.var(n));
+    // `*1` to `*3` are `clojure.core` vars (`Env::star`); nil there is nothing to save.
+    let vars = [0, 1, 2, 3, 4].map(|i| match i {
+        1..=3 => Some(env.star(i - 1).clone()),
+        _ => env.var(SNAP_NAMES[i]),
+    });
     let roots: [Option<core::cell::Ref<'_, Option<Value>>>; 5] =
         core::array::from_fn(|i| vars[i].as_ref().map(|v| v.root.borrow()));
     let val = |i: usize| roots[i].as_deref().and_then(Option::as_ref);
@@ -1988,7 +2003,8 @@ fn with_person<R>(
     };
     f(SnapParts {
         ans: val(0),
-        stars: [val(1), val(2), val(3)],
+        // A nil `*n` (never set, or a nil result) restores as nil: nothing to save.
+        stars: [val(1), val(2), val(3)].map(|v| v.filter(|x| !matches!(x, Value::Nil))),
         m: m_cell.as_deref(),
         history,
         defs: &defs.0,

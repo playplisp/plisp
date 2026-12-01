@@ -109,10 +109,11 @@
              (not (re-find #"^[+-]?\d+/\d+$" tok))
              (not (re-find #"^:?[^/:][^/]*/[^/]+$" tok)))
     (throw (ex-info "malformed qualified name" {})))
-  (when (or (re-find #"^[+-]?0[xX](?![0-9a-fA-F]+$)" tok)
-            (re-find #"^[+-]?\d+[rR]" tok)
-            (re-find #"^[+-]?\d+N$" tok))
-    (throw (ex-info "bad hex, radix and N-suffixed integers are not supported" {}))))
+  ;; `N`-suffixed integers (`1N`, `0x1FN`) read since DIVERGENCES row 17 was retired: both readers
+  ;; take them alike, so they are compared.
+  (when (or (re-find #"^[+-]?0[xX](?![0-9a-fA-F]+N?$)" tok)
+            (re-find #"^[+-]?\d+[rR]" tok))
+    (throw (ex-info "bad hex and radix integers are not supported" {}))))
 
 ;; Syntax bb's reader accepts but calc-core's does not (docs/DIVERGENCES.md). Rejected at text
 ;; level, before reading, so the two never disagree about what is a form.
@@ -210,6 +211,8 @@
   (cond (and crlf? (string? v)) (pr-str (str/replace v "\r\n" "\n"))
         (decimal? v) (.toPlainString (.stripTrailingZeros ^java.math.BigDecimal v))
         (instance? clojure.lang.Atom v) (str "#atom[" (show @v) "]")
+        ;; A record prints with its type, as p'lisp and Clojure print it (CADR-0172).
+        (record? v) (str "#" (type v) "{" (str/join ", " (map (fn [[k x]] (str (show k) " " (show x))) v)) "}")
         (map? v) (str "{" (str/join ", " (map (fn [[k x]] (str (show k) " " (show x))) v)) "}")
         (set? v) (str "#{" (str/join " " (map show v)) "}")
         (vector? v) (str "[" (str/join " " (map show v)) "]")

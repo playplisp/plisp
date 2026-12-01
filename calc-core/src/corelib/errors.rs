@@ -83,7 +83,7 @@ fn ex(v: &Value) -> Option<&Ex> {
     match v {
         Value::Obj(o) => match &**o {
             Obj::Ex(e) => Some(e),
-            Obj::Regex(_) | Obj::Place(_) | Obj::Chunk(_) => None,
+            Obj::Regex(_) | Obj::Place(_) | Obj::Chunk(_) | Obj::Inst(_) => None,
         },
         _ => None,
     }
@@ -154,6 +154,12 @@ pub fn caught(env: &Env, e: &Error) -> Result<Value> {
 /// an error moves on the way but its text does not, and the same words.
 fn is_it(t: &(usize, Value), m: &str) -> bool {
     t.0 == m.as_ptr() as usize && text_of(&t.1) == m
+}
+
+/// An exception of `class` with no message, made even when `mem` refuses (`*e` after a guard
+/// stopped the program: the guard has freed what it used by then).
+pub(crate) fn bare(class: &'static str) -> Value {
+    Value::Obj(Gc::new(Obj::Ex(Ex { class, message: Value::Nil, data: Value::Nil, cause: Value::Nil })))
 }
 
 fn message_ex(class: &'static str, m: &str) -> Result<Value> {

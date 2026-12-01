@@ -117,7 +117,7 @@ v3 += u2[8], u3[8]
 gnd += u2[4], u3[4]
 two("C", "100nF", v3, gnd)
 two("C", "100nF", v3, gnd)
-psram_cs = wire("PSRAM_CS", 0, u3[1])   # XIP_CS1n is on GPIO 0, 8, 19 or 47: 0 is beside the flash pins (our layout notes)
+psram_cs = wire("PSRAM_CS", 0, u3[1])   # XIP_CS1n is on GPIO 0, 8, 19 or 47: 0 is beside the flash pins (route2/pins_rev2.py)
 two("R", "10k", v3, psram_cs)  # holds the PSRAM off at reset
 boot = part("Switch", "SW_Push", "SW27", "Button_Switch_SMD:SW_SPST_B3U-1000P", "BOOTSEL")
 bsel = Net("BOOTSEL")
@@ -139,7 +139,7 @@ u13 = part("Interface_USB", "FSUSB42MUX", "U13", "Package_SO:MSOP-10_3x3mm_P0.5m
 v3 += u13[1]
 gnd += u13[5], u13[10]
 # The switch's two channels are the same. Revision 2 gives D+ the channel of pins 4, 6 and 8 and D- the other one
-# (revision 1: the other way round): the two outputs then reach U1's pins 66 and 67 without a crossing (our layout notes).
+# (revision 1: the other way round): the two outputs then reach U1's pins 66 and 67 without a crossing (route2/floorplan.py).
 mdp += u13[4]
 mdm += u13[3]
 dp += u13[6]
@@ -563,7 +563,7 @@ two("R", "4.7M", p_disp, extcom)   # CLKOUT is open drain. A slow edge (about 0.
 # --- Keys: the MCU scans the matrix, 5 x 6, no diodes (as the perfboard unit), but for C [0112] ---------
 KEYMAP = [["SHIFT", "AC", "DEL", "MR", "M+", "SQRT"], ["7", "8", "9", "(", ")"],
           ["4", "5", "6", "MUL", "DIV"], ["1", "2", "3", "+", "-"], ["0", ".", "SPC", "ANS", "="]]
-# Revision 2: each line is on the pin that looks at its keys (our layout notes), so the numbers are not in a row.
+# Revision 2: each line is on the pin that looks at its keys (route2/pins_rev2.py), so the numbers are not in a row.
 rows = [wire(f"ROW{r}", g) for r, g in enumerate((20, 25, 19, 24, 26))]
 cols = [wire(f"COL{c}", g) for c, g in enumerate((30, 18, 27, 17, 16, 15))]
 n = 0

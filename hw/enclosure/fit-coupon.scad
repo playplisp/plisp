@@ -35,9 +35,13 @@ module cell_plate(f, i) difference() {
     let (h = z_in - z_split + m_fillet / 2 + 0.05) translate([post[0], post[1], z_split - eps]) cylinder(d1 = 1.5, d2 = 1.5 - 2 * mr * h, h = h);
     translate([0, kh(kr) / 2 + 2.4, z_in - 0.1]) linear_extrude(0.5) mirror([1, 0, 0]) text(str(i), size = 1.8, halign = "center", valign = "center", font = FONT);   // on the inside: it prints facing up, so no bridge
 }
-module cell_tab(f, c) { $r = kr; $c = c;
-    hole = 2 * (gusset_r(w1) + mr * (w1 - w0) + 0.2 + f);   // keypad-web.scad's post_ring_hole at this fit
-    pcap(kr, c);
+module cell_tab(f, c, i) { $r = kr; $c = c;
+    hole = post_ring_hole_at(f);   // keypad-web.scad's post_ring_hole at this fit
+    pcap_body(kr, c);   // the key carries its cell's number, raised, not its legend (the maintainer read 8 9 ( ) and could not tell the cells apart)
+    translate([0, 0, z_seat]) intersection() {
+        translate([0, 0, key_top_h - dish_d - 0.1]) linear_extrude(dish_d + legend_raise + 0.2) offset(r = legend_grow, $fn = 16) text(str(i), size = 5, halign = "center", valign = "center", font = FONT);
+        difference() { dish_cyl(kr, eps); dish_cyl(kr, -legend_raise); }
+    }
     translate([0, 0, w0]) linear_extrude(web_t) difference() {
         union() {
             neck_2d(kr);
@@ -47,4 +51,4 @@ module cell_tab(f, c) { $r = kr; $c = c;
     }
 }
 if (view == "plate") translate([0, 0, z_top]) rotate([180, 0, 0]) for (i = [0:3]) translate([i * pitch, 0, 0]) cell_plate(fits[i], i);
-if (view == "tabs") translate([0, 0, -w0]) for (i = [0:3]) translate([i * pitch, 0, 0]) cell_tab(fits[i], i);
+if (view == "tabs") translate([0, 0, -w0]) for (i = [0:3]) translate([i * pitch, 0, 0]) cell_tab(fits[i], i, i);

@@ -608,8 +608,8 @@ impl ClojureApp {
             _ => "speaker",
         };
         Value::map(vec![
-            (Value::keyword("output"), Value::keyword(output)),
-            (Value::keyword("volume"), Value::Int(i64::from(volume) * 10)),
+            (Value::keyword_static("output"), Value::keyword(output)),
+            (Value::keyword_static("volume"), Value::Int(i64::from(volume) * 10)),
         ])
         .unwrap_or(Value::Nil)
     }
@@ -1193,7 +1193,7 @@ impl ClojureApp {
             };
             if let Err(why) = r {
                 // Never dropped: one for each send the app made, and the libraries count on each.
-                let ev = vec![Value::keyword("link/refused"), v.clone(), Value::keyword(why.reason())];
+                let ev = vec![Value::keyword_static("link/refused"), v.clone(), Value::keyword(why.reason())];
                 self.host_events.push_back(Value::vector(ev).unwrap_or(Value::Nil));
             }
         }
@@ -1458,12 +1458,12 @@ impl ClojureApp {
                 HostEvent::SerialLine { port, line } => {
                     let Some(tag) = tag_of(&self.serial_tags, &port) else { continue };
                     let line: String = line.chars().take(HOST_LINE_CHARS).collect();
-                    Value::vector(vec![Value::keyword("serial/line"), tag, Value::string(&line)])
+                    Value::vector(vec![Value::keyword_static("serial/line"), tag, Value::string(&line)])
                         .unwrap_or(Value::Nil)
                 }
                 HostEvent::SerialError { port, error } => {
                     let Some(tag) = tag_of(&self.serial_tags, &port) else { continue };
-                    let v = vec![Value::keyword("serial/error"), tag, Value::keyword(error.reason())];
+                    let v = vec![Value::keyword_static("serial/error"), tag, Value::keyword(error.reason())];
                     Value::vector(v).unwrap_or(Value::Nil)
                 }
                 HostEvent::ToolDone { job, ok, out, code } => {
@@ -1638,7 +1638,7 @@ fn io_effect(name: &str, args: &[Value], svc: &mut dyn Services) -> Option<Optio
         ("uart", [out]) => {
             let sent = io_bytes(out, &mut buf)?;
             let r = svc.io(IoOp::Uart { out: &buf[..sent] }, &mut []);
-            return Some(r.err().map(|e| io_error(&Value::keyword("io/uart"), e)));
+            return Some(r.err().map(|e| io_error(&Value::keyword_static("io/uart"), e)));
         }
         _ => return None,
     };
@@ -1683,11 +1683,11 @@ fn io_result(tag: &Value, r: Result<&[u8], crate::services::IoError>) -> Value {
 }
 
 fn io_data(tag: &Value, value: Value) -> Value {
-    Value::vector(vec![Value::keyword("io/data"), tag.clone(), value]).unwrap_or(Value::Nil)
+    Value::vector(vec![Value::keyword_static("io/data"), tag.clone(), value]).unwrap_or(Value::Nil)
 }
 
 fn io_error(tag: &Value, e: crate::services::IoError) -> Value {
-    let v = vec![Value::keyword("io/error"), tag.clone(), Value::keyword(e.reason())];
+    let v = vec![Value::keyword_static("io/error"), tag.clone(), Value::keyword(e.reason())];
     Value::vector(v).unwrap_or(Value::Nil)
 }
 
@@ -1738,14 +1738,14 @@ fn event_of(kind: &str, tag: &Value) -> Value {
 /// `[:tool/done tag {:ok bool :out "..." :code "F3-01"}]`, `:code` only when given.
 fn tool_done(tag: &Value, ok: bool, out: &str, code: Option<&str>) -> Value {
     let mut m = vec![
-        (Value::keyword("ok"), Value::Bool(ok)),
-        (Value::keyword("out"), Value::string(out)),
+        (Value::keyword_static("ok"), Value::Bool(ok)),
+        (Value::keyword_static("out"), Value::string(out)),
     ];
     if let Some(c) = code {
-        m.push((Value::keyword("code"), Value::string(c)));
+        m.push((Value::keyword_static("code"), Value::string(c)));
     }
     let m = Value::map(m).unwrap_or(Value::Nil);
-    Value::vector(vec![Value::keyword("tool/done"), tag.clone(), m]).unwrap_or(Value::Nil)
+    Value::vector(vec![Value::keyword_static("tool/done"), tag.clone(), m]).unwrap_or(Value::Nil)
 }
 
 fn event(tag: &str, arg: Option<Value>) -> Value {
@@ -1808,9 +1808,9 @@ impl App for ClojureApp {
             }
         }
         let e = match ev {
-            Wheel::Turn(n) => vec![Value::keyword("wheel/turn"), Value::Int(n as i64)],
-            Wheel::Click => vec![Value::keyword("wheel/click")],
-            Wheel::DoubleClick => vec![Value::keyword("wheel/double-click")],
+            Wheel::Turn(n) => vec![Value::keyword_static("wheel/turn"), Value::Int(n as i64)],
+            Wheel::Click => vec![Value::keyword_static("wheel/click")],
+            Wheel::DoubleClick => vec![Value::keyword_static("wheel/double-click")],
         };
         // The wheel that moved comes last (CADR-0106 decision 6).
         let mut e = e;

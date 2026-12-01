@@ -1,0 +1,493 @@
+->|[x & forms]|Threads x through the forms, as the first argument of each.
+->>|[x & forms]|Threads x through the forms, as the last argument of each.
+and|[] [x] [x & next]|Evaluates the forms left to right and stops at the first falsey one; returns the last value it saw, or true with none.
+as->|[expr name & forms]|Binds name to expr, then to each form's result in turn, so the value can sit anywhere in each form.
+assert|[x] [x message]|Throws an AssertionError when x is falsey.
+binding|[bindings & body]|Gives dynamic vars new values while body runs, then puts the old ones back.
+bound-fn|[& fntail]|Makes a fn that runs with the dynamic bindings in force when it was made.
+case|[expr & clauses]|Picks the clause whose constant equals expr's value, in constant time; an odd last form is the default.
+comment|[& body]|Ignores its body and returns nil.
+cond|[& clauses]|Takes test/expr pairs and returns the expr of the first true test, or nil.
+cond->|[expr & clauses]|Threads expr through each form whose test is true, as the first argument.
+cond->>|[expr & clauses]|Threads expr through each form whose test is true, as the last argument.
+condp|[pred expr & clauses]|Calls (pred test-expr expr) for each clause and returns the first match's result.
+declare|[& names]|Defines the names with no value yet, so code above their definitions can refer to them.
+def|(def symbol doc-string? init?)|Creates or changes a global var in the current namespace.
+defmacro|[name doc-string? attr-map? [params*] body]|Defines a macro: a fn that runs on code before it is evaluated.
+defmethod|[multifn dispatch-val & fn-tail]|Adds the method of a multimethod for one dispatch value.
+defmulti|[name doc-string? attr-map? dispatch-fn & options]|Defines a multimethod that picks a method by the value of dispatch-fn.
+defn|[name doc-string? attr-map? [params*] body] [name doc-string? attr-map? ([params*] body) + attr-map?]|Defines a named fn as a var in the current namespace.
+defn-|[name & decls]|As defn, but the var is private.
+defonce|[name expr]|Defines name only if it has no value yet.
+defprotocol|[name & opts+sigs]|Defines a protocol: a set of named methods that types implement.
+delay|[& body]|Makes a delay: body runs once, the first time it is forced or dereferenced.
+do|(do exprs*)|Evaluates the expressions in order and returns the last value.
+doseq|[seq-exprs & body]|Runs body for each item, with for's bindings, for side effects; returns nil.
+dotimes|[bindings & body]|Runs body n times with the name bound to 0 up to n-1; returns nil.
+doto|[x & forms]|Calls each form with x as its first argument, then returns x.
+extend|[atype & proto+mmaps]|Implements protocols for a type, from maps of method name to fn.
+extend-protocol|[p & specs]|Implements one protocol for several types.
+extend-type|[t & specs]|Implements several protocols for one type.
+fn|(fn name? [params*] exprs*);(fn name? ([params*] exprs*) +)|Makes a function.
+fn*|(fn* [params*] exprs*)|The special form under fn.
+for|[seq-exprs body-expr]|A lazy list comprehension, with :let, :when and :while.
+if|(if test then else?)|Evaluates then when test is truthy, else otherwise.
+if-let|[bindings then] [bindings then else]|Binds the test's value and evaluates then if it is truthy, else otherwise.
+if-not|[test then] [test then else]|As if, with the test reversed.
+if-some|[bindings then] [bindings then else]|Binds the test's value and evaluates then if it is not nil, else otherwise.
+in-ns|[name]|Makes name the current namespace, creating it if needed.
+lazy-cat|[& colls]|Concatenates colls lazily: each is evaluated only when it is reached.
+lazy-seq|[& body]|Makes a seq whose body runs only when the seq is first used.
+let|(let [bindings*] exprs*)|Binds names to values, with destructuring, for body.
+letfn|(letfn [fnspecs*] exprs*)|Binds local fns that can call each other.
+loop|(loop [bindings*] exprs*)|As let, and a recur in tail position starts body again with new values.
+ns|[name & references]|Makes name the current namespace, with its requires and refers.
+or|[] [x] [x & next]|Evaluates the forms left to right and returns the first truthy value, or the last value.
+quote|(quote form)|Returns form unevaluated.
+recur|(recur exprs*)|Jumps back to the enclosing loop or fn with new values, without growing the stack.
+require|[& args]|Loads namespaces and sets up their aliases and refers.
+set!|(set! var-symbol expr)|Sets the current binding of a dynamic var (it must be bound with binding, or by the REPL).
+some->|[expr & forms]|As ->, but stops at the first nil.
+some->>|[expr & forms]|As ->>, but stops at the first nil.
+try|(try expr* catch-clause* finally-clause?)|Evaluates the body; a catch clause handles a matching exception, and finally always runs.
+var|(var symbol)|The var a symbol names (also written #'symbol).
+when|[test & body]|Evaluates body when test is truthy; else nil.
+when-first|[bindings & body]|Binds the first item of a seq and runs body, when the seq is not empty.
+when-let|[bindings & body]|Binds the test's value and runs body when it is truthy.
+when-not|[test & body]|Evaluates body when test is falsey; else nil.
+when-some|[bindings & body]|Binds the test's value and runs body when it is not nil.
+while|[test & body]|Runs body again and again while test is truthy.
+with-bindings|[binding-map & body]|As binding, from a map of var to value.
+with-local-vars|[name-vals-vec & body]|Makes local vars, read with var-get and changed with var-set.
+with-out-str|[& body]|Runs body and returns what it printed, as a string.
+with-redefs|[bindings & body]|Changes the roots of vars while body runs, then puts them back.
+*|[] [x] [x y] [x y & more]|Multiplies the numbers; 1 with none.
+*'|[] [x] [x y] [x y & more]|Multiplies, growing to a big integer instead of overflowing.
++|[] [x] [x y] [x y & more]|Adds the numbers; 0 with none.
++'|[] [x] [x y] [x y & more]|Adds, growing to a big integer instead of overflowing.
+-|[x] [x y] [x y & more]|Subtracts the rest from the first, or negates one number.
+-'|[x] [x y] [x y & more]|Subtracts, growing to a big integer instead of overflowing.
+.getCause|[e]|The cause of an exception, or nil.
+.getMessage|[e]|The message of an exception, or nil.
+/|[x] [x y] [x y & more]|Divides the first by the rest; integers give an exact ratio.
+<|[x] [x y] [x y & more]|True when the numbers increase.
+<=|[x] [x y] [x y & more]|True when the numbers never decrease.
+=|[x] [x y] [x y & more]|True when the values are equal; collections compare by their items.
+==|[x] [x y] [x y & more]|True when the numbers are equal in value, whatever their type.
+>|[x] [x y] [x y & more]|True when the numbers decrease.
+>=|[x] [x y] [x y & more]|True when the numbers never increase.
+ArithmeticException.|[] [message]|Makes an ArithmeticException.
+AssertionError.|[] [message]|Makes an AssertionError.
+ClassCastException.|[] [message]|Makes a ClassCastException.
+Error.|[] [message]|Makes an Error.
+Exception.|[] [message] [message cause]|Makes an Exception.
+IllegalArgumentException.|[] [message] [message cause]|Makes an IllegalArgumentException.
+IllegalStateException.|[] [message] [message cause]|Makes an IllegalStateException.
+IndexOutOfBoundsException.|[] [message]|Makes an IndexOutOfBoundsException.
+NullPointerException.|[] [message]|Makes a NullPointerException.
+NumberFormatException.|[] [message]|Makes a NumberFormatException.
+RuntimeException.|[] [message] [message cause]|Makes a RuntimeException.
+Throwable.|[] [message] [message cause]|Makes a Throwable.
+UnsupportedOperationException.|[] [message]|Makes an UnsupportedOperationException.
+abs|[a]|The absolute value of a number.
+add-watch|[reference key fn]|Calls (fn key ref old new) after every change of an atom.
+alias|[alias namespace-sym]|Adds a short name for a namespace in the current one.
+all-ns|[]|Every namespace.
+alter-meta!|[ref f & args]|Changes the metadata of a var or atom to (apply f old-meta args).
+alter-var-root|[v f & args]|Changes a var's root to (apply f old-root args).
+ancestors|[tag] [h tag]|Every parent of tag in a hierarchy, directly or through others.
+any?|[x]|Always true.
+apply|[f args] [f x args] [f x y args] [f x y z args] [f a b c d & args]|Calls f with the leading arguments and the items of the last one.
+array-map|[] [& keyvals]|Makes a map that keeps its keys in insertion order.
+assoc|[map key val] [map key val & kvs]|A map with key set to val; on a vector, an index.
+assoc!|[coll key val] [coll key val & kvs]|assoc on a transient, in place.
+assoc-in|[m [k & ks] v]|Sets a value inside nested maps, making maps where needed.
+associative?|[coll]|True for maps and vectors.
+atom|[x] [x & options]|Makes an atom: a mutable reference read with deref and changed with swap! or reset!.
+bigint|[x]|Coerces x to a big integer.
+bit-and|[x y] [x y & more]|Bitwise and.
+bit-and-not|[x y] [x y & more]|Bitwise and, with the bits of the rest turned off.
+bit-clear|[x n]|x with bit n off.
+bit-flip|[x n]|x with bit n flipped.
+bit-not|[x]|Bitwise complement.
+bit-or|[x y] [x y & more]|Bitwise or.
+bit-set|[x n]|x with bit n on.
+bit-shift-left|[x n]|Shifts the bits of x left by n.
+bit-shift-right|[x n]|Shifts the bits of x right by n, keeping the sign.
+bit-test|[x n]|True when bit n of x is on.
+bit-xor|[x y] [x y & more]|Bitwise exclusive or.
+boolean|[x]|false for nil and false, else true.
+boolean?|[x]|True for true and false.
+bound-fn*|[f]|A fn that calls f with the dynamic bindings in force now.
+bound?|[& vars]|True when every var has a value.
+bounded-count|[n coll]|Counts coll, stopping at n.
+butlast|[coll]|Every item but the last, as a seq; nil if there are none.
+cat|[rf]|A transducer that concatenates the items of each input.
+char|[x]|The character with the code x.
+char?|[x]|True for a character.
+clojure-version|[]|The Clojure version that p'lisp follows, as a string.
+coll?|[x]|True for a collection.
+comp|[] [f] [f g] [f g & fs]|Composes fns: ((comp f g) x) is (f (g x)).
+comparator|[pred]|Turns a less-than predicate into a comparator for sort.
+compare|[x y]|Negative, zero or positive as x is less than, equal to or greater than y.
+compare-and-set!|[atom oldval newval]|Sets the atom to newval only if it holds oldval now; true if it did.
+complement|[f]|A fn that returns the opposite truth value of f.
+completing|[f] [f cf]|Adds a completion arity to a reducing fn, for transduce.
+concat|[] [x] [x y] [x y & zs]|A lazy seq of the items of each coll in turn.
+conj|[] [coll] [coll x] [coll x & xs]|Adds items where the collection adds fastest: a vector at the end, a list at the front.
+conj!|[] [coll] [coll x]|conj on a transient, in place.
+cons|[x seq]|A seq with x in front of seq.
+constantly|[x]|A fn that takes any arguments and returns x.
+contains?|[coll key]|True when the key is present (an index, for a vector).
+count|[coll]|The number of items.
+counted?|[coll]|True when count takes constant time.
+create-ns|[sym]|Finds or makes the namespace sym.
+cycle|[coll]|A lazy, endless repetition of the items of coll.
+dec|[x]|x minus one.
+dec'|[x]|x minus one, growing to a big integer instead of overflowing.
+dedupe|[] [coll]|Drops each item that equals the one before it; with no coll, a transducer.
+delay?|[x]|True for a delay.
+denominator|[r]|The denominator of a ratio.
+deref|[ref] [ref timeout-ms timeout-val]|The value inside an atom, volatile, delay or var (also written @ref).
+derive|[tag parent] [h tag parent]|Makes parent a parent of tag in a hierarchy.
+descendants|[tag] [h tag]|Every child of tag in a hierarchy, directly or through others.
+disj|[set] [set key] [set key & ks]|A set without the keys.
+disj!|[set] [set key] [set key & ks]|disj on a transient, in place.
+dissoc|[map] [map key] [map key & ks]|A map without the keys.
+dissoc!|[map key] [map key & ks]|dissoc on a transient, in place.
+distinct|[] [coll]|The items with repeats removed, lazily; with no coll, a transducer.
+distinct?|[x] [x y] [x y & more]|True when no two arguments are equal.
+doall|[coll] [n coll]|Realizes a lazy seq completely and returns it.
+dorun|[coll] [n coll]|Realizes a lazy seq for its side effects and returns nil.
+drop|[n] [n coll]|Every item after the first n, lazily.
+drop-last|[coll] [n coll]|Every item but the last n (one by default).
+drop-while|[pred] [pred coll]|The items from the first one for which pred is falsey.
+eduction|[xform* coll]|The items of coll through the transducers.
+empty|[coll]|An empty collection of the same kind, with the same metadata.
+empty?|[coll]|True when coll has no items.
+ensure-reduced|[x]|x wrapped in reduced, unless it already is.
+even?|[n]|True for an even integer.
+every-pred|[p] [p1 p2] [p1 p2 p3] [p1 p2 p3 & ps]|A predicate that is true when every given predicate is true of every argument.
+every?|[pred coll]|True when pred is true of every item.
+ex-cause|[ex]|The cause of an exception, or nil.
+ex-data|[ex]|The data map of an ex-info, or nil.
+ex-info|[msg map] [msg map cause]|Makes an exception that carries a map of data.
+ex-message|[ex]|The message of an exception.
+extenders|[protocol]|The types that implement a protocol.
+extends?|[protocol atype]|True when the type implements the protocol.
+false?|[x]|True only for false.
+ffirst|[x]|(first (first x)).
+filter|[pred] [pred coll]|The items for which pred is truthy, lazily; with no coll, a transducer.
+filterv|[pred coll]|The items for which pred is truthy, as a vector.
+find|[map key]|The map entry for key, or nil.
+find-keyword|[name] [ns name]|The keyword, if it exists.
+find-ns|[sym]|The namespace named sym, or nil.
+find-var|[sym]|The var a namespace-qualified symbol names, or nil.
+first|[coll]|The first item, or nil.
+flatten|[x]|The items of nested sequential collections as one flat lazy seq.
+flush|[]|Sends out any printed text still held back.
+fn?|[x]|True for a fn.
+fnext|[x]|(first (next x)).
+fnil|[f x] [f x y] [f x y z]|A fn that calls f with nil arguments replaced by defaults.
+force|[x]|The value of a delay, running it if needed; any other value as it is.
+format|[fmt & args]|A string from a format string, as Java's String.format.
+frequencies|[coll]|A map from each distinct item to how many times it appears.
+gensym|[] [prefix-string]|A new symbol with a unique name.
+get|[map key] [map key not-found]|The value for key, else not-found or nil.
+get-in|[m ks] [m ks not-found]|The value in nested maps at the path ks.
+get-method|[multifn dispatch-val]|The method a multimethod would use for a dispatch value.
+get-thread-bindings|[]|A map of each dynamic var bound now to its value.
+get-validator|[ref]|The validator fn of an atom, or nil.
+group-by|[f coll]|A map from each result of f to a vector of the items that gave it.
+halt-when|[pred] [pred retf]|A transducer that stops at the first input for which pred is true.
+hash-map|[] [& keyvals]|Makes a map.
+hash-set|[] [& keys]|Makes a set.
+ident?|[x]|True for a keyword or a symbol.
+identical?|[x y]|True when x and y are the same object.
+identity|[x]|Returns x.
+ifn?|[x]|True for anything that can be called: fns, keywords, maps, sets, vectors, vars.
+inc|[x]|x plus one.
+inc'|[x]|x plus one, growing to a big integer instead of overflowing.
+indexed?|[coll]|True when nth takes constant time.
+int|[x]|Coerces x to an integer.
+int?|[x]|True for a fixed-size integer.
+integer?|[n]|True for any integer, big ones too.
+interleave|[] [c1] [c1 c2] [c1 c2 & colls]|The first item of each coll, then the second of each, and so on, lazily.
+intern|[ns name] [ns name val]|Finds or makes the var name in ns, and sets its root if val is given.
+interpose|[sep] [sep coll]|The items with sep between them, lazily.
+into|[] [to] [to from] [to xform from]|Adds every item of from to to, optionally through a transducer.
+isa?|[child parent] [h child parent]|True when child equals parent or derives from it.
+iterate|[f x]|The lazy seq x, (f x), (f (f x)) and so on.
+iteration|[step & {:keys [somef vf kf initk]}]|A seq of the results of calling step again and again, as for paged APIs.
+juxt|[f] [f g] [f g h] [f g h & fs]|A fn that returns a vector of the results of each fn.
+keep|[f] [f coll]|The results of f that are not nil, lazily.
+keep-indexed|[f] [f coll]|The results of (f index item) that are not nil, lazily.
+key|[e]|The key of a map entry.
+keys|[map]|The keys of a map, as a seq.
+keyword|[name] [ns name]|The keyword with that name.
+keyword?|[x]|True for a keyword.
+last|[coll]|The last item, in linear time.
+list|[& items]|Makes a list.
+list*|[args] [a args] [a b args] [a b c args] [a b c d & more]|A seq of the leading items followed by the last argument's items.
+list?|[x]|True for a list.
+long|[x]|Coerces x to an integer.
+macroexpand|[form]|Expands the macro at the head of form until it is not a macro.
+macroexpand-1|[form]|Expands the macro at the head of form once.
+make-hierarchy|[]|A new, empty hierarchy for derive and isa?.
+map|[f] [f coll] [f c1 c2] [f c1 c2 c3] [f c1 c2 c3 & colls]|Calls f on each item (or on the items at each position of several colls), lazily; with no coll, a transducer.
+map-entry?|[x]|True for a map entry.
+map-indexed|[f] [f coll]|Calls (f index item) on each item, lazily.
+map?|[x]|True for a map.
+mapcat|[f] [f & colls]|Concatenates the results of map.
+mapv|[f coll] [f c1 c2] [f c1 c2 c3] [f c1 c2 c3 & colls]|As map, eager, into a vector.
+max|[x] [x y] [x y & more]|The largest number.
+max-key|[k x] [k x y] [k x y & more]|The argument for which (k x) is largest.
+memoize|[f]|A version of f that remembers its results for each set of arguments.
+merge|[& maps]|The maps combined; on the same key, the later map wins.
+merge-with|[f & maps]|The maps combined; on the same key, the values are combined with f.
+meta|[obj]|The metadata of a value or var, or nil.
+methods|[multifn]|The map of dispatch value to method of a multimethod.
+min|[x] [x y] [x y & more]|The smallest number.
+min-key|[k x] [k x y] [k x y & more]|The argument for which (k x) is smallest.
+mod|[num div]|The modulus: the result has the sign of div.
+name|[x]|The name part of a keyword or symbol, or a string as it is.
+namespace|[x]|The namespace part of a keyword or symbol, or nil.
+nat-int?|[x]|True for an integer of zero or more.
+neg-int?|[x]|True for an integer below zero.
+neg?|[num]|True for a number below zero.
+newline|[]|Prints a newline.
+next|[coll]|The items after the first, as a seq; nil if there are none.
+nfirst|[x]|(next (first x)).
+nil?|[x]|True only for nil.
+nnext|[x]|(next (next x)).
+not|[x]|true when x is falsey, else false.
+not-any?|[pred coll]|True when pred is true of no item.
+not-empty|[coll]|coll, or nil if it is empty.
+not-every?|[pred coll]|True when pred is false of some item.
+not=|[x] [x y] [x y & more]|(not (= ...)).
+ns-aliases|[ns]|The map of alias to namespace in ns.
+ns-interns|[ns]|The map of name to var for every var defined in ns.
+ns-map|[ns]|Every name ns can see, as a map to its var.
+ns-name|[ns]|The name of a namespace, as a symbol.
+ns-publics|[ns]|The map of name to var for the public vars of ns.
+ns-refers|[ns]|The map of name to var for the vars ns refers to.
+ns-resolve|[ns sym] [ns env sym]|The var sym names, as seen from ns.
+ns-unalias|[ns sym]|Removes an alias from ns.
+ns-unmap|[ns sym]|Removes a name from ns.
+nth|[coll index] [coll index not-found]|The item at index; throws if out of range unless not-found is given.
+nthnext|[coll n]|(next coll) n times.
+nthrest|[coll n]|(rest coll) n times.
+num|[x]|x, checked to be a number.
+number?|[x]|True for a number.
+numerator|[r]|The numerator of a ratio.
+odd?|[n]|True for an odd integer.
+parents|[tag] [h tag]|The direct parents of tag in a hierarchy.
+parse-boolean|[s]|true or false from "true" or "false", else nil.
+parse-long|[s]|The integer a string holds, else nil.
+partial|[f] [f arg1] [f arg1 arg2] [f arg1 arg2 arg3] [f arg1 arg2 arg3 & more]|f with its first arguments filled in.
+partition|[n coll] [n step coll] [n step pad coll]|Lists of n items, step apart; a short last group is dropped unless pad fills it.
+partition-all|[n] [n coll] [n step coll]|As partition, keeping a short last group.
+partition-by|[f] [f coll]|Splits coll into runs where f gives the same value.
+partitionv|[n coll] [n step coll] [n step pad coll]|As partition, with vectors.
+partitionv-all|[n] [n coll] [n step coll]|As partition-all, with vectors.
+peek|[coll]|The last item of a vector, or the first of a list.
+persistent!|[coll]|Ends a transient and returns the persistent collection.
+pop|[coll]|A vector without its last item, or a list without its first.
+pop!|[coll]|pop on a transient, in place.
+pos-int?|[x]|True for an integer above zero.
+pos?|[num]|True for a number above zero.
+pr|[] [x] [x & more]|Prints values so the reader can read them back.
+pr-str|[& xs]|pr to a string.
+prefer-method|[multifn dispatch-val-x dispatch-val-y]|Makes a multimethod prefer x over y when both match.
+prefers|[multifn]|The preference map of a multimethod.
+print|[& more]|Prints values for people: strings without quotes.
+print-str|[& xs]|print to a string.
+printf|[fmt & args]|Prints (format fmt args).
+println|[& more]|print, then a newline.
+println-str|[& xs]|println to a string.
+prn|[& more]|pr, then a newline.
+prn-str|[& xs]|prn to a string.
+qualified-ident?|[x]|True for a keyword or symbol with a namespace.
+qualified-keyword?|[x]|True for a keyword with a namespace.
+qualified-symbol?|[x]|True for a symbol with a namespace.
+quot|[num div]|The quotient of a division, rounded toward zero.
+rand|[] [n]|A random number from 0 up to 1 (or n).
+rand-int|[n]|A random integer from 0 up to n.
+rand-nth|[coll]|A random item.
+random-sample|[prob] [prob coll]|Each item kept with probability prob.
+range|[] [end] [start end] [start end step]|A lazy seq of numbers from start (0) up to end, by step (1); endless with no end.
+ratio?|[n]|True for a ratio.
+rational?|[n]|True for an integer or a ratio.
+rationalize|[num]|The exact ratio for a number.
+re-find|[re s] [m]|The first match of the regex in s.
+re-matches|[re s]|The match of the regex against all of s, or nil.
+re-pattern|[s]|A regex from a string.
+re-seq|[re s]|Every match of the regex in s, lazily.
+read-string|[s] [opts s]|The first form in a string, read but not evaluated.
+realized?|[x]|True when a delay or lazy seq has produced its value.
+record?|[x]|True for a record.
+reduce|[f coll] [f val coll]|Combines the items with f, from the left, starting from val or the first item.
+reduce-kv|[f init coll]|Reduces a map with (f acc key val).
+reduced|[x]|Wraps x so that reduce stops with it.
+reduced?|[x]|True for a value wrapped by reduced.
+reductions|[f coll] [f init coll]|The lazy seq of the steps of reduce.
+refer|[ns-sym & filters]|Makes the public vars of a namespace visible in the current one.
+rem|[num div]|The remainder of a division: the result has the sign of num.
+remove|[pred] [pred coll]|The items for which pred is falsey, lazily.
+remove-all-methods|[multifn]|Removes every method of a multimethod.
+remove-method|[multifn dispatch-val]|Removes one method of a multimethod.
+remove-ns|[sym]|Removes a namespace.
+remove-watch|[reference key]|Removes a watch from an atom.
+repeat|[x] [n x]|x again and again (n times, or endlessly), lazily.
+repeatedly|[f] [n f]|The results of calling f again and again, lazily.
+replace|[smap] [smap coll]|The items with those found as keys in smap replaced by their values.
+reset!|[atom newval]|Sets an atom to newval.
+reset-meta!|[ref meta-map]|Sets the metadata of a var or atom.
+reset-vals!|[atom newval]|Sets an atom and returns [old new].
+resolve|[sym] [env sym]|The var or built-in a symbol names here, or nil.
+rest|[coll]|The items after the first, as a seq; empty if there are none.
+reverse|[coll]|The items in reverse order.
+reversible?|[coll]|True when rseq works on coll.
+rseq|[rev]|The items of a vector in reverse, in constant time.
+run!|[proc coll]|Calls proc on each item for side effects; returns nil.
+satisfies?|[protocol x]|True when x's type implements the protocol.
+second|[x]|The second item.
+select-keys|[map keyseq]|A map with only the given keys.
+seq|[coll]|A seq of the items, or nil if there are none.
+seq?|[x]|True for a seq.
+seqable?|[x]|True when seq works on x.
+sequence|[coll] [xform coll] [xform coll & colls]|A seq of the items, optionally through a transducer.
+sequential?|[coll]|True for lists, vectors and seqs.
+set|[coll]|A set of the items.
+set-validator!|[ref validator-fn]|Sets a fn that every new value of an atom must pass.
+set?|[x]|True for a set.
+shuffle|[coll]|The items in random order, as a vector.
+simple-ident?|[x]|True for a keyword or symbol with no namespace.
+simple-keyword?|[x]|True for a keyword with no namespace.
+simple-symbol?|[x]|True for a symbol with no namespace.
+some|[pred coll]|The first truthy result of pred on the items, or nil.
+some-fn|[p] [p1 p2] [p1 p2 p3] [p1 p2 p3 & ps]|A predicate that returns the first truthy result of any given predicate on any argument.
+some?|[x]|True for anything but nil.
+sort|[coll] [comp coll]|The items in order, by compare or a comparator.
+sort-by|[keyfn coll] [keyfn comp coll]|The items in the order of (keyfn item).
+special-symbol?|[s]|True when s names a special form.
+split-at|[n coll]|[(take n coll) (drop n coll)].
+split-with|[pred coll]|[(take-while pred coll) (drop-while pred coll)].
+splitv-at|[n coll]|As split-at, the first part a vector.
+str|[] [x] [x & ys]|The values as text, joined; nil gives "".
+string?|[x]|True for a string.
+subs|[s start] [s start end]|Part of a string, from start up to end.
+subvec|[v start] [v start end]|Part of a vector, from start up to end.
+swap!|[atom f] [atom f x] [atom f x y] [atom f x y & args]|Sets an atom to (apply f old args) and returns the new value.
+swap-vals!|[atom f & args]|As swap!, returning [old new].
+symbol|[name] [ns name]|The symbol with that name.
+symbol?|[x]|True for a symbol.
+take|[n] [n coll]|The first n items, lazily.
+take-last|[n coll]|The last n items.
+take-nth|[n] [n coll]|Every nth item, from the first, lazily.
+take-while|[pred] [pred coll]|The items up to the first for which pred is falsey, lazily.
+the-ns|[x]|The namespace x names; throws if there is none.
+thread-bound?|[& vars]|True when every var has a binding in force now.
+throw|(throw expr)|Throws the exception expr evaluates to.
+trampoline|[f] [f & args]|Calls f, and keeps calling the result while it is a fn: mutual recursion without growing the stack.
+transduce|[xform f coll] [xform f init coll]|reduce, with the items going through a transducer first.
+transient|[coll]|A transient copy of a vector, map or set, for fast changes in place.
+tree-seq|[branch? children root]|The nodes of a tree, depth first, lazily.
+true?|[x]|True only for true.
+type|[x]|The type of x.
+underive|[tag parent] [h tag parent]|Removes a parent from tag in a hierarchy.
+unreduced|[x]|The value inside reduced, else x.
+unsigned-bit-shift-right|[x n]|Shifts the bits of x right by n, filling with zeros.
+update|[m k f] [m k f x] [m k f x y] [m k f x y z] [m k f x y z & more]|A map with the value at k replaced by (f old args).
+update-in|[m ks f & args]|update inside nested maps, at the path ks.
+update-keys|[m f]|A map with f applied to every key.
+update-vals|[m f]|A map with f applied to every value.
+val|[e]|The value of a map entry.
+vals|[map]|The values of a map, as a seq.
+var-get|[x]|The value of a var.
+var-set|[x val]|Sets the current binding of a var.
+var?|[v]|True for a var.
+vary-meta|[obj f & args]|obj with its metadata changed to (apply f meta args).
+vec|[coll]|A vector of the items.
+vector|[] [& args]|Makes a vector.
+vector?|[x]|True for a vector.
+volatile!|[val]|Makes a volatile: a fast mutable box, for one thread.
+volatile?|[x]|True for a volatile.
+vreset!|[vol newval]|Sets a volatile.
+vswap!|[vol f & args]|Sets a volatile to (apply f old args).
+with-bindings*|[binding-map f & args]|Calls f with the dynamic bindings of a map of var to value.
+with-redefs-fn|[binding-map func]|Calls func with the roots of vars changed, from a map of var to value, then puts them back.
+with-meta|[obj m]|obj with the metadata m.
+zero?|[num]|True for zero.
+zipmap|[keys vals]|A map from the keys to the values, in pairs.
+defrecord|[name [fields*] & opts+specs]|Defines a record type: a map with named fields that can implement protocols, with ->Name and map->Name constructors.
+deftype|[name [fields*] & opts+specs]|Defines a type with named fields that can implement protocols, and a ->Name constructor.
+reify|[& opts+specs]|Makes one object that implements protocols with the given methods.
+sorted-map|[& keyvals]|Makes a map that keeps its keys in sorted order.
+sorted-map-by|[comparator & keyvals]|Makes a map that keeps its keys in the order of a comparator.
+sorted-set|[& keys]|Makes a set that keeps its items in sorted order.
+sorted-set-by|[comparator & keys]|Makes a set that keeps its items in the order of a comparator.
+sorted?|[coll]|True for a sorted map or set.
+subseq|[sc test key] [sc start-test start-key end-test end-key]|The items of a sorted collection whose keys pass the tests (<, <=, > or >=), in order.
+rsubseq|[sc test key] [sc start-test start-key end-test end-key]|As subseq, in reverse order.
+*1||The value of the last expression at the REPL.
+*2||The value of the second-last expression at the REPL.
+*3||The value of the third-last expression at the REPL.
+*e||The last error at the REPL, as an exception.
+*repl*||True while code runs at the REPL.
+*print-length*||How many items of a collection the printer shows; nil for all.
+*print-level*||How many levels of nested collections the printer shows; nil for all.
+*print-namespace-maps*||When true, a map whose keys share a namespace prints as #:ns{...}.
+*ns*||The current namespace.
+clojure.repl/doc|[name]|Prints the arglists and docstring of a var, macro or special form.
+clojure.repl/find-doc|[re-string-or-pattern]|Prints the doc of every name whose name or docstring matches.
+clojure.repl/apropos|[str-or-pattern]|The names that contain a string or match a regex, as qualified symbols.
+clojure.repl/dir|[nsname]|Prints the public names of a namespace, sorted.
+clojure.repl/dir-fn|[ns]|The public names of a namespace, sorted, as symbols.
+clojure.repl/pst|[] [e-or-depth] [e depth]|Prints an exception (by default *e) and its causes.
+clojure.repl/source|[n]|Prints the source of a definition you made, when it was kept.
+clojure.repl/source-fn|[x]|The source of a definition as a string, or nil.
+clojure.set/difference|[s1] [s1 s2] [s1 s2 & sets]|The items of the first set that are in none of the others.
+clojure.set/index|[xrel ks]|A map from each combination of values at ks to the set of maps that have it.
+clojure.set/intersection|[s1] [s1 s2] [s1 s2 & sets]|The items in every set.
+clojure.set/join|[xrel yrel] [xrel yrel km]|Joins two sets of maps on their shared keys (or a key map).
+clojure.set/map-invert|[m]|A map with keys and values swapped.
+clojure.set/project|[xrel ks]|Each map of a set with only the keys ks.
+clojure.set/rename|[xrel kmap]|Each map of a set with keys renamed.
+clojure.set/rename-keys|[map kmap]|A map with keys renamed by kmap.
+clojure.set/select|[pred xset]|The items of a set for which pred is true.
+clojure.set/subset?|[set1 set2]|True when every item of set1 is in set2.
+clojure.set/superset?|[set1 set2]|True when every item of set2 is in set1.
+clojure.set/union|[] [s1] [s1 s2] [s1 s2 & sets]|The items of all the sets.
+clojure.string/blank?|[s]|True when s is nil, empty or only whitespace.
+clojure.string/capitalize|[s]|s with its first character upper case and the rest lower case.
+clojure.string/ends-with?|[s substr]|True when s ends with substr.
+clojure.string/escape|[s cmap]|s with each character found in cmap replaced by its value.
+clojure.string/includes?|[s substr]|True when s contains substr.
+clojure.string/index-of|[s value] [s value from-index]|The index of value in s, or nil.
+clojure.string/join|[coll] [separator coll]|The items as text, joined, with an optional separator.
+clojure.string/last-index-of|[s value] [s value from-index]|The last index of value in s, or nil.
+clojure.string/lower-case|[s]|s in lower case.
+clojure.string/re-quote-replacement|[replacement]|A replacement string with $ and \ taken literally.
+clojure.string/replace|[s match replacement]|s with every match replaced.
+clojure.string/replace-first|[s match replacement]|s with the first match replaced.
+clojure.string/reverse|[s]|s backwards.
+clojure.string/split|[s re] [s re limit]|s split at each match of the separator.
+clojure.string/split-lines|[s]|s split into lines.
+clojure.string/starts-with?|[s substr]|True when s starts with substr.
+clojure.string/trim|[s]|s without whitespace at both ends.
+clojure.string/trim-newline|[s]|s without newlines and returns at the end.
+clojure.string/triml|[s]|s without whitespace at the start.
+clojure.string/trimr|[s]|s without whitespace at the end.
+clojure.string/upper-case|[s]|s in upper case.
+clojure.walk/keywordize-keys|[m]|Every string key in nested maps turned into a keyword.
+clojure.walk/postwalk|[f form]|Walks a form depth first, calling f on each part after its children.
+clojure.walk/postwalk-replace|[smap form]|Replaces parts found as keys in smap, bottom up.
+clojure.walk/prewalk|[f form]|Walks a form, calling f on each part before its children.
+clojure.walk/prewalk-replace|[smap form]|Replaces parts found as keys in smap, top down.
+clojure.walk/stringify-keys|[m]|Every keyword key in nested maps turned into a string.
+clojure.walk/walk|[inner outer form]|Calls inner on each part of form, then outer on the result.
+calc/%|[x]|x percent: x divided by 100.
+calc/pow|[x y]|x to the power y, a whole number.
+calc/sq|[x]|x squared.
+calc/sqrt|[x]|The square root of x.

@@ -404,10 +404,8 @@ fn eval_data(form: &Form, env: &Env, locals: &Locals, depth: usize) -> Result<Va
             mem::check(s.len() + 16)?;
             Ok(Value::string(s))
         }
-        Form::Keyword(k) => {
-            mem::check(k.len() + 16)?;
-            Ok(Value::keyword(k))
-        }
+        // The form's own name: no copy, and none at all for a name in flash (CADR-0238).
+        Form::Keyword(k) => Ok(Value::keyword_text(k.clone())),
         Form::Map(pairs) => {
             let mut out: Vec<(Value, Value)> = Vec::new();
             mem::reserve_exact(&mut out, pairs.len())?;
@@ -879,7 +877,7 @@ mod tests {
             eval(&Form::Str("a".to_string().into()), &env),
             Ok(Value::string("a"))
         );
-        assert_eq!(eval(&kw("ns/a"), &env), Ok(Value::keyword("ns/a")));
+        assert_eq!(eval(&kw("ns/a"), &env), Ok(Value::keyword_static("ns/a")));
         let m = Form::Map(
             (vec![
                 (
@@ -891,8 +889,8 @@ mod tests {
             .into(),
         );
         let want = Value::map(vec![
-            (Value::keyword("a"), Value::Int(2)),
-            (Value::keyword("b"), Value::Int(3)),
+            (Value::keyword_static("a"), Value::Int(2)),
+            (Value::keyword_static("b"), Value::Int(3)),
         ])
         .unwrap();
         assert_eq!(eval(&m, &env), Ok(want));
@@ -913,7 +911,7 @@ mod tests {
         assert_eq!(eval(&call(Form::Map(vec![].into())), &env), Ok(Value::Nil));
         assert_eq!(eval(&call(Form::Set(vec![].into())), &env), Ok(Value::Nil));
         // Through `cx.call` too: a keyword with no argument is an error, not a lookup.
-        let k = Value::keyword("a");
+        let k = Value::keyword_static("a");
         assert!(Cx::new(&env).call(&k, &mut []).is_err());
         assert_eq!(
             Cx::new(&env).call(&Value::Int(1), &mut []),

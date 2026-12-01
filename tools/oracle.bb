@@ -15,8 +15,8 @@
 ;;   strings, characters (CADR-0069), hex integers, keywords (`:a`, `:ns/a`), symbols (`a`, `ns/a`), booleans, nil, quote `'`, `@x` (it
 ;;   reads as `(clojure.core/deref x)`) and `;` comments. Everything else calc-core rejects is
 ;;   rejected here too: other `#` dispatch, string
-;;   escapes other than \" \\ \n \t, `::` keywords, `^ ~` and backtick, radix and N-suffixed
-;;   integers, lowercase `e` exponents.
+;;   escapes other than \" \\ \n \t, `::` keywords, `^ ~` and backtick, radix integers, lowercase
+;;   `e` exponents. `N`-suffixed integers (`1N`) read in both, so they are compared.
 ;; * A call whose head resolves to clojure.string/split and whose separator is a string literal
 ;;   gets the separator rewritten to (re-pattern (java.util.regex.Pattern/quote sep)), so T18's
 ;;   cases compare like with like. The head is resolved in the current namespace when the form
@@ -28,7 +28,7 @@
 ;;   to drift.
 ;; * Printing (§17.2): a BigDecimal prints as stripTrailingZeros().toPlainString() (no M, no
 ;;   trailing zeros, no exponent) at any depth; an atom prints as #atom[<value>]; maps as
-;;   {k v, k v}; sets as #{a b}; everything else as pr-str.
+;;   {k v, k v} (a record as #user.R{k v}); sets as #{a b}; everything else as pr-str.
 ;; Cases that need calculator-only built-ins (% sq pow sqrt) or non-terminating decimal division
 ;; are marked `oracle = "divergence: <row>"` in the transcript; lab never sends them here.
 ;; The text checks, rewrites and printing live in tools/oracle_lib.clj (namespace oracle-lib,

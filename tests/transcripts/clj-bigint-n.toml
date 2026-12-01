@@ -1,0 +1,82 @@
+# Clojure's BigInt literal suffix `N`: the printer writes it for every BigInt, so the reader takes it back, and a
+# BigInt round-trips through EDN (LIB1-T5 finding). Every expected value was taken from `bb`.
+
+[[case]]
+name = "bigint-n-01"
+form = '''99999999999999999999999N'''
+expect = '''99999999999999999999999N'''
+
+[[case]]
+name = "bigint-n-02"
+form = '''2N'''
+expect = '''2N'''
+
+[[case]]
+name = "bigint-n-03"
+form = '''-5N'''
+expect = '''-5N'''
+
+[[case]]
+name = "bigint-n-04"
+form = '''+7N'''
+expect = '''7N'''
+
+[[case]]
+name = "bigint-n-05"
+form = '''[1N -0N 0N]'''
+expect = '''[1N 0N 0N]'''
+
+[[case]]
+name = "bigint-n-06"
+form = '''010N'''
+expect = '''8N'''
+
+[[case]]
+name = "bigint-n-07"
+form = '''[0x1FN -0x1FN 0x10N]'''
+expect = '''[31N -31N 16N]'''
+
+[[case]]
+name = "bigint-n-08"
+form = '''(+ 1N 1)'''
+expect = '''2N'''
+
+[[case]]
+name = "bigint-n-09"
+form = '''(= 2N 2)'''
+expect = '''true'''
+
+[[case]]
+name = "bigint-n-10"
+form = '''(* 99999999999999999999N 2)'''
+expect = '''199999999999999999998N'''
+
+[[case]]
+name = "bigint-n-11"
+form = '''(read-string (pr-str 12345678901234567890N))'''
+expect = '''12345678901234567890N'''
+
+[[case]]
+name = "bigint-n-12"
+form = '''(read-string "99999999999999999999999N")'''
+expect = '''99999999999999999999999N'''
+
+[[case]]
+name = "bigint-n-13"
+form = '''1.5N'''
+expect_error = "read"
+
+[[case]]
+name = "bigint-n-14"
+form = '''1/2N'''
+expect_error = "read"
+
+[[case]]
+name = "bigint-n-15"
+form = '''12Nx'''
+expect_error = "read"
+
+[[case]]
+name = "bigint-n-16"
+form = '''019N'''
+expect_error = "read"

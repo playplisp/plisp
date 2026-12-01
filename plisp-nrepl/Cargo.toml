@@ -1,0 +1,19 @@
+[package]
+name = "plisp-nrepl"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "The shared nREPL core of p'lisp: bencode, sessions, ops and CADR-0231's security over any transport (LIB1 nREPL)"
+
+# no_std + alloc: the same core runs in plisp-embed, plisp-cli and on the device (CADR-0224). It depends on no
+# p'lisp crate: each host implements `Evaluator` (S-507).
+[dependencies]
+# HMAC-SHA256, the constant-time compare and key wiping of CADR-0231 (S-512).
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+subtle = { version = "2", default-features = false }
+zeroize = { version = "1", default-features = false }
+
+[dev-dependencies]
+# LIB1-N1's property test (decode of encode is the identity).
+proptest = "1"

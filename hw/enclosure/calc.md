@@ -31,7 +31,7 @@ board outline, key grid and wheel position.
 |---|---|
 | Two wheels | Level with the middle of the screen and 2.4 mm behind the middle of the thickness; the stock dial. The bottom wall is open above the slot so that the board drops in, and a flap of the top shell closes it |
 | Side ridges | Four grip bars on each side above the wheel, 2.1 apart, over the whole flat of the side: 0.8 mm proud at the split, about 0.55 at the ends, with pointed ends so they print face down and leave the mould (the maintainer, 2026-11-28: the fading 0.45 mm ridges were "insubstantial") |
-| USB-C | Centre of the top wall, in width and in thickness, with a 0.5 mm recess for the plug. The port is modelled from GCT's USB4505 drawing |
+| USB-C | Centre of the top wall, in width and in thickness, with a 0.5 mm recess for the plug. The port is modelled from the HCTL HC-TYPE-C-16P-CB0.8 (board rev 3; the GCT USB4505's shell, 0.8 into the board, not 1.0) |
 | Speaker | Four corners (it is stuck down) and a grille, for a 30 x 20 x 3 mm placeholder |
 | Key tops | The simulator's wide flat keys: 14.3 x 12.2 mm, and 11.6 x 9.1 mm in the top row. Two symbols on a key: the key's own, and its SHIFT meaning in gold above it, 0.6 mm inlays for a two-colour print; the moulded keys are pad-printed instead. A flange keeps them in. Drawn for a mould (2026-11-28): 1.1 degrees on every side, hollow from below (1.2 mm walls), a tube stem onto the plunger, a relief over the screen's cable on the top row's middle two keys |
 
@@ -108,8 +108,7 @@ not known before a part is in hand.
 | Above the board: the Sharp module on its 1.3 mm frame (1.64) and 0.46 of air; the switch (XKB TS-1187A-B-A-B, 1.5, cover 0.9) and a key at full travel fit under it with 0.85 mm to spare, so the keys reach down that 0.85 mm (2026-11-28) | 3.4 | 5.5 |
 | Front | 1.4 | 1.6 |
 
-USB-C is 0.02 mm from the middle. The USB4505 drawing recommends a 0.8 mm board: ask GCT or the
-assembler about 1.2. The switch: 1.5 tall, cover 0.9 (XKB's drawing); assumed: travel (0.25), the panel
+USB-C is 0.2 mm behind the middle (rev 3's port sits 0.8 into the board) until the rev 3 shell sets the stack again. The switch: 1.5 tall, cover 0.9 (XKB's drawing); assumed: travel (0.25), the panel
 (the Sharp module, 1.64 thick on a 1.3 mm frame, so 0.46 under the front plate), the speaker (3.0). **The cell:** 500 mAh (the maintainer, 2026-11-24). Type 423040, 40 x 30 x 4.2 mm, 530 mAh typical, 500
 minimum (a maker's listing, AS-423040; not a chosen part), is modelled. The 503035 (35 x 30 x 5.0)
 would leave 0.6 to spare.
@@ -144,3 +143,10 @@ black bezel, the key grid, colours and legends, at 85 mm for the 504 pt body. Th
 
 A wide key on one small switch may tilt when it is pressed at its edge: look at it in the test print.
 The board becomes 80 x 111.4 with the new key positions: stage 4.
+
+## Opening it: the board is the reveal (the maintainer, 2026-12-01)
+
+"For Adafruit and SparkFun there's ideally the magic of unscrewing the case and pulling out the beautiful board." The
+moulded shell, like the printed one, opens with ordinary screws (the four M2 x 10 from the back): no glue, no one-way
+snaps, no welded or heat-staked joint. With the screws out, the halves part and the board lifts out whole, with nothing
+to cut or pry. A change that makes the shell harder to open, or the board harder to lift out, needs his yes.

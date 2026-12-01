@@ -37,6 +37,11 @@ CI runs it on every PR that touches calc-linux (`.github/workflows/rig-image.yml
 4. Add a third partition, ext4, labelled `PLISPLOGS`. It holds the logs, the station key and the
    firmware images (`images/F.uf2`). The root partition is read-only and is never written. Without
    `PLISPLOGS` the station stops and says so, so that it never makes a new key at each boot.
+   Write the station's role in it, once: a file `role` that holds `S1`, `S2`, `S3` or `parts`
+   (for example `echo S1 > role` at the partition's root). Every rig runs the same image, so there
+   is no default role. With no `role` file, or a wrong value, the station stops and says so on the
+   screen. Later the test head will report its station at boot (see "Not yet"), so a spare CM5
+   can go into any station; until then a CM5 moved to another station needs its `role` file changed.
 5. For the fastest boot, set the CM5's bootloader to boot from eMMC only (`BOOT_ORDER=0xf1`) with
    no boot UART, using `rpi-eeprom-config` once.
 6. Time it: a stopwatch from power-on to the station screen. `plisp-rig: first frame at <s> s`
@@ -52,3 +57,11 @@ under 0.5 s to the first frame.
 - The USB gadget service (`plisp-rig gadget`) started from `inittab`.
 - WS-FK's real station apps and `pins.edn`. The image carries the S3 double for now
   (`PLISP_RIG_APP` and `PLISP_RIG_VAR` choose another app).
+- The station role from the test head: the head keeps its role in its own flash, set over USB at
+  commissioning (so a head can move between S1 and S2, unlike a fitted resistor), and the rig reads
+  it at boot. Then the `role` file on PLISPLOGS goes away.
+- Updates without `rpiboot`: a new image on the USB stick, with its `SHA256SUMS` (and later a
+  signature), checked and written by the start script, so the factory never runs `rpiboot` or swaps
+  the spare CM5. Today an update is a full `rpiboot` reflash, or the spare CM5.
+- A stand-in rig on a Pi 3 or a Pi Zero 2 W, the same image built for those boards, for the bench
+  while the CM5s wait: `docs/workstreams/WS-RT/rig-image-pi3-zero2.md` (planned design, not built).

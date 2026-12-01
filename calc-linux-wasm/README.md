@@ -12,5 +12,10 @@ Test: `cargo test -p calc-linux-wasm` (a good unit passes with no cheer drawn; f
 
 - **Public build:** the host tells the app it is public (`serve_host("S3", true)`), and the app shows plain PASS, without the line's cheers.
 - **Files:** in memory (`calc_linux::vfs`, WS-RT-20), on every target; a reload starts a fresh line.
+- **Other stations (WS-CL-30):** `loadRig(url, { station, appVar, source })` runs another app as S1, S2 or
+  S3, with that station's codes (`serve_codes(BUILT_IN, station)`); `rig.start(app)` switches the same
+  instance, `rig.start()` goes back to the built-in S3 double, and `restart()` repeats the last start.
+  `STATIONS` lists the stations. Underneath: `rig_alloc(len)` and `rig_new_app(len)` with
+  `station\napp-var\nsource`; 3 means not that shape or another station.
 - **Test the wasm build:** `node calc-linux-wasm/test-wasm.mjs <the .wasm>` (a pass lights green, a flash fault red).
 - **The app** is calc-linux's S3 double until WS-FK's own S3 app lands.

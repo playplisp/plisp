@@ -5,6 +5,8 @@
 //!
 //! The calls: `rig_new`, `rig_step(ms)`, `rig_press(button)`, `rig_plant_fault(code)`, and
 //! `rig_frame()` (RGBA pixels of the screen with the lamp strip, `rig_frame_w` × `rig_frame_h`).
+//! `rig_alloc(len)` and `rig_new_app(len)` start the rig with another station's app instead of the
+//! built-in S3 double (WS-CL-30): the page writes `station\napp-var\nsource` (UTF-8) into the buffer.
 //!
 //! **Public build:** the S3 app draws the line's private cheers (加油! and the others) under each PASS.
 //! They are the line's, not the site's (2026-11-29). The host serves the app's read-only file `host` with
@@ -64,6 +66,18 @@ pub struct Rig {
 impl Rig {
     /// A rig with a good unit seated, the arm down and every pogo pin touching; its files in memory.
     pub fn new() -> std::io::Result<Rig> {
+        Rig::with_app("S3", APP_VAR, APP)
+    }
+
+    /// The same rig running `app` (its `app_var` names the app map) as station `S1`, `S2` or `S3`,
+    /// with that station's codes and the public `host` file. Any other station is an error.
+    pub fn with_app(station: &str, app_var: &str, app: &str) -> std::io::Result<Rig> {
+        let id = match station {
+            "S1" => "rig/s1",
+            "S2" => "rig/s2",
+            "S3" => "rig/s3",
+            _ => return Err(std::io::Error::other(format!("no station {station}"))),
+        };
         let pins = RigPins::default();
         let mut lines = FakeLines::default();
         for l in [pins.seated, pins.arm].iter().chain(&pins.pogo) {
@@ -78,9 +92,11 @@ impl Rig {
         let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
         let root = fs.root(std::path::PathBuf::from("/rig"));
         let mut host = Host::on(fs, Box::new(unit.clone()), Box::new(unit.clone()), root, key);
-        host.serve_host("S3", true); // a public build: no cheers
+        host.serve_codes(calc_linux::codes::BUILT_IN, station)
+            .map_err(std::io::Error::other)?;
+        host.serve_host(station, true); // a public build: no cheers
         svc.host = Some(host);
-        let st = Station::start(source("rig/s3", "S3", vec![APP.to_string()], APP_VAR), svc);
+        let st = Station::start(source(id, station, vec![app.to_string()], app_var), svc);
         let mut rig = Rig { st, unit, hands: false, pixels: Vec::new(), w: 0, h: 0 };
         rig.step(3 * TICK_MS);
         Ok(rig)
@@ -204,6 +220,48 @@ pub extern "C" fn rig_new() -> u32 {
     }
 }
 
+thread_local! {
+    static BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A buffer of `len` bytes for `rig_new_app`'s text; the pointer is valid until the next call.
+#[unsafe(no_mangle)]
+pub extern "C" fn rig_alloc(len: u32) -> *mut u8 {
+    BUF.with(|b| {
+        let mut b = b.borrow_mut();
+        b.clear();
+        b.resize(len as usize, 0);
+        b.as_mut_ptr()
+    })
+}
+
+/// Start (or restart) the rig with the app in `rig_alloc`'s buffer: the first `len` bytes are
+/// `station\napp-var\nsource`. As `rig_new`, and 3: not that shape, or a station other than S1, S2, S3.
+#[unsafe(no_mangle)]
+pub extern "C" fn rig_new_app(len: u32) -> u32 {
+    let text = BUF.with(|b| {
+        let b = b.borrow();
+        std::str::from_utf8(&b[..(len as usize).min(b.len())]).map(str::to_string)
+    });
+    let Ok(text) = text else { return 3 };
+    let mut parts = text.splitn(3, '\n');
+    let (Some(station), Some(var), Some(src)) = (parts.next(), parts.next(), parts.next()) else {
+        return 3;
+    };
+    let (station, var) = (station.trim(), var.trim());
+    if !matches!(station, "S1" | "S2" | "S3") || var.is_empty() {
+        return 3;
+    }
+    match Rig::with_app(station, var, src) {
+        Ok(r) if r.error().is_empty() => {
+            RIG.with(|g| *g.borrow_mut() = Some(r));
+            0
+        }
+        Ok(_) => 2,
+        Err(_) => 1,
+    }
+}
+
 fn with<T>(f: impl FnOnce(&mut Rig) -> T, none: T) -> T {
     RIG.with(|g| g.borrow_mut().as_mut().map(f).unwrap_or(none))
 }
@@ -300,5 +358,31 @@ mod tests {
         rig_step(2_000);
         assert!(!rig_frame().is_null());
         assert_eq!((rig_frame_w(), rig_frame_h()), ((frame::W + 24) as u32, frame::H as u32));
+    }
+
+    fn new_app(text: &str) -> u32 {
+        let b = text.as_bytes();
+        let p = rig_alloc(b.len() as u32);
+        unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len()) };
+        rig_new_app(b.len() as u32)
+    }
+
+    #[test]
+    fn another_stations_app_runs_with_that_stations_codes() {
+        // The S3 double as "S1": it starts, gets S1's codes (no U3- codes), and stays public.
+        assert_eq!(new_app(&format!("S1\n{APP_VAR}\n{APP}")), 0);
+        RIG.with(|g| {
+            let g = g.borrow();
+            let r = g.as_ref().unwrap();
+            assert_eq!(r.error(), "");
+            let codes = r.st.svc.host.as_ref().unwrap().data["codes"].clone();
+            let codes = String::from_utf8(codes).unwrap();
+            assert!(codes.contains("X0-02") && !codes.contains("U3-03"), "S1's codes: {codes}");
+        });
+        assert_eq!(new_app(&format!("parts\n{APP_VAR}\n{APP}")), 3);
+        assert_eq!(new_app(&format!("S9\n{APP_VAR}\n{APP}")), 3);
+        assert_eq!(new_app("S1\nno-source"), 3);
+        assert_eq!(new_app(&format!("S2\n{APP_VAR}\n(ns broken")), 2);
+        assert_eq!(rig_new(), 0, "rig_new still starts the S3 double");
     }
 }

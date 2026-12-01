@@ -85,6 +85,11 @@ impl Text {
         }
     }
 
+    /// The same text object: the same static, or the same `Rc` (`identical?`).
+    pub fn ptr_eq(&self, o: &Text) -> bool {
+        self.ptr == o.ptr && self.len == o.len
+    }
+
     /// True if the text is a `static` (a code image).
     pub fn is_static(&self) -> bool {
         self.len & STATIC != 0
@@ -540,9 +545,9 @@ pub enum Value {
     /// A string (UTF-8). Build with `Value::string`. Depth 0. CONTRACTS §17.1.
     Str(Gc<str>),
     /// A keyword: the full name without the colon (`:a` → `"a"`, `:ns/a` → `"ns/a"`). Depth 0.
-    Keyword(Gc<str>),
+    Keyword(Text),
     /// A symbol as data (from `quote` or `symbol`): `"a"`, `"ns/a"`. Depth 0.
-    Symbol(Gc<str>),
+    Symbol(Text),
     /// A map: entries in insertion order, keys unique by `equiv` (S-005). Build with `Value::map`.
     Map(Gc<MapData>),
     /// A set: items in insertion order, unique by `equiv`. Build with `Value::set`.
@@ -570,6 +575,20 @@ pub enum Obj {
     /// A chunk of a chunked seq (CADR-0175). Only ever the `coll` of an `At` cell: no program
     /// sees it as a value.
     Chunk(Chunk),
+    /// What `deftype` and `reify` make (CADR-0172 part 3).
+    Inst(Inst),
+}
+
+/// A `deftype` or `reify` value (CADR-0172 part 3): identity equality, fields seen only inside
+/// its methods.
+#[derive(Debug)]
+pub struct Inst {
+    pub tag: Gc<TypeTag>,
+    /// The field values, in the order of `tag.fields`.
+    pub fields: Vec<Value>,
+    /// For `reify`, a map from a protocol's var to its method map; nil for `deftype`, whose
+    /// methods are in the protocols' `:impls`.
+    pub impls: Value,
 }
 
 /// The most items in one chunk, as Clojure's chunked seqs.
@@ -669,10 +688,33 @@ fn copy_vec<T: Clone>(v: &[T]) -> Result<Vec<T>> {
 pub struct MapData {
     entries: Vec<(Value, Value)>,
     depth: usize,
-    /// The metadata (CADR-0167), `None` for none.
-    meta: Meta,
+    /// The metadata (CADR-0167) and the record type (CADR-0172), `None` for neither.
+    extra: Option<Gc<MapExtra>>,
     /// Where each key is, past 8 entries (CADR-0175).
     index: Option<Box<Index>>,
+}
+
+/// The name and fields of a record or a type (CADR-0172 parts 2 and 3), one per `defrecord`,
+/// `deftype` or `reify` call, shared by every value it makes.
+#[derive(Debug)]
+pub struct TypeTag {
+    /// The full name, `user.R`: what `type` gives and protocols dispatch on.
+    pub name: Gc<str>,
+    /// The declared fields, as keywords, in order.
+    pub fields: Vec<Value>,
+}
+
+/// What a map's one side slot holds (CADR-0172 decision 6): the metadata, and the record type
+/// for a record. Made only for a map with either, so a plain map costs no more bytes.
+#[derive(Debug)]
+struct MapExtra {
+    meta: Meta,
+    tag: Option<Gc<TypeTag>>,
+}
+
+/// The side slot for `meta` and `tag`, or `None` when both are `None`.
+fn map_extra(meta: Meta, tag: Option<Gc<TypeTag>>) -> Option<Gc<MapExtra>> {
+    if meta.is_none() && tag.is_none() { None } else { Some(Gc::new(MapExtra { meta, tag })) }
 }
 
 impl MapData {
@@ -681,9 +723,22 @@ impl MapData {
         &self.entries
     }
 
+    /// The metadata (CADR-0167), `None` for none.
+    fn meta(&self) -> &Meta {
+        match &self.extra {
+            Some(x) => &x.meta,
+            None => &None,
+        }
+    }
+
+    /// The record type (CADR-0172), `None` for a plain map.
+    pub fn tag(&self) -> Option<&Gc<TypeTag>> {
+        self.extra.as_ref().and_then(|x| x.tag.as_ref())
+    }
+
     /// An empty map with room for `n` entries, to build with `push` and `into_value`.
     pub(crate) fn with_capacity(n: usize) -> Result<MapData> {
-        Ok(MapData { entries: crate::mem::with_capacity(n)?, depth: 1, meta: None, index: None })
+        Ok(MapData { entries: crate::mem::with_capacity(n)?, depth: 1, extra: None, index: None })
     }
 
     /// The map value. Its depth is already checked by `push`.
@@ -697,6 +752,39 @@ impl MapData {
         hashidx::find(self.index.as_deref(), &self.entries[..], key, step)
     }
 
+    /// The comparator of a sorted map (`nil` is `compare`), or `None` for any other map.
+    pub(crate) fn comparator(&self) -> Option<&Value> {
+        Index::comparator(self.index.as_deref())
+    }
+
+    /// An empty sorted map, ordered by `cmp` (`nil`: `compare`). Its entries stay in key order:
+    /// `corelib::sorted` finds a key and its place by binary search.
+    pub(crate) fn sorted(cmp: Value) -> Result<MapData> {
+        Ok(MapData { entries: Vec::new(), depth: 1, extra: None, index: Index::sorted(cmp)? })
+    }
+
+    /// An empty map of the same kind as this one: sorted by the same comparator, or not.
+    pub(crate) fn empty_like(&self) -> Result<MapData> {
+        match self.comparator() {
+            Some(c) => MapData::sorted(c.clone()),
+            None => MapData::with_capacity(0),
+        }
+    }
+
+    /// Add an entry whose key is new at position `i`: the end of a map that is not sorted, the
+    /// key's place in a sorted one.
+    pub(crate) fn insert(&mut self, i: usize, k: Value, v: Value) -> Result<()> {
+        if i >= self.entries.len() {
+            return self.push(k, v);
+        }
+        debug_assert!(self.comparator().is_some());
+        let d = fits_in(&k)?.max(fits_in(&v)?);
+        room(&mut self.entries)?;
+        self.entries.insert(i, (k, v));
+        self.depth = self.depth.max(d);
+        Ok(())
+    }
+
     /// A copy with room for `extra` more entries, its room reserved through `mem` first.
     pub(crate) fn copy_with_room(&self, extra: usize) -> Result<MapData> {
         let mut entries = crate::mem::with_capacity(self.entries.len().saturating_add(extra))?;
@@ -704,7 +792,7 @@ impl MapData {
         Ok(MapData {
             entries,
             depth: self.depth,
-            meta: self.meta.clone(),
+            extra: self.extra.clone(),
             index: self.index.as_ref().map(|t| t.copy()).transpose()?,
         })
     }
@@ -713,7 +801,7 @@ impl MapData {
         Ok(MapData {
             entries: copy_vec(&self.entries)?,
             depth: self.depth,
-            meta: self.meta.clone(),
+            extra: self.extra.clone(),
             index: self.index.as_ref().map(|t| t.copy()).transpose()?,
         })
     }
@@ -726,7 +814,7 @@ impl MapData {
             self.depth = d;
         } else if 1 + old.depth() == self.depth {
             let deepest = self.entries.iter().map(|(k, v)| k.depth().max(v.depth())).max();
-            self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(&self.meta));
+            self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(self.meta()));
         }
         Ok(())
     }
@@ -745,7 +833,7 @@ impl MapData {
             self.depth = d;
         } else if 1 + was == self.depth {
             let deepest = self.entries.iter().map(|(k, v)| k.depth().max(v.depth())).max();
-            self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(&self.meta));
+            self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(self.meta()));
         }
         Ok(())
     }
@@ -770,7 +858,7 @@ impl MapData {
         Index::removed(&mut self.index, self.entries.len(), i);
         if 1 + k.depth().max(v.depth()) == self.depth {
             let deepest = self.entries.iter().map(|(k, v)| k.depth().max(v.depth())).max();
-            self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(&self.meta));
+            self.depth = (1 + deepest.unwrap_or(0)).max(meta_depth(self.meta()));
         }
     }
 }
@@ -805,6 +893,37 @@ impl SetData {
     /// The position of `item` (prepared: realised), through the index when there is one.
     pub(crate) fn find(&self, item: &Value, step: &mut dyn FnMut() -> Result<()>) -> Result<Option<usize>> {
         hashidx::find(self.index.as_deref(), &self.items[..], item, step)
+    }
+
+    /// The comparator of a sorted set (`nil` is `compare`), or `None` for any other set.
+    pub(crate) fn comparator(&self) -> Option<&Value> {
+        Index::comparator(self.index.as_deref())
+    }
+
+    /// An empty sorted set, ordered by `cmp` (`nil`: `compare`).
+    pub(crate) fn sorted(cmp: Value) -> Result<SetData> {
+        Ok(SetData { items: Vec::new(), depth: 1, meta: None, index: Index::sorted(cmp)? })
+    }
+
+    /// An empty set of the same kind as this one.
+    pub(crate) fn empty_like(&self) -> Result<SetData> {
+        match self.comparator() {
+            Some(c) => SetData::sorted(c.clone()),
+            None => SetData::with_capacity(0),
+        }
+    }
+
+    /// Add an item that is new at position `i` (as `MapData::insert`).
+    pub(crate) fn insert(&mut self, i: usize, v: Value) -> Result<()> {
+        if i >= self.items.len() {
+            return self.push(v);
+        }
+        debug_assert!(self.comparator().is_some());
+        let d = fits_in(&v)?;
+        room(&mut self.items)?;
+        self.items.insert(i, v);
+        self.depth = self.depth.max(d);
+        Ok(())
     }
 
     /// A copy with room for `extra` more items.
@@ -1114,7 +1233,11 @@ fn take_child(v: &mut Value) -> Option<Value> {
         }
         Value::Map(rc) => {
             let m = Gc::get_mut(rc)?;
-            map_take(&mut m.entries).or_else(|| m.meta.take().map(Value::Map))
+            map_take(&mut m.entries).or_else(|| {
+                // A shared side slot only drops a count; one nothing else holds gives its meta.
+                let x = m.extra.take()?;
+                Gc::try_unwrap(x).ok()?.meta.map(Value::Map)
+            })
         }
         Value::Lazy(rc) => lazy_take(Gc::get_mut(rc)?.cell.get_mut()),
         Value::Fn(rc) => {
@@ -1127,6 +1250,8 @@ fn take_child(v: &mut Value) -> Option<Value> {
             Obj::Place(pl) => take_slot(pl.slot.get_mut()),
             // `rest` first, so the hole is always `rest` (`fill_hole`).
             Obj::Chunk(c) => take_slot(&mut c.rest).or_else(|| c.items.pop()),
+            // As a chunk: `impls` first, so the hole is always `impls`.
+            Obj::Inst(i) => take_slot(&mut i.impls).or_else(|| i.fields.pop()),
         },
         _ => None,
     }
@@ -1142,7 +1267,7 @@ fn exhausted(v: &mut Value) -> bool {
             Gc::get_mut(rc).is_none_or(|s| s.items.is_empty() && s.meta.is_none())
         }
         Value::Set(rc) => Gc::get_mut(rc).is_none_or(|s| s.items.is_empty() && s.meta.is_none()),
-        Value::Map(rc) => Gc::get_mut(rc).is_none_or(|m| m.entries.is_empty() && m.meta.is_none()),
+        Value::Map(rc) => Gc::get_mut(rc).is_none_or(|m| m.entries.is_empty() && m.extra.is_none()),
         Value::Lazy(rc) => Gc::get_mut(rc).is_none_or(|l| lazy_empty(l.cell.get_mut())),
         // After a binding was taken the hole stays in its frame even when `fn_exhausted` says
         // true, so a closure that still holds its metadata can take the stack there.
@@ -1151,6 +1276,7 @@ fn exhausted(v: &mut Value) -> bool {
             Some(Obj::Ex(e)) => matches!((&e.data, &e.cause), (Value::Nil, Value::Nil)),
             Some(Obj::Place(pl)) => matches!(pl.slot.get_mut(), Value::Nil),
             Some(Obj::Chunk(c)) => c.items.is_empty() && matches!(c.rest, Value::Nil),
+            Some(Obj::Inst(i)) => i.fields.is_empty() && matches!(i.impls, Value::Nil),
             _ => true,
         },
         _ => true,
@@ -1210,6 +1336,7 @@ fn fill_hole(v: &mut Value, p: Value) -> core::result::Result<(), Value> {
             Some(Obj::Ex(e)) => put(&mut e.data, p),
             Some(Obj::Place(pl)) => put(pl.slot.get_mut(), p),
             Some(Obj::Chunk(c)) => put(&mut c.rest, p),
+            Some(Obj::Inst(i)) => put(&mut i.impls, p),
             _ => Err(p),
         },
         _ => Err(p),
@@ -1591,7 +1718,7 @@ impl Value {
     pub fn meta(&self) -> Option<&Gc<MapData>> {
         match self {
             Value::List(s) | Value::Vector(s) => s.meta.as_ref(),
-            Value::Map(m) => m.meta.as_ref(),
+            Value::Map(m) => m.meta().as_ref(),
             Value::Set(s) => s.meta.as_ref(),
             Value::Fn(c) => c.meta.as_ref(),
             _ => None,
@@ -1624,7 +1751,7 @@ impl Value {
             Value::Vector(s) => shell(s, Seq::copy, |t| t.set_meta(meta, md)).map(Value::Vector),
             Value::Map(m) => shell(m, MapData::copy, |t| {
                 t.depth = t.depth.max(md);
-                t.meta = meta;
+                t.extra = map_extra(meta, t.tag().cloned());
             })
             .map(Value::Map),
             Value::Set(m) => shell(m, SetData::copy, |t| {
@@ -1640,6 +1767,38 @@ impl Value {
             _ => return None,
         };
         Some(r)
+    }
+
+    /// The record type of a record, or the type of a `deftype` or `reify` value (CADR-0172).
+    pub fn tag(&self) -> Option<&Gc<TypeTag>> {
+        match self {
+            Value::Map(m) => m.tag(),
+            Value::Obj(o) => match &**o {
+                Obj::Inst(i) => Some(&i.tag),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// A map with `tag` as its record type (`None`: a plain map), keeping its metadata, in place
+    /// when nothing else holds it. Any other value is returned as it is.
+    pub fn with_tag(self, tag: Option<Gc<TypeTag>>) -> Result<Value> {
+        if tag.is_none() && self.tag().is_none() {
+            return Ok(self);
+        }
+        match self {
+            Value::Map(mut g) => {
+                if Gc::get_mut(&mut g).is_none() {
+                    g = Gc::new(g.copy()?);
+                }
+                if let Some(t) = Gc::get_mut(&mut g) {
+                    t.extra = map_extra(t.meta().clone(), tag);
+                }
+                Ok(Value::Map(g))
+            }
+            v => Ok(v),
+        }
     }
 
     fn seq(items: Vec<Value>) -> Result<Gc<Seq>> {
@@ -1672,12 +1831,42 @@ impl Value {
 
     /// A keyword from its full name without the colon (`"a"`, `"ns/a"`).
     pub fn keyword(full: &str) -> Value {
-        Value::Keyword(Gc::from(full))
+        Value::Keyword(Text::from_rc(Gc::from(full)))
+    }
+
+    /// A keyword whose name is already a `Text`: a static one (a code image, a core table) costs
+    /// no heap (CADR-0238).
+    /// The text of a string, keyword or symbol.
+    pub fn name_str(&self) -> Option<&str> {
+        match self {
+            Value::Str(s) => Some(s),
+            Value::Keyword(s) | Value::Symbol(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// A keyword named in Rust source: the name stays in flash (CADR-0238).
+    pub const fn keyword_static(full: &'static str) -> Value {
+        Value::Keyword(Text::from_static(full))
+    }
+
+    /// A symbol named in Rust source: the name stays in flash (CADR-0238).
+    pub const fn symbol_static(full: &'static str) -> Value {
+        Value::Symbol(Text::from_static(full))
+    }
+
+    pub fn keyword_text(full: Text) -> Value {
+        Value::Keyword(full)
     }
 
     /// A symbol as data from its full name (`"a"`, `"ns/a"`).
     pub fn symbol(full: &str) -> Value {
-        Value::Symbol(Gc::from(full))
+        Value::Symbol(Text::from_rc(Gc::from(full)))
+    }
+
+    /// A symbol whose name is already a `Text` (no heap if it is static, CADR-0238).
+    pub fn symbol_text(full: Text) -> Value {
+        Value::Symbol(full)
     }
 
     /// A map value, entries in the given (insertion) order. Keys must already be unique by
@@ -1696,7 +1885,7 @@ impl Value {
         Ok(Value::Map(Gc::new(MapData {
             entries,
             depth: 1 + deepest,
-            meta: None,
+            extra: None,
             index,
         })))
     }
@@ -2074,7 +2263,8 @@ impl PartialEq for Value {
             (Ratio(a), Ratio(b)) => a == b,
             (Decimal(a), Decimal(b)) => a == b,
             (Atom(a), Atom(b)) | (Transient(a), Transient(b)) => Gc::ptr_eq(a, b),
-            (Str(a), Str(b)) | (Keyword(a), Keyword(b)) | (Symbol(a), Symbol(b)) => a == b,
+            (Str(a), Str(b)) => a == b,
+            (Keyword(a), Keyword(b)) | (Symbol(a), Symbol(b)) => a == b,
             (Map(a), Map(b)) => Gc::ptr_eq(a, b) || a.entries == b.entries,
             (Set(a), Set(b)) => Gc::ptr_eq(a, b) || a.items == b.items,
             (Lazy(a), Lazy(b)) => Gc::ptr_eq(a, b),
@@ -2317,7 +2507,8 @@ fn same_obj(a: &Value, b: &Value) -> bool {
     use Value::*;
     match (a, b) {
         (List(x), List(y)) | (Vector(x), Vector(y)) => Gc::ptr_eq(x, y),
-        (Str(x), Str(y)) | (Keyword(x), Keyword(y)) | (Symbol(x), Symbol(y)) => Gc::ptr_eq(x, y),
+        (Str(x), Str(y)) => Gc::ptr_eq(x, y),
+        (Keyword(x), Keyword(y)) | (Symbol(x), Symbol(y)) => x.ptr_eq(y),
         (Map(x), Map(y)) => Gc::ptr_eq(x, y),
         (Set(x), Set(y)) => Gc::ptr_eq(x, y),
         (Lazy(x), Lazy(y)) => Gc::ptr_eq(x, y),
@@ -2357,9 +2548,11 @@ fn equiv_at(a: &Value, b: &Value, depth: usize, r: &mut dyn Realise) -> Result<b
         (Bool(x), Bool(y)) => x == y,
         (Char(x), Char(y)) => x == y,
         (Int(_) | BigInt(_) | Ratio(_) | Decimal(_), _) => num_equiv(a, b),
-        (Str(x), Str(y)) | (Keyword(x), Keyword(y)) | (Symbol(x), Symbol(y)) => x == y,
+        (Str(x), Str(y)) => x == y,
+        (Keyword(x), Keyword(y)) | (Symbol(x), Symbol(y)) => x == y,
         (Builtin(x), Builtin(y)) => x == y,
-        (Map(x), Map(y)) => map_equiv(x, y, depth, r)?,
+        // A record equals only a record of the same type (CADR-0172).
+        (Map(x), Map(y)) => same_tag(x.tag(), y.tag()) && map_equiv(x, y, depth, r)?,
         (Set(x), Set(y)) => set_equiv(x, y, depth, r)?,
         (List(_) | Vector(_) | Lazy(_), List(_) | Vector(_) | Lazy(_)) => {
             seq_equiv(a.clone(), b.clone(), depth, r)?
@@ -2367,6 +2560,15 @@ fn equiv_at(a: &Value, b: &Value, depth: usize, r: &mut dyn Realise) -> Result<b
         // Fn, Var, Atom: identity (checked above). Anything else: different types.
         _ => false,
     })
+}
+
+/// Both plain maps, or records of types with the same name (a type defined again is the same).
+pub(crate) fn same_tag(a: Option<&Gc<TypeTag>>, b: Option<&Gc<TypeTag>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.name == b.name,
+        _ => false,
+    }
 }
 
 #[inline(never)]
@@ -2822,7 +3024,7 @@ mod tests {
             let mut v = Value::vector(Vec::new()).unwrap();
             for _ in 0..100_000 {
                 let Value::Map(m) =
-                    Value::map(alloc::vec![(Value::keyword("m"), Value::atom(v))]).unwrap()
+                    Value::map(alloc::vec![(Value::keyword_static("m"), Value::atom(v))]).unwrap()
                 else {
                     unreachable!()
                 };
@@ -2856,7 +3058,7 @@ mod tests {
             v = match i % 9 {
                 0 => Value::cons(Value::Int(n), v).unwrap(),
                 1 => Value::map(alloc::vec![
-                    (Value::keyword("next"), v),
+                    (Value::keyword_static("next"), v),
                     (Value::Int(n), Value::Int(n))
                 ])
                 .unwrap(),
@@ -2955,7 +3157,7 @@ mod tests {
     #[test]
     fn shared_nodes_survive_a_dismantle() {
         let tail = Value::cons(Value::Int(2), Value::Nil).unwrap();
-        let shared_map = Value::map(alloc::vec![(Value::keyword("a"), Value::Int(1))]).unwrap();
+        let shared_map = Value::map(alloc::vec![(Value::keyword_static("a"), Value::Int(1))]).unwrap();
         let head = Value::cons(shared_map.clone(), tail.clone()).unwrap();
         drop(Value::atom(head));
         assert!(tail.equiv(&Value::list(alloc::vec![Value::Int(2)]).unwrap()));
@@ -2968,13 +3170,6 @@ mod tests {
     /// Bytes of one `Gc` allocation of a `T` on this target: the two counts, then the value.
     fn gc_box<T>() -> isize {
         (2 * core::mem::size_of::<usize>() + core::mem::size_of::<T>()) as isize
-    }
-
-    /// Bytes of one `Gc<str>` allocation: the two counts, then the text, padded to the counts'
-    /// alignment.
-    fn keyword_box(text: &str) -> isize {
-        let w = core::mem::size_of::<usize>();
-        (2 * w + text.len()).next_multiple_of(core::mem::align_of::<usize>()) as isize
     }
 
     /// Cycle class 1, `(def ones (lazy-seq (cons 1 ones)))` then a redefinition: one cell leaks.
@@ -3034,12 +3229,12 @@ mod tests {
     fn cycle_atom_map_atom_leaks_the_atom_and_the_map() {
         let (_, built) = measure(|| {
             let a = Value::atom(Value::Nil);
-            let m = Value::map(alloc::vec![(Value::keyword("self"), a.clone())]).unwrap();
+            let m = Value::map(alloc::vec![(Value::keyword_static("self"), a.clone())]).unwrap();
             (a, m)
         });
         let ((), d) = measure(|| {
             let a = Value::atom(Value::Nil);
-            let m = Value::map(alloc::vec![(Value::keyword("self"), a.clone())]).unwrap();
+            let m = Value::map(alloc::vec![(Value::keyword_static("self"), a.clone())]).unwrap();
             let Value::Atom(cell) = &a else {
                 unreachable!()
             };
@@ -3054,13 +3249,13 @@ mod tests {
             built.net,
             gc_box::<AtomCell>()
                 + gc_box::<MapData>()
-                + core::mem::size_of::<(Value, Value)>() as isize
-                + keyword_box("self"),
+                // the key's name is static (CADR-0238): no heap
+                + core::mem::size_of::<(Value, Value)>() as isize,
         );
         // Control: `(reset! a nil)` first, and nothing leaks.
         let ((), d) = measure(|| {
             let a = Value::atom(Value::Nil);
-            let m = Value::map(alloc::vec![(Value::keyword("self"), a.clone())]).unwrap();
+            let m = Value::map(alloc::vec![(Value::keyword_static("self"), a.clone())]).unwrap();
             let Value::Atom(cell) = &a else {
                 unreachable!()
             };

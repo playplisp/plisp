@@ -131,10 +131,7 @@ fn put(cx: &mut Cx<'_>, out: &mut MapData, key: Value, val: Value) -> Result<()>
 
 /// Add `item` to a set being built unless it holds an equal one. `item` is prepared.
 fn add_unique(cx: &mut Cx<'_>, out: &mut SetData, item: Value) -> Result<()> {
-    if find_item(Some(cx), out, &item)?.is_none() {
-        out.push(item)?;
-    }
-    Ok(())
+    super::maps::add_item(cx, out, item)
 }
 
 fn copy_items(items: &[Value], extra: usize) -> Result<Vec<Value>> {
@@ -292,19 +289,20 @@ pub(super) fn conj_in_place(cx: &mut Cx<'_>, coll: &mut Value, item: Value) -> R
         },
         Value::Set(g) => {
             prep(cx, &item)?;
-            if find_item(Some(cx), g, &item)?.is_some() {
-                return Ok(());
-            }
+            let at = match super::maps::locate_item(cx, g, &item)? {
+                Ok(_) => return Ok(()),
+                Err(i) => i,
+            };
             match Gc::get_mut(g) {
-                Some(s) => s.push(item),
+                Some(s) => s.insert(at, item),
                 None => Err(Error::Eval(SHARED.to_string())),
             }
         }
         Value::Map(g) => add_to_map(cx, item, &mut |cx, k, v| {
-            let at = find_entry(Some(cx), g, &k)?;
+            let at = super::maps::locate_entry(cx, g, &k)?;
             match (at, Gc::get_mut(g)) {
-                (Some(i), Some(m)) => m.set(i, v),
-                (None, Some(m)) => m.push(k, v),
+                (Ok(i), Some(m)) => m.set(i, v),
+                (Err(i), Some(m)) => m.insert(i, k, v),
                 (_, None) => Err(Error::Eval(SHARED.to_string())),
             }
         }),

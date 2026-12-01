@@ -46,7 +46,7 @@ fn gensym(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 fn type_fn(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match args {
         [Value::Nil] => Ok(Value::Nil),
-        [v] => Ok(Value::symbol(seq::type_name(v))),
+        [v] => Ok(Value::symbol(v.tag().map_or(seq::type_name(v), |t| &t.name))),
         _ => Err(arity_err("type", args.len())),
     }
 }

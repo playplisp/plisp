@@ -73,13 +73,13 @@ fn is_key(k: &Value, name: &str) -> bool {
 /// The metadata of `v`: `:ns`, `:name`, then `:arglists` when the root is a fn and `:dynamic`
 /// when it is dynamic (unless the stored map has them), then the stored map.
 #[inline(never)]
-fn var_meta(v: &Gc<Var>) -> Result<Value> {
+pub(crate) fn var_meta(v: &Gc<Var>) -> Result<Value> {
     let stored = crate::forms::dynamic::stored_entries(v)?;
     let held = |k: &str| stored.iter().any(|(e, _)| is_key(e, k));
     let mut e: Vec<(Value, Value)> = Vec::new();
     mem::reserve_exact(&mut e, 4 + stored.len())?;
-    e.push((Value::keyword("ns"), Value::symbol(&v.ns)));
-    e.push((Value::keyword("name"), Value::symbol(&v.name)));
+    e.push((Value::keyword_static("ns"), Value::symbol(&v.ns)));
+    e.push((Value::keyword_static("name"), Value::symbol(&v.name)));
     if !held("arglists")
         && let Some(Value::Fn(c)) = &*v.root.borrow()
     {
@@ -88,10 +88,10 @@ fn var_meta(v: &Gc<Var>) -> Result<Value> {
         for a in c.arities.iter() {
             lists.push(crate::forms::form_to_value(&crate::Form::Vector(a.params.clone()))?);
         }
-        e.push((Value::keyword("arglists"), Value::list(lists)?));
+        e.push((Value::keyword_static("arglists"), Value::list(lists)?));
     }
     if v.dynamic.get() && !held("dynamic") {
-        e.push((Value::keyword("dynamic"), Value::Bool(true)));
+        e.push((Value::keyword_static("dynamic"), Value::Bool(true)));
     }
     e.extend(stored);
     Value::map(e)
@@ -179,13 +179,21 @@ pub(crate) fn carry(old: &Value, new: Result<Value>) -> Result<Value> {
         new,
         Value::List(_) | Value::Vector(_) | Value::Map(_) | Value::Set(_)
     );
-    match old.meta() {
+    let new = match old.meta() {
         Some(m) if holds && new.meta().is_none() => {
             let m = m.clone();
             match new.with_meta(Some(m)) {
-                Some(r) => r,
-                None => Err(Error::Eval("metadata on a value that holds none".into())),
+                Some(r) => r?,
+                None => return Err(Error::Eval("metadata on a value that holds none".into())),
             }
+        }
+        _ => new,
+    };
+    // A record stays a record (CADR-0172): `conj`, `into` and `merge` onto it keep its type.
+    match old.tag() {
+        Some(t) if matches!((old, &new), (Value::Map(_), Value::Map(_))) && new.tag().is_none() => {
+            let t = t.clone();
+            new.with_tag(Some(t))
         }
         _ => Ok(new),
     }

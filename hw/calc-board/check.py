@@ -26,7 +26,7 @@ sys.path.insert(0, str(REPO / "tools" / "hw"))
 import gate  # noqa: E402
 
 EXPECT = {
-    # Revision 2's order (our layout notes): each net on the side of U1 that looks at its parts.
+    # Revision 2's order (route2/pins_rev2.py): each net on the side of U1 that looks at its parts.
     0: "PSRAM_CS", 1: "CHG_STATUS", 2: "USB_5V_EN", 3: "PWR_HOLD", 4: "CRADLE_DET", 5: "ENCR_A", 6: "ENCR_B", 7: "ENCR_SW",
     8: "PANEL_SENSE_N", 9: "PANEL_SET", 10: "PANEL_CLR", 11: "AMP_SD", 12: "I2S_DIN", 13: "I2S_BCLK", 14: "I2S_LRCLK",
     15: "COL5", 16: "COL4", 17: "COL3", 18: "COL1", 19: "ROW2", 20: "ROW0", 21: "PANEL_SCS", 22: "PANEL_SCLK", 23: "PANEL_SI",
@@ -147,7 +147,7 @@ TWO_PIN = {
 }
 ROW_LENGTHS = (6, 5, 5, 5, 5)
 # Our net -> its field in calc-board/src/lib.rs, CALC_RP2350B: (field, index in the field's list or None). Revision 2
-# has its own pin order (our layout notes), so the calc board is no longer held to the perfboard's pins.rs.
+# has its own pin order (route2/pins_rev2.py), so the calc board is no longer held to the perfboard's pins.rs.
 RUST = {
     "UART_TX": ("uart_tx", None), "UART_RX": ("uart_rx", None),
     "PANEL_SCLK": ("sclk", None), "PANEL_SI": ("si", None), "PANEL_SCS": ("scs", None), "PANEL_SET": ("set", None),

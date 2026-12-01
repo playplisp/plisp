@@ -1,0 +1,11 @@
+[package]
+name = "plisp-embed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "p'lisp as a library: instances with step budgets, heap caps, host functions and typed value handles (LIB1)"
+
+[dependencies]
+# Language only: the baked app images stay out (TB-16-F1). LIB1-T1 makes the feature unlink them.
+# A path, not `workspace = true`: a workspace dependency would keep calc-core's default features on.
+calc-core = { path = "../calc-core", default-features = false }

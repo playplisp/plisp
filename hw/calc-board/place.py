@@ -84,7 +84,7 @@ def positions():
     pos["TP19"] = (14.27, up(32.6), 0, True, True)   # PWR_KEY: left of the cell, on its track (the row's next place is under the art)
     pos["TP12"] = (66.2, up(36.3), 0, True, True)   # VSYS: over its strip of the power layer, between the cell and the side lanes
     pos["J11"] = (40, up(-2.2), 0, True, True)
-    pos["J12"] = (40, 115.45, 0, False, True)   # the docking half-holes on the bottom edge (our layout notes has the same place)
+    pos["J12"] = (40, 115.45, 0, False, True)   # the docking half-holes on the bottom edge (route2/dock.py has the same place)
     # Pins for owners, in the free strip between the keys and the screen, the free top corner, and beside the cell.
     pos["J6"] = (*flip(PAR["row"]["pins"][0]), 270, True, True)
     pos["J7"] = (*flip(PAR["sao"]["pins"][0]), 0, True, True)
@@ -303,5 +303,5 @@ def main(out):
     print(f"{len(fps)} parts, {wired} pads joined to {board.GetNetCount() - 1} nets")
 
 
-if __name__ == "__main__":   # our layout notes uses add_ink()
+if __name__ == "__main__":   # route2/ink.py uses add_ink()
     main(sys.argv[1])

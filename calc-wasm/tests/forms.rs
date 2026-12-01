@@ -41,6 +41,7 @@ fn ok(text: &str) -> Shown {
     Shown {
         ok: true,
         text: text.to_string(),
+        out: String::new(),
     }
 }
 
@@ -110,7 +111,8 @@ fn errors_and_hints_are_the_devices_text() {
         c.evaluate(""),
         Shown {
             ok: false,
-            text: String::new()
+            text: String::new(),
+            out: String::new()
         }
     );
     // `=` closes open forms on the device (the JS evaluator says "needs )").

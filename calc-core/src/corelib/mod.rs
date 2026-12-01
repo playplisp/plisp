@@ -35,6 +35,7 @@ pub mod meta;
 pub mod vars;
 pub mod nsfns;
 pub mod output;
+pub mod repl;
 pub mod random;
 pub mod transients;
 pub mod math;
@@ -42,6 +43,7 @@ pub mod ray;
 pub mod regexfn;
 pub mod seqfn;
 pub mod seqmore;
+pub mod sorted;
 pub mod string_ns;
 pub mod text;
 pub mod types;
@@ -72,6 +74,7 @@ pub const TABLES: &[&[CoreFn]] = &[
     lazy::FNS,
     seqfn::FNS,
     seqmore::FNS,
+    sorted::FNS,
     multi::FNS,
     proto::FNS,
     collmore::FNS,
@@ -90,6 +93,7 @@ pub const TABLES: &[&[CoreFn]] = &[
     errors::FNS,
     output::FNS,
     regexfn::FNS,
+    repl::CORE_FNS,
 ];
 
 /// The native namespaces.
@@ -107,6 +111,11 @@ pub const NATIVE_NS: &[NativeNs] = &[
     NativeNs {
         name: "plisp.native",
         fns: crate::native::FNS,
+    },
+    // Host functions per instance, from the program that embeds p'lisp (LIB1, CADR-0225; calc_core::host).
+    NativeNs {
+        name: "plisp.embed",
+        fns: crate::host::FNS,
     },
     // What `defmulti` and `defmethod` expand to (CORE-7 B10, CADR-0150).
     NativeNs {
@@ -136,6 +145,15 @@ pub const NATIVE_NS: &[NativeNs] = &[
         name: "plisp.state",
         fns: state::NS_FNS,
     },
+    // The REPL comforts (`doc` `apropos` `pst` …), and what their macros expand to.
+    NativeNs {
+        name: "clojure.repl",
+        fns: repl::FNS,
+    },
+    NativeNs {
+        name: "plisp.repl",
+        fns: repl::NS_FNS,
+    },
     // The tokenizer of the Calculator's editor (CLC1-T5, CADR-0117).
     NativeNs {
         name: "plisp.reader",
@@ -149,6 +167,11 @@ fn rows() -> impl Iterator<Item = &'static CoreFn> {
 
 fn native_rows() -> impl Iterator<Item = &'static CoreFn> {
     NATIVE_NS.iter().flat_map(|n| n.fns.iter())
+}
+
+/// True for a native namespace (`clojure.string` …).
+pub(crate) fn is_native_ns(name: &str) -> bool {
+    NATIVE_NS.iter().any(|n| n.name == name)
 }
 
 /// True for an internal row name (contains `/`, is not `/`).

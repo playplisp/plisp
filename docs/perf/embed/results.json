@@ -1,0 +1,69 @@
+{
+  "measured" : "2026-12-01",
+  "by" : "tools/embed-size.sh (LIB1-T6)",
+  "commit" : "bb01b60d",
+  "program" : "tools/embed-size: one instance, (+ 1 2), one step-limit stop, a call after it",
+  "profile" : "release, opt-level s, lto, codegen-units 1, panic abort; stripped except the RP2350 image",
+  "results" : [ {
+    "target" : "x86_64-pc-windows-msvc",
+    "build" : "language only (apps off)",
+    "bytes" : 1608704,
+    "gzip" : 658691,
+    "note" : "the probe program, release, stripped; std (with its backtrace code)"
+  }, {
+    "target" : "thumbv8m.main-none-eabihf",
+    "build" : "language only (apps off)",
+    "note" : "no_std, embedded-alloc, gc-sections; flash = every loaded section",
+    "flash" : 1037492,
+    "text" : 581568,
+    "rodata" : 455908,
+    "data" : 16
+  }, {
+    "target" : "wasm32-unknown-unknown",
+    "build" : "language only (apps off)",
+    "bytes" : 1524878,
+    "gzip" : 495904,
+    "note" : "cdylib, before wasm-opt"
+  } ],
+  "heap_at_rest_bytes" : {
+    "value" : 4872,
+    "peak_during_new" : 5328,
+    "how" : "calc-core mem meter in a Scope around Env::with_prelude, x86_64-pc-windows-msvc"
+  },
+  "tb16_baseline" : [ {
+    "target" : "x86_64-unknown-linux-gnu",
+    "build" : "calc-core as on main",
+    "bytes" : 5616416,
+    "gzip" : 1307887,
+    "note" : "C program, stripped, gc-sections; an empty C program is 14336"
+  }, {
+    "target" : "x86_64-unknown-linux-gnu",
+    "build" : "baked app images unlinked",
+    "bytes" : 1737504,
+    "gzip" : 724605,
+    "note" : "about 400 KB of this is std's backtrace code"
+  }, {
+    "target" : "thumbv8m.main-none-eabihf",
+    "build" : "calc-core as on main",
+    "flash" : 2290164,
+    "note" : "no_std, embedded-alloc, rust-lld gc-sections, text + rodata + data"
+  }, {
+    "target" : "thumbv8m.main-none-eabihf",
+    "build" : "baked app images unlinked",
+    "flash" : 903020,
+    "text" : 579460,
+    "rodata" : 323512
+  }, {
+    "target" : "wasm32-unknown-unknown",
+    "build" : "calc-core as on main",
+    "bytes" : 2690927,
+    "gzip" : 683607,
+    "note" : "before wasm-opt"
+  }, {
+    "target" : "wasm32-unknown-unknown",
+    "build" : "baked app images unlinked",
+    "bytes" : 1303338,
+    "gzip" : 432010,
+    "note" : "before wasm-opt"
+  } ]
+}

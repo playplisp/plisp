@@ -134,7 +134,15 @@ fn update_vals(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     if args.len() != 2 {
         return Err(arity_err("update-vals", args.len()));
     }
-    call_src(cx, "(fn* [m f] (reduce-kv (fn* [acc k v] (assoc acc k (f v))) (or m {}) m))", args)
+    // A sorted map or a record is not editable in Clojure, so the result starts from `{}`
+    // (CADR-0221, CADR-0172).
+    call_src(
+        cx,
+        "(fn* [m f]
+           (let [g (fn* [acc k v] (assoc acc k (f v)))]
+             (if (or (sorted? m) (record? m)) (with-meta (reduce-kv g {} m) (meta m)) (reduce-kv g (or m {}) m))))",
+        args,
+    )
 }
 
 // ---- functions that take or return functions ------------------------------------------------------
@@ -265,11 +273,15 @@ fn one<'a>(args: &'a [Value], name: &str) -> Result<&'a Value> {
 /// `(empty coll)`: an empty collection of the same kind, or nil.
 fn empty(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let c = one(args, "empty")?;
+    if let Some(t) = c.tag().filter(|_| matches!(c, Value::Map(_))) {
+        return Err(crate::Error::Eval(alloc::format!("Can't create empty: {}", t.name)));
+    }
     let e = match c {
         Value::List(_) | Value::Lazy(_) => Value::list(Vec::new())?,
         Value::Vector(_) => Value::vector(Vec::new())?,
-        Value::Map(_) => Value::map(Vec::new())?,
-        Value::Set(_) => Value::set(Vec::new())?,
+        // A sorted map or set stays sorted, by the same comparator (CADR-0221).
+        Value::Map(m) => m.empty_like()?.into_value(),
+        Value::Set(s) => s.empty_like()?.into_value(),
         _ => Value::Nil,
     };
     super::meta::carry(c, Ok(e))
@@ -332,7 +344,7 @@ fn ifn_q(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                 | Value::Set(_)
                 | Value::Vector(_)
                 | Value::Var(_)
-        )
+        ) && !matches!(v, Value::Map(m) if m.tag().is_some())
     })
 }
 

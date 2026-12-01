@@ -96,6 +96,7 @@ impl Session {
                 Err(FormError::Eval(e)) => {
                     let interrupted = INTERRUPT.swap(false, Ordering::Relaxed)
                         || matches!(&e, Error::Eval(m) if m == "cancelled");
+                    self.env.repl_error(&e); // `*e`, read only at the REPL
                     return Err(Failure {
                         text: report(&e, part, code, file, exact),
                         interrupted,

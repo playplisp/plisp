@@ -221,7 +221,12 @@ fn forms_vars() -> Vec<Var> {
         .flat_map(|t| t.iter())
         .filter(|d| is_user_symbol(d.name))
         .map(|d| Var {
-            ns: "clojure.core",
+            // `doc` `dir` `source` work unqualified, but they are `clojure.repl`'s.
+            ns: if corelib::repl::MACROS.contains(&d.name) {
+                "clojure.repl"
+            } else {
+                "clojure.core"
+            },
             name: d.name.to_string(),
             full: d.name.to_string(),
             kind: match d.f {
@@ -246,6 +251,8 @@ fn fn_vars() -> Vec<Var> {
         .iter()
         .flat_map(|t| t.iter())
         .filter(|r| is_user_symbol(r.name) && !UNLISTED.contains(&r.name))
+        // `apropos` `find-doc` `pst`: listed once, under `clojure.repl` (the native rows).
+        .filter(|r| !corelib::repl::CORE_FNS.iter().any(|c| c.name == r.name))
         .map(|r| Var {
             ns: if CALC_ONLY.contains(&r.name) {
                 "calc"
@@ -393,6 +400,15 @@ fixed by regenerating it, never by editing it by hand.
     table(&mut out, &forms, &cases, &rows, true);
     out.push_str("\n## Functions\n\n");
     table(&mut out, &fns, &cases, &rows, false);
+    out.push_str("\n## Dynamic vars\n\n");
+    out.push_str("The vars of `clojure.core` that `binding` and `set!` take (`calc_core::Env::core_var_names`), and `*ns*`.\n\n");
+    let mut vars: Vec<Var> = calc_core::Env::core_var_names()
+        .iter()
+        .chain(["*ns*"].iter())
+        .map(|n| Var { ns: "clojure.core", name: n.to_string(), full: n.to_string(), kind: "var" })
+        .collect();
+    vars.sort_by(|a, b| a.name.cmp(&b.name));
+    table(&mut out, &vars, &cases, &rows, false);
     out
 }
 

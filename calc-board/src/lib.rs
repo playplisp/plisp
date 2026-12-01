@@ -320,7 +320,7 @@ pub const PB1_TWO_WHEELS: BoardPins = BoardPins {
 };
 
 /// The calc board, RP2350B, revision 2 (`hw/calc-board/check.py`, a draft). The order follows the board's floor plan
-/// (`hw/calc-board/our layout notes`): each net is on the side of the chip that looks at its parts, so the key
+/// (`hw/calc-board/route2/pins_rev2.py`): each net is on the side of the chip that looks at its parts, so the key
 /// matrix's pins are not in a row. UART0 is on GPIO 28 and 29, the panel on SPI0 (SCK 22, TX 23).
 pub const CALC_RP2350B: BoardPins = BoardPins {
     uart_tx: 28,

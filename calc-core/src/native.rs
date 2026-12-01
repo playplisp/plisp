@@ -113,7 +113,8 @@ fn encode_at(v: &Value, out: &mut Vec<u8>, depth: usize) -> Result<()> {
             out.push(3);
             out.extend_from_slice(&n.to_le_bytes());
         }
-        Value::Str(s) | Value::Keyword(s) => {
+        Value::Str(_) | Value::Keyword(_) => {
+            let s = v.name_str().unwrap_or("");
             out.push(if matches!(v, Value::Str(_)) { 5 } else { 6 });
             len16(s.len(), out)?;
             crate::mem::reserve(out, s.len())?;
@@ -301,9 +302,9 @@ fn built_in(module: &str, i: u16, name: &str) -> Option<crate::corelib::NativeFn
 /// `(ex-info "ray/cast: :reason" {:module :ray :fn 'cast :reason :reason})`, thrown (`native-modules.md` §3.3).
 pub fn module_error(cx: &mut Cx<'_>, module: &str, name: &str, reason: &str) -> Error {
     let data = Value::map(alloc::vec![
-        (Value::keyword("module"), Value::keyword(module)),
-        (Value::keyword("fn"), Value::symbol(name)),
-        (Value::keyword("reason"), Value::keyword(reason)),
+        (Value::keyword_static("module"), Value::keyword(module)),
+        (Value::keyword_static("fn"), Value::symbol(name)),
+        (Value::keyword_static("reason"), Value::keyword(reason)),
     ]);
     let Ok(data) = data else {
         return Error::OutOfMemory;

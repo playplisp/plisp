@@ -319,18 +319,18 @@ fn to_value(c: &Cmd) -> Result<Value> {
     let n = |v: i32| Value::Int(v as i64);
     let items = if c.white {
         alloc::vec![
-            Value::keyword("fill"),
+            Value::keyword_static("fill"),
             n(c.x),
             n(c.y),
             n(c.w),
             n(c.h),
-            Value::map(alloc::vec![(Value::keyword("ink"), Value::keyword("white"))])?,
+            Value::map(alloc::vec![(Value::keyword_static("ink"), Value::keyword_static("white"))])?,
         ]
     } else if c.light >= 16 {
-        alloc::vec![Value::keyword("fill"), n(c.x), n(c.y), n(c.w), n(c.h)]
+        alloc::vec![Value::keyword_static("fill"), n(c.x), n(c.y), n(c.w), n(c.h)]
     } else {
         alloc::vec![
-            Value::keyword("dither"),
+            Value::keyword_static("dither"),
             n(c.x),
             n(c.y),
             n(c.w),

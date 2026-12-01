@@ -1,0 +1,44 @@
+# Records and types (CADR-0172 parts 2 and 3): defrecord, deftype, reify.
+# A record is a map tagged with its type; deftype and reify values compare by identity.
+# Expectations follow Clojure 1.12; `lab run h1` compares each with Babashka. Where Babashka and
+# the JVM differ (dissoc of a field, str of a record) the case is in calc-core/tests/records.rs.
+
+[[case]]
+name = "defrecord-is-a-map"
+form = "(do (defrecord Pt [x y]) (let [p (->Pt 1 2)] [p (:x p) (get p :y) (record? p) (map? p) (= p (->Pt 1 2)) (= p {:x 1 :y 2}) (= {:x 1 :y 2} p) (count p) (keys p) (vals p)]))"
+expect = "[#user.Pt{:x 1, :y 2} 1 2 true true true false false 2 (:x :y) (1 2)]"
+
+[[case]]
+name = "defrecord-with-a-protocol"
+form = "(do (defprotocol Shape (area [s]) (scale [s k])) (defrecord Rect [w h] Shape (area [_] (* w h)) (scale [this k] (assoc this :w (* k w) :h (* k h)))) [(area (->Rect 2 3)) (scale (->Rect 2 3) 2) (area (scale (->Rect 2 3) 2)) (satisfies? Shape (->Rect 1 1)) (satisfies? Shape {:w 1 :h 1})])"
+expect = "[6 #user.Rect{:w 4, :h 6} 24 true false]"
+
+[[case]]
+name = "records-stay-records"
+form = "(do (defrecord R2 [a b]) [(map->R2 {:a 1 :c 3}) (assoc (->R2 1 2) :c 3) (update (->R2 1 2) :a inc) (into {} (->R2 1 2)) (merge (->R2 1 2) {:b 5}) (conj (->R2 1 2) [:d 4]) (type (->R2 1 2)) (record? {:a 1})])"
+expect = "[#user.R2{:a 1, :b nil, :c 3} #user.R2{:a 1, :b 2, :c 3} #user.R2{:a 2, :b 2} {:a 1, :b 2} #user.R2{:a 1, :b 5} #user.R2{:a 1, :b 2, :d 4} user.R2 false]"
+
+[[case]]
+name = "params-shadow-fields"
+form = "(do (defprotocol Pick (pick [x y])) (defrecord Q [a b] Pick (pick [this a] [a b (:a this)])) (pick (->Q 1 2) 9))"
+expect = "[9 2 1]"
+
+[[case]]
+name = "extend-a-record-later"
+form = "(do (defprotocol Desc (desc [x])) (defrecord R3 [a]) (extend-protocol Desc clojure.lang.IPersistentMap (desc [m] [:map (count m)])) (let [before (desc (->R3 1))] (extend-type R3 Desc (desc [r] [:r3 (:a r)])) [before (desc (->R3 7)) (desc {:a 1})]))"
+expect = "[[:map 1] [:r3 7] [:map 1]]"
+
+[[case]]
+name = "deftype-with-arities"
+form = "(do (defprotocol Add (hi [x]) (add [x] [x y])) (deftype Pair [x y] Add (hi [_] (str \"pair \" x \",\" y)) (add [this] (+ x y)) (add [this z] (+ x y z))) (let [p (->Pair 1 2)] [(hi p) (add p) (add p 10) (= p p) (= p (->Pair 1 2)) (map? p) (record? p) (satisfies? Add p) (type p)]))"
+expect = "[\"pair 1,2\" 3 13 true false false false true user.Pair]"
+
+[[case]]
+name = "reify-closes-over-locals"
+form = "(do (defprotocol Greet (greet [x]) (greet-n [x n])) (let [who \"Ada\" g (reify Greet (greet [_] (str \"hi \" who)) (greet-n [_ n] (apply str (repeat n who))))] [(greet g) (greet-n g 2) (satisfies? Greet g) (satisfies? Greet \"x\")]))"
+expect = "[\"hi Ada\" \"AdaAda\" true false]"
+
+[[case]]
+name = "destructure-a-record"
+form = "(do (defrecord Cfg [host port]) (let [{:keys [host port] :as c} (->Cfg \"a\" 80)] [host port (record? c) (contains? c :port) (seq c) (reduce-kv (fn [acc k v] (conj acc k)) [] c)]))"
+expect = "[\"a\" 80 true true ([:host \"a\"] [:port 80]) [:host :port]]"

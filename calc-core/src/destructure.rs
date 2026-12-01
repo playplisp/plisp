@@ -238,13 +238,7 @@ fn to_map(cx: &mut Cx<'_>, value: Value) -> Result<Value> {
 
 /// `(get m key)`; a collection key is realised first so that it compares by value.
 fn get_key(cx: &mut Cx<'_>, m: &Value, key: &Value) -> Result<Option<Value>> {
-    if matches!(
-        key,
-        Value::List(_) | Value::Vector(_) | Value::Map(_) | Value::Set(_) | Value::Lazy(_)
-    ) {
-        seq::realize_all(cx, key)?;
-    }
-    Ok(crate::corelib::maps::get(m, key))
+    crate::corelib::maps::get_with(cx, m, key)
 }
 
 /// The `:or` default for the local `name`, if the pattern gives one.

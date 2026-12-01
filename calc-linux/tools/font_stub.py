@@ -1,5 +1,6 @@
 """Make calc-linux/src/font_stub.rs: Unifont glyphs (8x16 Latin, 16x16 Han) for printable ASCII and
-every non-ASCII character in calc-linux/tests/fixtures/*.clj. A STUB: the 16-colour TFT thread
+every non-ASCII character in calc-linux/tests/fixtures/*.clj and web/public/rig/*.clj (the website's
+S1 and S2 stand-in apps, WS-CL-30). A STUB: the 16-colour TFT thread
 (WS-PL) owns the real face in calc-device's renderer; this goes when it lands.
 
     python3 calc-linux/tools/font_stub.py           # write
@@ -14,7 +15,9 @@ FONT = "/usr/share/fonts/opentype/unifont/unifont.otf"
 
 def chars():
     cs = {chr(c) for c in range(0x20, 0x7F)}
-    for p in sorted(glob.glob(os.path.join(HERE, "..", "tests", "fixtures", "*.clj"))):
+    paths = glob.glob(os.path.join(HERE, "..", "tests", "fixtures", "*.clj"))
+    paths += glob.glob(os.path.join(HERE, "..", "..", "web", "public", "rig", "*.clj"))
+    for p in sorted(paths):
         cs |= {c for c in open(p, encoding="utf-8").read() if ord(c) > 0x7F and c.isprintable()}
     return sorted(cs)
 

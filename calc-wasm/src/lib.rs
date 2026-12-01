@@ -7,6 +7,9 @@
 //! value through `views::line2` (BigInt `N` hidden), the device's short error text, or a hint
 //! (`start with (`, `extra )`, `too long`, ...).
 //!
+//! What a form prints (`println`, `doc`, `pst` …) is kept too, up to `OUT_CAP` bytes an evaluation,
+//! for the workbench REPL (WS-WEB-29); the device's screen still shows only the result.
+//!
 //! The wasm module is a plain C ABI (no wasm-bindgen): see `ffi` below and `web/public/js/core.js`.
 #![forbid(unsafe_op_in_unsafe_fn)]
 
@@ -60,9 +63,49 @@ pub const KEY_CAP: u32 = 0x11_0100;
 #[global_allocator]
 static HEAP: Metered<std::alloc::System> = Metered::new(std::alloc::System);
 
+/// The most printed text one evaluation keeps (WS-WEB-29): `find-doc` with a short pattern prints
+/// the most. Text past it is dropped, and `OUT_CUT` ends what was kept.
+pub const OUT_CAP: usize = 8 * 1024;
+/// The line that ends printed text cut at `OUT_CAP`.
+pub const OUT_CUT: &str = "\n… (output cut at 8 KB)\n";
+
+/// What one evaluation has printed so far, at most `OUT_CAP` bytes.
+#[derive(Default)]
+struct Printed {
+    text: String,
+    cut: bool,
+}
+
+impl Printed {
+    fn push(&mut self, s: &str) {
+        if self.cut {
+            return;
+        }
+        let room = OUT_CAP - self.text.len();
+        if s.len() <= room {
+            self.text.push_str(s);
+            return;
+        }
+        let mut end = room;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.text.push_str(&s[..end]);
+        self.text.push_str(OUT_CUT);
+        self.cut = true;
+    }
+
+    fn take(&mut self) -> String {
+        self.cut = false;
+        core::mem::take(&mut self.text)
+    }
+}
+
 /// One calculator: one Editor (history, `ans`, memory) for the life of the page.
 pub struct Calc {
     ed: Editor,
+    /// What the running evaluation printed (the editor's out hook writes here).
+    printed: std::rc::Rc<std::cell::RefCell<Printed>>,
     /// The session's user macros (CADR-0171 decision 3): a `defmacro` typed once works in later inputs.
     ex: calc_core::expand::Expander,
 }
@@ -74,6 +117,8 @@ pub struct Shown {
     pub ok: bool,
     /// Line 2 of the device's screen: the result, the error text or the hint.
     pub text: String,
+    /// What the form printed while it ran (`println`, `doc` …), at most `OUT_CAP` bytes plus `OUT_CUT`.
+    pub out: String,
 }
 
 impl Default for Calc {
@@ -84,8 +129,18 @@ impl Default for Calc {
 
 impl Calc {
     pub fn new() -> Self {
+        let printed = std::rc::Rc::new(std::cell::RefCell::new(Printed::default()));
+        let ed = mem::scoped(Editor::new);
+        let sink = std::rc::Rc::downgrade(&printed);
+        // Printed text is the page's, not the program's: it does not count toward the device budget.
+        ed.set_out(Some(std::rc::Rc::new(move |s: &str| {
+            if let Some(p) = sink.upgrade() {
+                mem::uncounted(|| p.borrow_mut().push(s));
+            }
+        })));
         Calc {
-            ed: mem::scoped(Editor::new),
+            ed,
+            printed,
             ex: mem::scoped(calc_core::expand::Expander::new),
         }
     }
@@ -96,17 +151,24 @@ impl Calc {
     /// other control chars are dropped, as on the device. An empty input evaluates nothing:
     /// `{ok: false, text: ""}`.
     pub fn evaluate(&mut self, input: &str) -> Shown {
+        self.printed.borrow_mut().take();
+        let mut shown = self.evaluate_quiet(input);
+        shown.out = self.printed.borrow_mut().take();
+        shown
+    }
+
+    fn evaluate_quiet(&mut self, input: &str) -> Shown {
         let _scope = mem::Scope::enter();
         // User macros expand here, on the host, before the form is typed (CADR-0171): only once the
         // session has a macro or the input names one, so plain calculator input is typed as it is.
         let expanded;
         let input = if self.ex.knows_macros() || calc_core::expand::mentions_macros(input) {
             match calc_core::expand::expand_source_with(&mut self.ex, input) {
-                Err(e) => return Shown { ok: false, text: e },
+                Err(e) => return Shown { ok: false, text: e, out: String::new() },
                 Ok(t) if t.trim().is_empty() && input.contains("(defmacro") => {
                     // Only definitions: the macro's name, as Clojure shows its var.
                     let name = input.split("(defmacro").nth(1).and_then(|r| r.split_whitespace().next()).unwrap_or("macro");
-                    return Shown { ok: true, text: format!("#'{name}") };
+                    return Shown { ok: true, text: format!("#'{name}"), out: String::new() };
                 }
                 Ok(t) if t.trim().is_empty() => input, // nothing to expand: as before (empty, a comment)
                 Ok(t) => {
@@ -125,7 +187,7 @@ impl Calc {
         let view = self.ed.view();
         let ok = evaluated && view.history.last().is_some_and(|e| e.output.is_ok());
         let (_, text) = calc_device::screen_text(&view);
-        Shown { ok, text }
+        Shown { ok, text, out: String::new() }
     }
 
     /// One key of a keyboard plugged in (the home page's tour): a character types itself, as the
@@ -222,6 +284,8 @@ pub fn refusal(spec: &str) -> Option<String> {
 /// - `alloc(len) -> ptr` / `dealloc(ptr, len)`: a byte buffer in linear memory for the input.
 /// - `eval(ptr, len) -> i32`: evaluate the UTF-8 input; 1 = ok, 0 = error/hint/empty. Line 2 is
 ///   then at `result_ptr()`, `result_len()` bytes of UTF-8, valid until the next `eval`/`reset`.
+/// - `out_ptr()` / `out_len()`: what the last `eval` printed (`Shown::out`), UTF-8, valid until the
+///   next `eval`/`reset`. Empty when it printed nothing.
 /// - `key(code)`: one key of a keyboard (`Calc::key`).
 /// - `screen() -> ptr`: draws the screen; `SCREEN_BYTES` bytes, valid until the next `screen`. Its
 ///   line 2 is then at `result_ptr()`.
@@ -235,6 +299,7 @@ mod ffi {
         static CALC: RefCell<Option<Calc>> = const { RefCell::new(None) };
         static BITS: RefCell<[u8; SCREEN_BYTES]> = const { RefCell::new([0; SCREEN_BYTES]) };
         static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        static PRINTED: RefCell<String> = const { RefCell::new(String::new()) };
     }
 
     #[unsafe(export_name = "alloc")]
@@ -272,6 +337,7 @@ mod ffi {
             o.clear();
             o.extend_from_slice(shown.text.as_bytes());
         });
+        PRINTED.with(|p| *p.borrow_mut() = shown.out);
         shown.ok as i32
     }
 
@@ -339,6 +405,16 @@ mod ffi {
         OUT.with(|o| o.borrow().len())
     }
 
+    #[unsafe(export_name = "out_ptr")]
+    pub extern "C" fn calc_out_ptr() -> *const u8 {
+        PRINTED.with(|p| p.borrow().as_ptr())
+    }
+
+    #[unsafe(export_name = "out_len")]
+    pub extern "C" fn calc_out_len() -> usize {
+        PRINTED.with(|p| p.borrow().len())
+    }
+
     #[unsafe(export_name = "key")]
     pub extern "C" fn calc_key(code: u32) {
         CALC.with(|c| c.borrow_mut().get_or_insert_with(Calc::new).key(code));
@@ -362,6 +438,7 @@ mod ffi {
     #[unsafe(export_name = "reset")]
     pub extern "C" fn calc_reset() {
         CALC.with(|c| *c.borrow_mut() = Some(Calc::new()));
+        PRINTED.with(|p| p.borrow_mut().clear());
     }
 }
 
@@ -378,6 +455,31 @@ mod sound_tests {
         assert!(!blank.ok && blank.text.is_empty(), "{}", blank.text);
         let plain = c.evaluate("(+ 1 2)");
         assert!(plain.ok && plain.text.contains('3'), "{}", plain.text);
+    }
+
+    #[test]
+    fn what_a_form_prints_comes_back_with_its_result() {
+        let mut c = super::Calc::new();
+        let r = c.evaluate("(println \"hi\")");
+        assert!(r.ok && r.text.contains("nil"), "{}", r.text);
+        assert_eq!(r.out, "hi\n");
+        let d = c.evaluate("(doc inc)");
+        assert!(d.out.contains("clojure.core/inc"), "{}", d.out);
+        assert_eq!(c.evaluate("(+ 1 2)").out, "", "nothing printed: nothing kept from before");
+        let e = c.evaluate("(do (print \"a\") (/ 1 0))");
+        assert!(!e.ok && e.out == "a", "printed before an error still shows: {:?}", e.out);
+    }
+
+    #[test]
+    fn printed_text_is_cut_at_the_cap() {
+        let mut c = super::Calc::new();
+        let r = c.evaluate("(dotimes [_ 3000] (print \"abcd\"))");
+        assert!(r.out.ends_with(super::OUT_CUT), "{}", &r.out[r.out.len() - 40..]);
+        assert_eq!(r.out.len(), super::OUT_CAP + super::OUT_CUT.len());
+        let mut p = super::Printed::default();
+        p.push(&"x".repeat(super::OUT_CAP - 1));
+        p.push("éé");
+        assert!(p.text.is_char_boundary(super::OUT_CAP - 1) && p.cut, "a cut never splits a character");
     }
 
     #[test]

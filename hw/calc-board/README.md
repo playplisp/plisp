@@ -11,6 +11,7 @@ decisions are the CADRs and gates it cites. The second wheel is CADR-0106 (the m
 | `place.py` | The seed of the board file: parts placed, no tracks. Run one time; `sync.py` also uses it when there is no board file |
 | `calc-board.kicad_pcb`, `.kicad_pro` | **Revision 2** (CADR-0193): the parts placed by `place.py` on the taller outline, **not routed**, a draft. The sync, parity and BOM checks read it; it has no `[[pcb]]` row until it is routed |
 | `rev1/calc-board-rev1.kicad_pcb`, `.kicad_pro` | **Revision 1**, routed, a draft (2026-11-26), kept as it was: in the gate as a `[[pcb]]` row only. Its outline, netlist and BOM are no longer compared with anything. Do not order from it without a new check |
+| `routing/` | How revision 1's tracks were made, step by step, and what is weak in them: `routing/README.md` |
 | `sync.py` | Gate check: KiCad's board and calc.scad agree |
 | `parity.py` | Gate check: the board has the netlist's parts, footprints and pin-to-net joins |
 | `plisp.pretty/` | A placeholder wheel footprint. Its pads are not from a datasheet |
@@ -64,4 +65,4 @@ another output path, is for a picture of the seed only.
 
 In GCT's drawing the USB4505's signal lands start at the edge of its board cutout. The footprint here stops them 0.2 mm
 short of it (lands 0.9 mm long), so that copper is 0.2 mm from the edge as the board's rule wants. To settle with the fab
-and the maker's drawing before an order.
+and the maker's drawing before an order (`routing/README.md`, "What is weak").

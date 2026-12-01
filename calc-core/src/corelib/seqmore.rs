@@ -747,7 +747,7 @@ fn counted_q(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 }
 
 /// `(find m k)`: the entry `[k v]` of a map (or of a vector, by index), or nil.
-fn find(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+fn find(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let [m, k] = args else {
         return Err(arity_err("find", args.len()));
     };
@@ -757,7 +757,18 @@ fn find(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     }
     match m {
         Value::Nil => Ok(Value::Nil),
-        Value::Map(_) | Value::Vector(_) => match super::maps::get(m, k) {
+        // The entry's own key, which a sorted map's comparator may match with another (CADR-0221).
+        Value::Map(g) => {
+            super::maps::prep_key(cx, k)?;
+            match super::maps::find_entry(Some(cx), g, k)? {
+                Some(i) => {
+                    let (ek, ev) = &g.entries()[i];
+                    vec2(ek.clone(), ev.clone())
+                }
+                None => Ok(Value::Nil),
+            }
+        }
+        Value::Vector(_) => match super::maps::get_with(cx, m, k)? {
             Some(v) => vec2(k.clone(), v),
             None => Ok(Value::Nil),
         },
@@ -922,6 +933,8 @@ fn rseq(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             out.extend(s.items().iter().rev().cloned());
             Value::list(out)
         }
+        // A sorted map or set is reversible too (CADR-0221).
+        sc if super::sorted::is_sorted(sc) => super::sorted::rseq(sc),
         other => Err(Error::Eval(alloc::format!(
             "{} cannot be cast to clojure.lang.Reversible",
             seq::type_name(other)
@@ -930,11 +943,11 @@ fn rseq(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 }
 
 /// `(plisp.seq/replace-one smap x)`: `x`'s value in `smap`, or `x`.
-fn replace_one(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+fn replace_one(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let [m, x] = args else {
         return Err(arity_err("replace", args.len()));
     };
-    Ok(match super::maps::get(m, x) {
+    Ok(match super::maps::get_with(cx, m, x)? {
         Some(v) if matches!(m, Value::Map(_) | Value::Vector(_)) => v,
         _ => core::mem::replace(x, Value::Nil),
     })

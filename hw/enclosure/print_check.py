@@ -24,10 +24,10 @@ def main() -> int:
     holes = json.loads((pull.HERE / "board3d.json").read_text(encoding="utf-8"))["board"]["holes"]
     ok = True
     with tempfile.TemporaryDirectory() as tmp:
-        # the Library's printed front (fdm_fit 0.15), the one-piece keypad and the key fit coupon, as they print too (2026-11-30)
+        # the Library's printed front (fdm_fit 0.05), the one-piece keypad and the key fit coupon, as they print too (2026-11-30)
         jobs = [(part, "calc.scad", ["-D", f'part="{part}"']) for part in ("top", "bottom", "nut_test")]
-        jobs += [(f"top {u} fdm_fit 0.15", "calc.scad", ["-D", f'unit="{u}"', "-D", 'part="top"', "-D", "fdm_fit=0.15"]) for u in ("CS", "SH")]
-        jobs += [("keypad", "keypad-web.scad", ["-D", "fdm_fit=0.15"]),
+        jobs += [(f"top {u} fdm_fit 0.05", "calc.scad", ["-D", f'unit="{u}"', "-D", 'part="top"', "-D", "fdm_fit=0.05"]) for u in ("CS", "SH")]
+        jobs += [("keypad", "keypad-web.scad", ["-D", "fdm_fit=0.05"]),
                  ("coupon plate", "fit-coupon.scad", ["-D", 'view="plate"']), ("coupon tabs", "fit-coupon.scad", ["-D", 'view="tabs"'])]
         for part, src, defs in jobs:
             out = Path(tmp) / f"{part.replace(' ', '-')}.stl"

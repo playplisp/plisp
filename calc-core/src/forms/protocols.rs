@@ -26,19 +26,19 @@ pub const FORMS: &[FormDef] = &[
 /// As `forms::letfn::COST_MACRO`: a small expander that calls nothing deep.
 const COST: usize = 9;
 
-fn sym(s: &str) -> Form {
+pub(super) fn sym(s: &str) -> Form {
     Form::Symbol(s.to_string().into())
 }
 
-fn kw(s: &str) -> Form {
+pub(super) fn kw(s: &str) -> Form {
     Form::Keyword(s.to_string().into())
 }
 
-fn list(items: Vec<Form>) -> Form {
+pub(super) fn list(items: Vec<Form>) -> Form {
     Form::List(items.into())
 }
 
-fn quote(f: Form) -> Form {
+pub(super) fn quote(f: Form) -> Form {
     list(vec![sym("quote"), f])
 }
 
@@ -50,7 +50,7 @@ fn name_of(f: &Form) -> Option<&str> {
 }
 
 /// `(var P)`.
-fn var_of(p: &Form) -> Result<Form> {
+pub(super) fn var_of(p: &Form) -> Result<Form> {
     match p {
         Form::Symbol(_) => Ok(list(vec![sym("var"), p.clone()])),
         _ => err("a protocol is named by a symbol"),
@@ -105,6 +105,8 @@ fn defprotocol(args: &[Form]) -> Result<Form> {
     let map = Form::Map(
         vec![
             (kw("name"), quote(p.clone())),
+            // The full name, `user.P`: what a `reify` value keys its methods by (CADR-0172).
+            (kw("qname"), list(vec![sym("plisp.proto/tname"), quote(p.clone())])),
             (kw("sigs"), Form::Map(sigs.into())),
             (kw("impls"), Form::Map(Vec::new().into())),
         ]
@@ -116,7 +118,7 @@ fn defprotocol(args: &[Form]) -> Result<Form> {
     Ok(list(out))
 }
 
-/// `(m [this] body…)` or `(m ([a] …) ([a b] …))` → `(:m, (fn m …))`.
+/// `(m [this] body…)` or `(m ([a] …) ([a b] …))` → `(:m, (fn …))`.
 fn method(f: &Form) -> Result<(Form, Form)> {
     let Form::List(items) = f else {
         return err("a method is a list like (m [this] body)");
@@ -124,7 +126,8 @@ fn method(f: &Form) -> Result<(Form, Form)> {
     let Some((Form::Symbol(m), body)) = items.split_first() else {
         return err("a method needs a name");
     };
-    let mut fun = vec![sym("clojure.core/fn"), Form::Symbol(m.clone())];
+    // No self-name: inside the body `m` is the protocol function, which dispatches again.
+    let mut fun = vec![sym("clojure.core/fn")];
     fun.extend(body.iter().cloned());
     Ok((kw(m), list(fun)))
 }

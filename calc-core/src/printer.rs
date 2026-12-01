@@ -52,6 +52,8 @@ struct Out {
     length: usize,
     /// Bytes of text before the output is cut: `MAX_PRINT_CHARS`, or no cap for `print_code`.
     cap: usize,
+    /// `*print-namespace-maps*` (`Caps::ns_maps`).
+    ns_maps: bool,
 }
 
 /// `*print-length*` and `*print-level*` (CADR-0166 Decision 6), read by the print rows from the
@@ -60,6 +62,8 @@ struct Out {
 pub struct Caps {
     pub length: Option<usize>,
     pub level: Option<usize>,
+    /// `*print-namespace-maps*`: a map whose keys all share one namespace prints as `#:ns{…}`.
+    pub ns_maps: bool,
 }
 
 impl Out {
@@ -160,6 +164,57 @@ fn seq(out: &mut Out, open: char, items: &[Value], close: char, depth: usize) {
     out.push(close);
 }
 
+/// The namespace every key of a map shares, as `*print-namespace-maps*` lifts it: each key a
+/// keyword or a symbol with a namespace, all the same one. `None` for an empty map.
+fn common_ns(entries: &[(Value, Value)]) -> Option<&str> {
+    let mut ns = None;
+    for (k, _) in entries {
+        let (Value::Keyword(t) | Value::Symbol(t)) = k else {
+            return None;
+        };
+        let (Some(q), _) = crate::value::split_ns(t) else {
+            return None;
+        };
+        match ns {
+            None => ns = Some(q),
+            Some(n) if n == q => {}
+            Some(_) => return None,
+        }
+    }
+    ns
+}
+
+/// `#:ns{:a 1, b 2}`: a map whose keys share the namespace `ns` (`common_ns`), with it lifted.
+#[cold]
+#[inline(never)]
+fn ns_map(out: &mut Out, entries: &[(Value, Value)], depth: usize) {
+    let Some(ns) = common_ns(entries) else { return };
+    let _ = out.write_str("#:");
+    let _ = out.write_str(ns);
+    out.push('{');
+    for (i, (k, v)) in entries.iter().enumerate() {
+        if out.over() {
+            return;
+        }
+        if i >= out.length {
+            more(out, if i > 0 { ", " } else { "" });
+            break;
+        }
+        if i > 0 {
+            let _ = out.write_str(", ");
+        }
+        if let Value::Keyword(t) | Value::Symbol(t) = k {
+            if matches!(k, Value::Keyword(_)) {
+                out.push(':');
+            }
+            let _ = out.write_str(crate::value::split_ns(t).1);
+        }
+        out.push(' ');
+        write_value(out, v, depth + 1);
+    }
+    out.push('}');
+}
+
 /// A character as its literal: `\a`, `\newline`.
 pub(crate) fn char_text(c: char, out: &mut impl Write) -> core::fmt::Result {
     out.write_char('\\')?;
@@ -244,10 +299,24 @@ fn write_value(out: &mut Out, value: &Value, depth: usize) {
             out.write_str(k)
         }
         Value::Symbol(s) => out.write_str(s),
+        Value::Map(m)
+            if out.ns_maps
+                && depth < MAX_PRINT_DEPTH
+                && m.tag().is_none()
+                && common_ns(m.entries()).is_some() =>
+        {
+            ns_map(out, m.entries(), depth);
+            Ok(())
+        }
         Value::Map(m) => {
             if depth >= MAX_PRINT_DEPTH {
                 out.push('#');
                 return;
+            }
+            // A record prints `#user.R{:a 1}` (CADR-0172).
+            if let Some(t) = m.tag() {
+                out.push('#');
+                let _ = out.write_str(&t.name);
             }
             out.push('{');
             for (i, (k, v)) in m.entries().iter().enumerate() {
@@ -289,6 +358,12 @@ fn write_value(out: &mut Out, value: &Value, depth: usize) {
                 // Never a program's value (it is only an `At` cell's `coll`, CADR-0175).
                 Obj::Chunk(_) => {
                     let _ = out.write_str("#chunk");
+                }
+                // Clojure prints `#object[user.T 0x1f "user.T@1f"]`; p'lisp has no addresses.
+                Obj::Inst(i) => {
+                    let _ = out.write_str("#object[");
+                    let _ = out.write_str(&i.tag.name);
+                    let _ = out.write_str("]");
                 }
                 // As an atom prints (`#atom[1]`): `#volatile[1]`, `#delay[1]`, and a delay not
                 // yet forced as `#delay[pending]` (Clojure prints `#object[clojure.lang.Delay …]`).
@@ -571,6 +646,7 @@ pub fn print_code(value: &Value) -> Option<String> {
         bare: false,
         length: usize::MAX,
         cap: usize::MAX,
+        ns_maps: false,
     };
     write_value(&mut out, value, 0);
     let whole = !(out.oom || out.cut || out.stop);
@@ -591,6 +667,7 @@ pub(crate) fn print_with(value: &Value, bare: bool, caps: Caps) -> String {
         bare,
         length: caps.length.unwrap_or(usize::MAX),
         cap: MAX_PRINT_CHARS,
+        ns_maps: caps.ns_maps,
     };
     // `*print-level*` L: the walk starts L levels below the depth cap, so the one check
     // `depth >= MAX_PRINT_DEPTH` serves both and no frame grows.
@@ -654,8 +731,8 @@ mod tests {
     fn printer_keywords_and_symbols() {
         assert_eq!(print(&kw("a")), ":a");
         assert_eq!(print(&kw("ns/a")), ":ns/a");
-        assert_eq!(print(&Value::symbol("a/b")), "a/b");
-        assert_eq!(print(&Value::symbol("+'")), "+'");
+        assert_eq!(print(&Value::symbol_static("a/b")), "a/b");
+        assert_eq!(print(&Value::symbol_static("+'")), "+'");
     }
 
     #[test]

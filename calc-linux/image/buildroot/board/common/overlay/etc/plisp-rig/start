@@ -1,15 +1,23 @@
 #!/bin/sh
 # Start the station (init respawns this). Under QEMU's boot test (`plisp.test` on the kernel command
-# line) it runs one unit on the fakes, prints the first-frame mark and powers off.
+# line) it runs one unit on the fakes as S3, prints the first-frame mark and powers off.
 APP=/etc/plisp-rig/station.clj
 VAR="$(cat /etc/plisp-rig/var)"
 STATE=/var/lib/plisp-rig
-STATION="$(cat /etc/plisp-rig/role 2>/dev/null || echo S3)"
-CODES="--station $STATION --codes /etc/plisp-rig/codes.toml"
+CODES=/etc/plisp-rig/codes.toml
+
+# Stop with a message on the screen; init starts this script again after the pause.
+halt_with() {
+  echo "plisp-rig: $1" > /dev/tty0
+  echo "plisp-rig: $1" >&2
+  sleep 60
+  exit 1
+}
 
 if grep -q plisp.test /proc/cmdline; then
   mount -t tmpfs tmpfs "$STATE"
-  /usr/bin/plisp-rig --fake --app "$APP" --var "$VAR" --state "$STATE" $CODES --ticks 60 --press 5:5
+  /usr/bin/plisp-rig --fake --app "$APP" --var "$VAR" --state "$STATE" --station S3 --codes "$CODES" \
+    --ticks 60 --press 5:5
   echo "plisp-rig: boot test done, status $?"
   ls "$STATE/export"
   poweroff -f
@@ -20,11 +28,23 @@ fi
 DEV="$(findfs LABEL=PLISPLOGS 2>/dev/null)"
 if ! mountpoint -q "$STATE"; then
   if [ -z "$DEV" ] || ! mount -o noatime "$DEV" "$STATE"; then
-    echo "plisp-rig: no PLISPLOGS partition; see calc-linux/image/buildroot/README.md" > /dev/tty0
-    sleep 60
-    exit 1
+    halt_with "no PLISPLOGS partition; see calc-linux/image/buildroot/README.md"
   fi
 fi
+
+# The station's role (S1, S2, S3 or parts) is the file `role` on PLISPLOGS, written once when the
+# rig is set up. The image is the same for every station, so there is no default: a rig with no
+# role, or a wrong one, stops and says so rather than run another station's tests.
+# Later the test head will say its own station (kept in its flash, read at boot), and this file goes away.
+ROLE=""
+[ -f "$STATE/role" ] && ROLE="$(tr -d ' \r\n' < "$STATE/role")"
+case "$ROLE" in
+  S1|S2|S3|parts) ;;
+  "") halt_with "no station role: write S1, S2, S3 or parts to the file role on PLISPLOGS" ;;
+  *) halt_with "bad station role '$ROLE' in role on PLISPLOGS: use S1, S2, S3 or parts" ;;
+esac
+
 PINS=""
 [ -f /etc/plisp-rig/pins.edn ] && PINS="--pins /etc/plisp-rig/pins.edn"
-exec /usr/bin/plisp-rig --app "$APP" --var "$VAR" --state "$STATE" $PINS $CODES --fb /dev/fb0
+exec /usr/bin/plisp-rig --app "$APP" --var "$VAR" --state "$STATE" $PINS --station "$ROLE" --codes "$CODES" \
+  --fb /dev/fb0

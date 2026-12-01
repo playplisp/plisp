@@ -95,6 +95,9 @@ fn wrong<T>(held: &Value, to: &str) -> Result<T> {
 /// `(transient coll)`.
 fn transient(_: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match args {
+        [c] if super::sorted::is_sorted(c) => Err(super::sorted::not_editable(c)),
+        // A record is not editable, as in Clojure (CADR-0172).
+        [c @ Value::Map(_)] if c.tag().is_some() => cast(c, "IEditableCollection"),
         [c @ (Value::Vector(_) | Value::Map(_) | Value::Set(_))] => Ok(Value::transient(take(c))),
         [c] => cast(c, "IEditableCollection"),
         _ => Err(arity_err("transient", args.len())),

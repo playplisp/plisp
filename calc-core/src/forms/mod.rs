@@ -24,6 +24,7 @@ pub mod state;
 pub mod letfn;
 pub mod macros;
 pub mod protocols;
+pub mod records;
 pub mod dynamic;
 pub mod cond;
 pub mod effects;
@@ -136,8 +137,10 @@ pub const TABLES: &[&[FormDef]] = &[
     letfn::FORMS,
     macros::FORMS,
     protocols::FORMS,
+    records::FORMS,
     dynamic::FORMS,
     crate::ns::FORMS,
+    crate::corelib::repl::FORMS,
 ];
 
 /// Unit tests add one row, `test-recur`, to exercise the tail-position mechanism before J1's
@@ -157,8 +160,10 @@ pub const TABLES: &[&[FormDef]] = &[
     letfn::FORMS,
     macros::FORMS,
     protocols::FORMS,
+    records::FORMS,
     dynamic::FORMS,
     crate::ns::FORMS,
+    crate::corelib::repl::FORMS,
     tests::TEST_FORMS,
 ];
 
@@ -578,13 +583,12 @@ fn quote_leaf(form: &Form) -> Result<Value> {
         }
         Form::Ratio(n, d) => Value::ratio((**n).clone(), (**d).clone())?,
         Form::Decimal(u, s) => Value::decimal((**u).clone(), *s, false)?,
-        Form::Symbol(s) | Form::Str(s) | Form::Keyword(s) => {
+        // A name shares the form's text: no copy, and none for a name in flash (CADR-0238).
+        Form::Symbol(s) => Value::symbol_text(s.clone()),
+        Form::Keyword(s) => Value::keyword_text(s.clone()),
+        Form::Str(s) => {
             mem::check(s.len() + 16)?;
-            match form {
-                Form::Symbol(_) => Value::symbol(s),
-                Form::Str(_) => Value::string(s),
-                _ => Value::keyword(s),
-            }
+            Value::string(s)
         }
         Form::List(_) | Form::Vector(_) | Form::Map(_) | Form::Set(_) => {
             return Err(Error::Eval("not a leaf form".to_string()));
@@ -670,9 +674,9 @@ mod tests {
                 &env,
             )
         };
-        assert_eq!(q(Form::Symbol("a/b".into())), Ok(Value::symbol("a/b")));
+        assert_eq!(q(Form::Symbol("a/b".into())), Ok(Value::symbol_static("a/b")));
         let list = Form::List((vec![Form::Symbol("+".into()), Form::Int(1), Form::Int(2)]).into());
-        let want = Value::list(vec![Value::symbol("+"), Value::Int(1), Value::Int(2)]).unwrap();
+        let want = Value::list(vec![Value::symbol_static("+"), Value::Int(1), Value::Int(2)]).unwrap();
         assert_eq!(q(list), Ok(want));
         assert_eq!(
             q(Form::Vector(vec![].into())),
@@ -699,7 +703,7 @@ mod tests {
             ])
             .into(),
         );
-        assert_eq!(eval(&x, &env), Ok(Value::symbol("x")));
+        assert_eq!(eval(&x, &env), Ok(Value::symbol_static("x")));
         assert_eq!(run(&env, "quote").unwrap_err().kind(), "eval");
         // Too deep a quoted form is a stack overflow (MAX_VALUE_DEPTH), never a crash.
         let mut deep = Form::Int(1);

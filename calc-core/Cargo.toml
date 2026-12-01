@@ -4,6 +4,12 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
+[features]
+default = ["apps"]
+# The 31 baked app images (`image::APPS`). Off, a program links the language and its prelude only
+# (TB-16-F1, LIB1-T1). Declared by LIB1-T0 with no code behind it yet; LIB1-T1 gates `image.rs`.
+apps = []
+
 [dependencies]
 num-bigint = { workspace = true }
 num-traits = { workspace = true }

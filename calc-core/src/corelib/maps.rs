@@ -99,18 +99,51 @@ pub(super) fn prep_key(cx: &mut Cx<'_>, k: &Value) -> Result<()> {
 
 /// The position of `key` (prepared) in a map, through its index past 8 entries (CADR-0175). One
 /// step per key compared when `cx` is given.
+/// A sorted map (CADR-0221) finds the key by its comparator when `cx` is given; with no `cx` it
+/// scans with `=`.
 pub(super) fn find_entry(cx: Option<&mut Cx<'_>>, m: &MapData, key: &Value) -> Result<Option<usize>> {
     match cx {
-        Some(c) => m.find(key, &mut || c.step()),
+        Some(c) => match m.comparator() {
+            Some(cmp) => Ok(super::sorted::locate_entry(c, cmp, m, key)?.ok()),
+            None => m.find(key, &mut || c.step()),
+        },
         None => m.find(key, &mut || Ok(())),
     }
 }
 
-/// `map_find` for a set.
+/// `find_entry` for a set.
 pub(super) fn find_item(cx: Option<&mut Cx<'_>>, s: &SetData, item: &Value) -> Result<Option<usize>> {
     match cx {
-        Some(c) => s.find(item, &mut || c.step()),
+        Some(c) => match s.comparator() {
+            Some(cmp) => Ok(super::sorted::locate_item(c, cmp, s, item)?.ok()),
+            None => s.find(item, &mut || c.step()),
+        },
         None => s.find(item, &mut || Ok(())),
+    }
+}
+
+/// Where `key` (prepared) is in `m`: `Ok(i)`, or `Err(i)`, the position a new entry for it takes
+/// (the end, or its place in key order for a sorted map).
+pub(super) fn locate_entry(cx: &mut Cx<'_>, m: &MapData, key: &Value) -> Result<core::result::Result<usize, usize>> {
+    match m.comparator() {
+        Some(cmp) => super::sorted::locate_entry(cx, cmp, m, key),
+        None => Ok(find_entry(Some(cx), m, key)?.ok_or(m.entries().len())),
+    }
+}
+
+/// `locate_entry` for a set.
+pub(super) fn locate_item(cx: &mut Cx<'_>, s: &SetData, item: &Value) -> Result<core::result::Result<usize, usize>> {
+    match s.comparator() {
+        Some(cmp) => super::sorted::locate_item(cx, cmp, s, item),
+        None => Ok(find_item(Some(cx), s, item)?.ok_or(s.items().len())),
+    }
+}
+
+/// Add `item` (prepared) to a set being built unless it holds an equal one.
+pub(super) fn add_item(cx: &mut Cx<'_>, out: &mut SetData, item: Value) -> Result<()> {
+    match locate_item(cx, out, &item)? {
+        Ok(_) => Ok(()),
+        Err(i) => out.insert(i, item),
     }
 }
 
@@ -146,6 +179,11 @@ fn lookup(cx: &mut Cx<'_>, coll: &Value, key: &Value) -> Result<Option<Value>> {
     lookup_with(Some(cx), coll, key)
 }
 
+/// `get` with `cx`: a collection key is realised first, and a sorted map uses its comparator.
+pub fn get_with(cx: &mut Cx<'_>, coll: &Value, key: &Value) -> Result<Option<Value>> {
+    lookup(cx, coll, key)
+}
+
 /// `get` on a map, set or vector (`None` for anything else), used by `invoke` and destructuring.
 /// It does not realise a lazy key and counts no steps.
 pub fn get(coll: &Value, key: &Value) -> Option<Value> {
@@ -156,9 +194,9 @@ pub fn get(coll: &Value, key: &Value) -> Option<Value> {
 
 /// Set `key` to `val` in a map being built: replace in place, or append. `key` is prepared.
 pub(super) fn put(cx: &mut Cx<'_>, out: &mut MapData, key: Value, val: Value) -> Result<()> {
-    match find_entry(Some(cx), out, &key)? {
-        Some(i) => out.set(i, val),
-        None => out.push(key, val),
+    match locate_entry(cx, out, &key)? {
+        Ok(i) => out.set(i, val),
+        Err(i) => out.insert(i, key, val),
     }
 }
 
@@ -187,9 +225,9 @@ pub(super) fn assoc_in_place(cx: &mut Cx<'_>, coll: &mut Value, kvs: &mut [Value
             for kv in kvs.chunks_mut(2) {
                 let (k, v) = (take(&mut kv[0]), take(&mut kv[1]));
                 prep_key(cx, &k)?;
-                match find_entry(Some(cx), m, &k)? {
-                    Some(i) => m.set(i, v)?,
-                    None => m.push(k, v)?,
+                match locate_entry(cx, m, &k)? {
+                    Ok(i) => m.set(i, v)?,
+                    Err(i) => m.insert(i, k, v)?,
                 }
             }
         }
@@ -288,6 +326,8 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         Value::Nil => Ok(Value::Nil),
         Value::Map(m) => {
             let mut out: Option<MapData> = None;
+            // A record without one of its fields is a plain map, as in Clojure (CADR-0172).
+            let mut field_gone = false;
             for k in ks.iter() {
                 prep_key(cx, k)?;
                 let cur: &MapData = out.as_ref().unwrap_or(m);
@@ -298,9 +338,11 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                     if let Some(v) = out.as_mut() {
                         v.remove(i);
                     }
+                    field_gone |= m.tag().is_some_and(|t| t.fields.iter().any(|f| f.equiv(k)));
                 }
             }
             match out {
+                Some(v) if field_gone => v.into_value().with_tag(None),
                 Some(v) => super::meta::carry(coll, Ok(v.into_value())),
                 None => Ok(take(coll)),
             }
@@ -432,7 +474,16 @@ fn select_keys(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     for k in keys {
         match &*m {
             Value::Nil => {}
-            Value::Map(_) | Value::Vector(_) => {
+            // The map's own key, as Clojure's `(find map key)` gives it (CADR-0221: a sorted
+            // map's comparator can match a key that is not `=`).
+            Value::Map(g) => {
+                prep_key(cx, &k)?;
+                if let Some(i) = find_entry(Some(cx), g, &k)? {
+                    let (ek, ev) = (g.entries()[i].0.clone(), g.entries()[i].1.clone());
+                    put(cx, &mut out, ek, ev)?;
+                }
+            }
+            Value::Vector(_) => {
                 if let Some(v) = lookup(cx, m, &k)? {
                     put(cx, &mut out, k, v)?;
                 }
@@ -440,7 +491,8 @@ fn select_keys(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             other => return cast(other, "clojure.lang.IPersistentMap"),
         }
     }
-    super::meta::carry(m, Ok(out.into_value()))
+    // Clojure's `select-keys` starts from `{}`: a record gives a plain map, with its metadata.
+    super::meta::carry(m, Ok(out.into_value()))?.with_tag(None)
 }
 
 /// `(get-in m ks)`, `(get-in m ks default)`.
@@ -544,6 +596,10 @@ fn hash_map(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 /// The callable-data hook: `cx.call` and list evaluation send Keyword, Map and Set heads here.
 /// `(:k m)`, `(:k m default)`, `(m k)`, `(m k default)`, `(s x)` — as Clojure.
 pub fn invoke(cx: &mut Cx<'_>, f: &Value, args: &mut [Value]) -> Result<Value> {
+    // A record is not a function, as in Clojure (CADR-0172): `(:a r)` works, `(r :a)` does not.
+    if let Some(t) = f.tag() {
+        return Err(Error::Eval(format!("{} cannot be cast to clojure.lang.IFn", t.name)));
+    }
     match (f, args) {
         (Value::Keyword(_), [c]) => Ok(lookup(cx, c, f)?.unwrap_or(Value::Nil)),
         (Value::Keyword(_), [c, d]) => Ok(lookup(cx, c, f)?.unwrap_or_else(|| take(d))),

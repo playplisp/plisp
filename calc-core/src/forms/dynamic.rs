@@ -225,7 +225,7 @@ fn name_meta(cx: &mut Cx<'_>, var: &Gc<Var>, metas: &[Form], locals: &Locals) ->
         return Ok(());
     }
     let mut entries = stored_entries(var)?;
-    let tag = || Value::keyword("tag");
+    let tag = || Value::keyword_static("tag");
     for m in metas {
         let add: Vec<(Value, Value)> = match m {
             Form::Keyword(k) => alloc::vec![(Value::keyword(k), Value::Bool(true))],
@@ -285,10 +285,10 @@ pub(crate) fn stored_entries(var: &Var) -> Result<Vec<(Value, Value)>> {
             mem::check(doc.as_ref().map_or(0, |d| d.len()))?;
             mem::reserve_exact(&mut e, 2)?;
             if let Some(d) = doc {
-                e.push((Value::keyword("doc"), Value::string(&d)));
+                e.push((Value::keyword_static("doc"), Value::string(&d)));
             }
             if private {
-                e.push((Value::keyword("private"), Value::Bool(true)));
+                e.push((Value::keyword_static("private"), Value::Bool(true)));
             }
         }
         StoredMeta::Map(m) => {

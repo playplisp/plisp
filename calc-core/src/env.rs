@@ -20,6 +20,8 @@ pub type OutHook = Gc<dyn Fn(&str)>;
 /// Source hook (CADR-0199): the text of the file at a package path (`plisp/snake/view.clj`), or
 /// `None` when there is no such file. `require` calls it for a namespace that is not loaded.
 pub type SourceHook = Gc<dyn Fn(&str) -> Option<String>>;
+/// Where `clojure.repl/source` finds the text of a definition: (namespace, name) → its source.
+pub type DefSourceHook = Gc<dyn Fn(&str, &str) -> Option<String>>;
 
 /// Cancel poll interval, in eval steps (a power of two).
 pub const CANCEL_EVERY: u32 = 256;
@@ -63,8 +65,8 @@ struct Inner {
     /// The `binding` frames, innermost last (CADR-0166): one stack, as the device has one
     /// evaluator thread.
     bindings: RefCell<Vec<(Gc<crate::value::Var>, Value)>>,
-    /// The dynamic vars of `clojure.core` (CADR-0166): `*print-length*`, `*print-level*`.
-    core_vars: [Gc<Var>; 2],
+    /// The dynamic vars of `clojure.core` (CADR-0166), in the order of `CORE_VARS`.
+    core_vars: [Gc<Var>; CORE_VARS.len()],
 }
 
 /// Every namespace (few: a linear list costs less heap than a map) and the current one.
@@ -115,6 +117,8 @@ pub(crate) struct Hooks {
     pub(crate) out: RefCell<Option<OutHook>>,
     /// Where `require` reads a namespace's file (CADR-0199).
     pub(crate) source: RefCell<Option<SourceHook>>,
+    /// Where `source` finds a definition's text (`Env::set_def_sources`).
+    pub(crate) def_sources: RefCell<Option<DefSourceHook>>,
     /// The namespaces whose files are loading, outermost first (cycle check, CADR-0199).
     pub(crate) loading: RefCell<Vec<Name>>,
     /// The text of each `with-out-str` that is running.
@@ -140,15 +144,30 @@ fn split_mix(mut z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// The names of `Inner::core_vars`, in order.
-const CORE_VARS: [&str; 2] = ["*print-length*", "*print-level*"];
+/// The names of `Inner::core_vars`, in order: the printer's vars, then the REPL's (`*1` … `*e`,
+/// set by the REPL host, `Env::repl_result`), then `*repl*`.
+const CORE_VARS: [&str; 8] = [
+    "*print-length*",
+    "*print-level*",
+    "*print-namespace-maps*",
+    "*1",
+    "*2",
+    "*3",
+    "*e",
+    "*repl*",
+];
+const PRINT_NS_MAPS: usize = 2;
+const STAR1: usize = 3;
+const STAR_E: usize = 6;
+const REPL: usize = 7;
 
-/// A dynamic var of `clojure.core` whose root is nil.
+/// A dynamic var of `clojure.core`: its root is nil, or false for the two flags (as Clojure).
 fn core_var(name: &'static str) -> Gc<Var> {
+    let flag = matches!(name, "*print-namespace-maps*" | "*repl*");
     Gc::new(Var {
         ns: Name::from("clojure.core"),
         name: Name::from(name),
-        root: RefCell::new(Some(Value::Nil)),
+        root: RefCell::new(Some(if flag { Value::Bool(false) } else { Value::Nil })),
         dynamic: Cell::new(true),
         meta: Default::default(),
     })
@@ -237,7 +256,75 @@ impl Env {
             Some(Value::Int(n)) if n >= 0 => Some(usize::try_from(n).unwrap_or(usize::MAX)),
             _ => None,
         };
-        crate::printer::Caps { length: cap(0), level: cap(1) }
+        let ns_maps = matches!(
+            self.var_value(&self.inner.core_vars[PRINT_NS_MAPS]),
+            Some(v) if !matches!(v, Value::Nil | Value::Bool(false))
+        );
+        crate::printer::Caps { length: cap(0), level: cap(1), ns_maps }
+    }
+
+    /// Make this `Env` a REPL's, as `clojure.main/repl` does: one outermost `binding` frame for
+    /// `*print-length*`, `*print-level*` (nil) and `*print-namespace-maps*` and `*repl*` (true),
+    /// so `(set! *print-length* 3)` works and lasts. Once; a second call does nothing.
+    pub fn enter_repl(&self) {
+        if self.is_bound_now(&self.inner.core_vars[REPL]) {
+            return;
+        }
+        let v = &self.inner.core_vars;
+        let frame = [
+            (v[0].clone(), Value::Nil),
+            (v[1].clone(), Value::Nil),
+            (v[PRINT_NS_MAPS].clone(), Value::Bool(true)),
+            (v[REPL].clone(), Value::Bool(true)),
+        ];
+        let mut stack = self.inner.bindings.borrow_mut();
+        if crate::mem::reserve(&mut stack, frame.len()).is_ok() {
+            // Under every frame a form pushes: they all pop back to their own base.
+            stack.splice(0..0, frame);
+        }
+    }
+
+    /// A REPL printed `v`: `*3` takes `*2`, `*2` takes `*1`, `*1` takes `v` (moved, never copied).
+    pub fn repl_result(&self, v: Value) {
+        let v1 = &self.inner.core_vars[STAR1];
+        let v2 = &self.inner.core_vars[STAR1 + 1];
+        let v3 = &self.inner.core_vars[STAR1 + 2];
+        let p1 = v1.root.borrow_mut().replace(v);
+        let p2 = v2.root.borrow_mut().replace(p1.unwrap_or(Value::Nil));
+        let p3 = v3.root.borrow_mut().replace(p2.unwrap_or(Value::Nil));
+        drop(p3);
+    }
+
+    /// A REPL showed the error `e`: `*e` becomes its exception value (the one thrown, or one made
+    /// for an error of the language's own). Kept as it was if `mem` refuses room for a new one.
+    pub fn repl_error(&self, e: &crate::Error) {
+        let ex = match crate::corelib::errors::caught(self, e) {
+            Ok(x) => x,
+            Err(_) => match e {
+                crate::Error::StackOverflow => crate::corelib::errors::bare("StackOverflowError"),
+                crate::Error::OutOfMemory => crate::corelib::errors::bare("OutOfMemoryError"),
+                _ => return,
+            },
+        };
+        let old = self.inner.core_vars[STAR_E].root.borrow_mut().replace(ex);
+        drop(old);
+    }
+
+    /// `v` as a REPL prints it: `pr` under `*print-length*`, `*print-level*` and
+    /// `*print-namespace-maps*`.
+    pub fn print_repl(&self, v: &Value) -> alloc::string::String {
+        crate::printer::print_with(v, false, self.print_caps())
+    }
+
+    /// The names of the dynamic vars of `clojure.core` (`*print-length*` … `*repl*`); `*ns*` is
+    /// not a var here (CADR-0166 Decision 7).
+    pub fn core_var_names() -> &'static [&'static str] {
+        &CORE_VARS
+    }
+
+    /// `*1`, `*2`, `*3` (index 0 to 2): the var, whose root a REPL sets (sessions save it).
+    pub fn star(&self, i: usize) -> &Gc<Var> {
+        &self.inner.core_vars[STAR1 + i]
     }
 
     /// The `binding` frames (CADR-0166), innermost last.
@@ -339,6 +426,18 @@ impl Env {
     /// back into `eval`.
     pub fn set_source(&self, source: Option<SourceHook>) {
         *self.inner.hooks.source.borrow_mut() = source;
+    }
+
+    /// Where `clojure.repl/source` finds the text of the person's definitions: the REPL host
+    /// keeps them (`editor::Defs`).
+    pub fn set_def_sources(&self, hook: Option<DefSourceHook>) {
+        *self.inner.hooks.def_sources.borrow_mut() = hook;
+    }
+
+    /// The text of the definition of `ns/name`, if the host kept it.
+    pub(crate) fn source_of(&self, ns: &str, name: &str) -> Option<String> {
+        let hook = self.inner.hooks.def_sources.borrow().clone();
+        hook.and_then(|h| h(ns, name))
     }
 
     /// What `print` does with its text.

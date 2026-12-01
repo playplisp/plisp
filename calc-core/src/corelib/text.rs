@@ -117,7 +117,7 @@ fn str_fn(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                             r.source().into()
                         }
                         Obj::Ex(e) => super::errors::describe(cx, e)?,
-                        Obj::Place(_) | Obj::Chunk(_) => printed(cx, other)?,
+                        Obj::Place(_) | Obj::Chunk(_) | Obj::Inst(_) => printed(cx, other)?,
                     },
                     other => printed(cx, other)?,
                 };
@@ -300,7 +300,8 @@ fn keyword(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match args {
         [a] => match a {
             Value::Keyword(_) => Ok(a.clone()),
-            Value::Str(s) | Value::Symbol(s) => {
+            Value::Str(_) | Value::Symbol(_) => {
+                let s = a.name_str().unwrap_or("");
                 mem::check(s.len())?;
                 Ok(Value::keyword(s))
             }
@@ -320,7 +321,8 @@ fn symbol(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match args {
         [a] => match a {
             Value::Symbol(_) => Ok(a.clone()),
-            Value::Str(s) | Value::Keyword(s) => {
+            Value::Str(_) | Value::Keyword(_) => {
+                let s = a.name_str().unwrap_or("");
                 mem::check(s.len())?;
                 Ok(Value::symbol(s))
             }

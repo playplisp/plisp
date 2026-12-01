@@ -232,6 +232,8 @@ fn kids(cx: &mut Cx<'_>, v: &Value, atoms: bool) -> Result<Option<Kids>> {
             crate::value::Obj::Regex(_) => None,
             crate::value::Obj::Place(p) => p.slot.try_borrow().ok().map(|x| Kids::One(Some(x.clone()))),
             crate::value::Obj::Chunk(_) => None,
+            // The printer shows only its name.
+            crate::value::Obj::Inst(_) => None,
         },
         _ => None,
     })
@@ -472,7 +474,9 @@ pub(crate) fn type_name(v: &Value) -> &'static str {
         Value::Char(_) => "java.lang.Character",
         Value::Keyword(_) => "clojure.lang.Keyword",
         Value::Symbol(_) => "clojure.lang.Symbol",
+        Value::Map(m) if m.comparator().is_some() => "clojure.lang.PersistentTreeMap",
         Value::Map(_) => "clojure.lang.PersistentArrayMap",
+        Value::Set(s) if s.comparator().is_some() => "clojure.lang.PersistentTreeSet",
         Value::Set(_) => "clojure.lang.PersistentHashSet",
         Value::Lazy(_) => "clojure.lang.LazySeq",
         Value::Obj(o) => match &**o {
@@ -481,6 +485,8 @@ pub(crate) fn type_name(v: &Value) -> &'static str {
             crate::value::Obj::Place(p) if p.kind.get() == crate::value::PlaceKind::Volatile => "clojure.lang.Volatile",
             crate::value::Obj::Place(_) => "clojure.lang.Delay",
             crate::value::Obj::Chunk(_) => "clojure.lang.ArrayChunk",
+            // Its own name is `Value::tag`; `type` and protocols read that first.
+            crate::value::Obj::Inst(_) => "java.lang.Object",
         },
     }
 }
@@ -521,10 +527,10 @@ mod tests {
         assert_eq!(seq(cx, &Value::Nil), Ok(Value::Nil));
         assert_eq!(first(cx, &Value::Nil), Ok(Value::Nil));
         // Maps yield [k v] entries, strings one-character strings, in order.
-        let m = Value::map(vec![(Value::keyword("a"), Value::Int(1))]).unwrap();
+        let m = Value::map(vec![(Value::keyword_static("a"), Value::Int(1))]).unwrap();
         assert_eq!(
             first(cx, &m),
-            Ok(v(vec![Value::keyword("a"), Value::Int(1)]))
+            Ok(v(vec![Value::keyword_static("a"), Value::Int(1)]))
         );
         let s = Value::string("hé!");
         assert_eq!(
@@ -669,7 +675,7 @@ mod tests {
             Ok("false")
         );
         let m = Value::map(vec![(
-            Value::keyword("k"),
+            Value::keyword_static("k"),
             Value::lazy(root(&env, "tcons"), vec![Value::Int(1), Value::Nil]),
         )])
         .unwrap();

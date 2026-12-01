@@ -1,4 +1,5 @@
-# Tests every push on Linux; a tag v* builds the plisp downloads (Linux, Windows) and publishes a release.
+# Tests every push on Linux; a tag v* builds the plisp downloads (Linux, Windows, macOS, .deb, .rpm) and publishes a
+# release. The Homebrew tap (playplisp/homebrew-tap) installs the Linux and macOS archives.
 name: build
 on:
   push:
@@ -14,10 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       # A push or pull request tests on Linux only (cheapest minutes); a v* tag also builds
-      # Windows. Mac builds are left out until wanted: their minutes cost ten times Linux.
+      # Windows and macOS. Mac minutes cost ten times Linux, so one Apple-silicon job builds both
+      # Mac archives (arm64 natively, x64 cross-built) and only on a tag.
       matrix:
-        include: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '[{"os":"ubuntu-latest","name":"plisp-linux-x64"},{"os":"windows-latest","name":"plisp-windows-x64"}]' || '[{"os":"ubuntu-latest","name":"plisp-linux-x64"}]') }}
+        include: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '[{"os":"ubuntu-latest","name":"plisp-linux-x64"},{"os":"windows-latest","name":"plisp-windows-x64"},{"os":"macos-latest","name":"plisp-macos-arm64"}]' || '[{"os":"ubuntu-latest","name":"plisp-linux-x64"}]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     defaults:
       run:
         shell: bash
@@ -41,26 +45,70 @@ jobs:
           cargo install --locked flip-link # after the plisp checks, so they report first
           cargo test -p calc-fw-rp2350 --lib
           cargo build --release -p calc-fw-rp2350 --target thumbv8m.main-none-eabihf --no-default-features --features rp235xb
+      # Intel Macs: the same job cross-builds, so no second Mac runner is billed.
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release -p plisp-cli --features sim --target x86_64-apple-darwin
+          file target/x86_64-apple-darwin/release/plisp | grep -q x86_64
       - name: Pack
         run: |
-          mkdir -p out/${{ matrix.name }}
-          cp LICENSE-MIT LICENSE-APACHE README.md out/${{ matrix.name }}/
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp target/release/plisp.exe out/${{ matrix.name }}/plisp.exe
-            printf '@"%%~dp0plisp.exe" %%*\r\n' > out/${{ matrix.name }}/plojure.cmd
-            (cd out && 7z a ${{ matrix.name }}.zip ${{ matrix.name }})
-          else
-            strip target/release/plisp
-            cp target/release/plisp out/${{ matrix.name }}/plisp
-            ln -s plisp out/${{ matrix.name }}/plojure
-            (cd out && tar czf ${{ matrix.name }}.tar.gz ${{ matrix.name }})
+          pack() { # pack NAME BINARY
+            mkdir -p "out/$1"
+            cp LICENSE-MIT LICENSE-APACHE README.md "out/$1/"
+            if [ "$RUNNER_OS" = Windows ]; then
+              cp "$2.exe" "out/$1/plisp.exe"
+              printf '@"%%~dp0plisp.exe" %%*\r\n' > "out/$1/plojure.cmd"
+              (cd out && 7z a "$1.zip" "$1")
+            else
+              cp "$2" "out/$1/plisp"
+              strip "out/$1/plisp"
+              ln -s plisp "out/$1/plojure"
+              (cd out && tar czf "$1.tar.gz" "$1" && shasum -a 256 "$1.tar.gz" > "$1.tar.gz.sha256")
+            fi
+          }
+          pack ${{ matrix.name }} target/release/plisp
+          if [ "$RUNNER_OS" = macOS ]; then
+            pack plisp-macos-x64 target/x86_64-apple-darwin/release/plisp
           fi
+      # Linux packages for apt and dnf, from the same binary, on a tag only (Linux minutes are cheap).
+      - if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
+          V="${GITHUB_REF_NAME#v}"
+          cat > nfpm.yaml <<EOF
+          name: plisp
+          arch: amd64
+          platform: linux
+          version: "$V"
+          maintainer: "p'lisp <hello@playplisp.com>"
+          description: "Clojure for a pocket calculator: REPL, scripts and the simulator"
+          homepage: https://playplisp.com
+          license: MIT OR Apache-2.0
+          contents:
+            - src: out/${{ matrix.name }}/plisp
+              dst: /usr/bin/plisp
+            - src: /usr/bin/plisp
+              dst: /usr/bin/plojure
+              type: symlink
+            - src: LICENSE-MIT
+              dst: /usr/share/doc/plisp/LICENSE-MIT
+            - src: LICENSE-APACHE
+              dst: /usr/share/doc/plisp/LICENSE-APACHE
+          EOF
+          "$(go env GOPATH)/bin/nfpm" package -p deb -t out/plisp_amd64.deb
+          "$(go env GOPATH)/bin/nfpm" package -p rpm -t out/plisp.x86_64.rpm
+          sudo apt-get install -y ./out/plisp_amd64.deb
+          test "$(plisp -e '(+ 1 2)')" = 3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.name }}
           path: |
             out/*.zip
             out/*.tar.gz
+            out/*.sha256
+            out/*.deb
+            out/*.rpm
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -73,7 +121,13 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "p'lisp $GITHUB_REF_NAME" out/*
+      # A release made by hand on GitHub (which also pushes the tag) gets the files added to it.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber out/*
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes --title "p'lisp $GITHUB_REF_NAME" out/*
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

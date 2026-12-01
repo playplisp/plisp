@@ -41,8 +41,8 @@ pub const FNS: &[CoreFn] = &[
     row!("char?", |v: &Value| matches!(v, Value::Char(_))),
     row!("symbol?", |v: &Value| matches!(v, Value::Symbol(_))),
     row!("map?", |v: &Value| matches!(v, Value::Map(_))),
-    // There are no records (coverage doc §3), so nothing is one (CADR-0170).
-    row!("record?", |_: &Value| false),
+    // A map with a record type (`defrecord`, CADR-0172).
+    row!("record?", |v: &Value| matches!(v, Value::Map(m) if m.tag().is_some())),
     row!("vector?", |v: &Value| matches!(v, Value::Vector(_))),
     row!("set?", |v: &Value| matches!(v, Value::Set(_))),
     row!("seq?", |v: &Value| matches!(
