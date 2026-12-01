@@ -34,10 +34,36 @@ pub const FNS: &[CoreFn] = &[
     row!("bit-test", bit_test),
     row!("parse-long", parse_long),
     row!("parse-boolean", parse_boolean),
+    // Doubles (CADR-0237 §6, LIB1-C2).
+    row!("double", double),
+    row!("NaN?", nan_q),
+    row!("infinite?", infinite_q),
 ];
 
+/// `(double x)`: the nearest double to any number.
+fn double(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+    let x = one(args, "double")?;
+    crate::numbers::to_f64(x)
+        .map(Value::Double)
+        .ok_or_else(|| not_a(x, "java.lang.Number"))
+}
+
+/// `(NaN? x)` / `(infinite? x)`: of any number, as a double.
+fn as_double(args: &[Value], name: &str) -> Result<f64> {
+    let x = one(args, name)?;
+    crate::numbers::to_f64(x).ok_or_else(|| not_a(x, "java.lang.Number"))
+}
+
+fn nan_q(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+    Ok(Value::Bool(as_double(args, "NaN?")?.is_nan()))
+}
+
+fn infinite_q(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+    Ok(Value::Bool(as_double(args, "infinite?")?.is_infinite()))
+}
+
 fn is_num(v: &Value) -> bool {
-    matches!(v, Value::Int(_) | Value::BigInt(_) | Value::Ratio(_) | Value::Decimal(_))
+    v.is_number()
 }
 
 fn not_a(v: &Value, class: &str) -> Error {
@@ -76,7 +102,9 @@ fn ratio_q(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 }
 
 fn rational_q(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
-    Ok(Value::Bool(is_num(one(args, "rational?")?)))
+    let x = one(args, "rational?")?;
+    // A double is a number but not a rational (Clojure).
+    Ok(Value::Bool(is_num(x) && !matches!(x, Value::Double(_))))
 }
 
 fn numerator(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {

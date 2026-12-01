@@ -177,6 +177,24 @@ fn divide(name: &str, op: Div, args: &[Value]) -> Result<Value> {
             return Err(not_number(v));
         }
     }
+    // A double on either side: double arithmetic, as Clojure's (a zero divisor is still an error).
+    if let (Value::Double(_), _) | (_, Value::Double(_)) = (a, b) {
+        let x = crate::numbers::to_f64(a).ok_or_else(|| not_number(a))?;
+        let y = crate::numbers::to_f64(b).ok_or_else(|| not_number(b))?;
+        if y == 0.0 {
+            return Err(div_by_zero());
+        }
+        let r = x % y; // fmod: the sign of the dividend
+        return Ok(Value::Double(match op {
+            Div::Quot => {
+                let q = x / y;
+                q - q % 1.0 // truncated toward zero
+            }
+            Div::Rem => r,
+            Div::Mod if r != 0.0 && (r < 0.0) != (y < 0.0) => r + y,
+            Div::Mod => r,
+        }));
+    }
     // Fractions, cross products and temporaries: about 5x the weight (as numbers.rs).
     mem::check(crate::numbers::room_bytes(5 * (weight(a) + weight(b))))?;
     let (an, ad, adec, aap) = parts(a)?;
@@ -273,6 +291,8 @@ fn sign(name: &str, args: &[Value]) -> Result<i8> {
         Value::BigInt(b) => s(b),
         Value::Ratio(r) => s(&r.num),
         Value::Decimal(d) => s(&d.unscaled),
+        // NaN is neither positive nor negative.
+        Value::Double(d) => i8::from(*d > 0.0) - i8::from(*d < 0.0),
         other => return Err(not_number(other)),
     })
 }
@@ -315,6 +335,9 @@ pub(crate) fn trunc_i64(v: &Value) -> Result<i64> {
             };
             i64::try_from(&q).map_err(|_| overflow())
         }
+        // Truncated toward zero; NaN is 0 and a value past the range saturates, as Java's
+        // `(long d)` cast does.
+        Value::Double(d) => Ok(*d as i64),
         other => Err(Error::Eval(format!(
             "{} cannot be cast to Number",
             type_name(other)
@@ -345,6 +368,7 @@ fn abs(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             mem::check(crate::numbers::room_bytes(d.unscaled.bits()))?;
             Value::decimal(d.unscaled.abs(), d.scale, d.approx)
         }
+        Value::Double(d) => Ok(Value::Double(if *d < 0.0 || (*d == 0.0 && d.is_sign_negative()) { -*d } else { *d })),
         other => Err(Error::Eval(format!(
             "{} cannot be cast to Number",
             type_name(other)

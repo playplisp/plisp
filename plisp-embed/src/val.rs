@@ -232,6 +232,7 @@ impl Handles {
             Value::Nil => Kind::Nil,
             Value::Bool(_) => Kind::Bool,
             Value::Int(_) => Kind::Int,
+            Value::Double(_) => Kind::Double,
             Value::BigInt(b) if i64::try_from(b).is_ok() => Kind::Int,
             Value::Str(_) => Kind::String,
             Value::Keyword(_) => Kind::Keyword,
@@ -256,6 +257,45 @@ impl Handles {
             Value::BigInt(b) => i64::try_from(b).map_err(|_| Status::BadHandle),
             _ => Err(Status::BadHandle),
         }
+    }
+
+    /// A double (LIB1-C2, CADR-0243).
+    pub fn double(&mut self, d: f64) -> Result<Val, Status> {
+        self.push(Value::Double(d))
+    }
+
+    /// A vector of doubles, in one call (a Vector3, a Quaternion, a Color).
+    pub fn doubles(&mut self, xs: &[f64]) -> Result<Val, Status> {
+        let mut vs = calc_core::mem::with_capacity(xs.len()).map_err(|e| status_of(&e))?;
+        vs.extend(xs.iter().map(|d| Value::Double(*d)));
+        let v = Value::vector(vs).map_err(|e| status_of(&e))?;
+        self.push(v)
+    }
+
+    /// A double, or an integer that fits `i64`, as `f64` (an integer past 2^53 rounds); anything else
+    /// is `BadHandle`.
+    pub fn to_double(&self, h: Val) -> Result<f64, Status> {
+        number_f64(self.get(h)?)
+    }
+
+    /// The numbers of a vector into `buf`, each as [`Handles::to_double`] reads it; the count. A vector
+    /// longer than `buf` is `Err(Status::Error)` (`count` gives the size needed); not a vector, or an item
+    /// that is not a double or an integer, is `BadHandle`. `buf` is written only on success.
+    pub fn to_doubles(&self, h: Val, buf: &mut [f64]) -> Result<usize, Status> {
+        let Value::Vector(s) = self.get(h)? else {
+            return Err(Status::BadHandle);
+        };
+        let items = s.items();
+        if items.len() > buf.len() {
+            return Err(Status::Error);
+        }
+        for v in items {
+            number_f64(v)?;
+        }
+        for (slot, v) in buf.iter_mut().zip(items) {
+            *slot = number_f64(v)?;
+        }
+        Ok(items.len())
     }
 
     pub fn to_string(&self, h: Val) -> Result<String, Status> {
@@ -375,3 +415,13 @@ struct NilCell(Value);
 
 // SAFETY: the cell only ever holds `Value::Nil`, which owns no pointer, and is never written.
 unsafe impl Sync for NilCell {}
+
+/// A double, or an integer that fits `i64`, as `f64`.
+fn number_f64(v: &Value) -> Result<f64, Status> {
+    match v {
+        Value::Double(d) => Ok(*d),
+        Value::Int(i) => Ok(*i as f64),
+        Value::BigInt(b) => i64::try_from(b).map(|i| i as f64).map_err(|_| Status::BadHandle),
+        _ => Err(Status::BadHandle),
+    }
+}

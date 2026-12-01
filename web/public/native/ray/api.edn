@@ -1,0 +1,10 @@
+{:ns plisp.native.ray
+ :abi 1
+ :ram-kb 16
+ :doc "A first-person grid raycaster that returns a draw list (CADR-0085), as a native module (CADR-0203)."
+ :fns {cast {:args [[cam :map] [cave :map] [opts :map :opt]]
+             :ret :vector
+             :max-ms 50
+             :doc "(cast cam cave opts) -> a draw list: the view of cave from cam. cam {:x :y :angle} in 1/256 cell and 1/1024 turn; cave {:w :h :cells}; opts as in calc-core/src/corelib/ray.rs."}
+       cos {:args [[a :int]] :ret :int :max-ms 1 :doc "(cos a) -> cos(a / 1024 turn) times 256, rounded."}
+       sin {:args [[a :int]] :ret :int :max-ms 1 :doc "(sin a) -> sin(a / 1024 turn) times 256, rounded."}}}

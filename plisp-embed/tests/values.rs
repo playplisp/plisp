@@ -365,3 +365,48 @@ fn report_the_cost_per_entry() {
     );
     assert!(per <= 64);
 }
+
+// ---- doubles (LIB1-C2, CADR-0243) ----------------------------------------------------------------------------
+
+#[test]
+fn a_double_round_trips_and_an_integer_widens() {
+    let mut h = Handles::new();
+    for d in [0.0, -0.0, 1.5, -1e300, f64::INFINITY, f64::MIN_POSITIVE] {
+        let v = h.double(d).unwrap();
+        assert_eq!(h.kind_of(v), Ok(Kind::Double));
+        assert_eq!(h.to_double(v).map(f64::to_bits), Ok(d.to_bits()));
+    }
+    let nan = h.double(f64::NAN).unwrap();
+    assert!(h.to_double(nan).unwrap().is_nan());
+    let i = h.int(-7).unwrap();
+    assert_eq!(h.to_double(i), Ok(-7.0));
+    let s = h.string("1.5").unwrap();
+    assert_eq!(h.to_double(s), Err(Status::BadHandle));
+    let d = h.double(2.5).unwrap();
+    assert_eq!(h.to_int(d), Err(Status::BadHandle), "a double does not narrow");
+    assert_eq!(h.print_edn(d).as_deref(), Ok("2.5"));
+}
+
+#[test]
+fn a_vector3_goes_each_way_in_one_call() {
+    let mut h = Handles::new();
+    let v = h.doubles(&[1.0, 2.5, -3.0]).unwrap();
+    assert_eq!((h.kind_of(v), h.count(v)), (Ok(Kind::Vector), Ok(3)));
+    assert_eq!(h.print_edn(v).as_deref(), Ok("[1.0 2.5 -3.0]"));
+    let mut buf = [0.0; 4];
+    assert_eq!(h.to_doubles(v, &mut buf), Ok(3));
+    assert_eq!(&buf[..3], &[1.0, 2.5, -3.0]);
+
+    // Integers widen; a short buffer is an error and leaves the buffer alone.
+    let mixed = h.read_edn("[1 2 3]").unwrap();
+    let mut out = [9.0; 3];
+    assert_eq!(h.to_doubles(mixed, &mut out), Ok(3));
+    assert_eq!(out, [1.0, 2.0, 3.0]);
+    let mut short = [9.0; 2];
+    assert_eq!(h.to_doubles(v, &mut short), Err(Status::Error));
+    assert_eq!(short, [9.0; 2]);
+    let bad = h.read_edn("[1 \"x\"]").unwrap();
+    assert_eq!(h.to_doubles(bad, &mut out), Err(Status::BadHandle));
+    let not_vec = h.int(1).unwrap();
+    assert_eq!(h.to_doubles(not_vec, &mut out), Err(Status::BadHandle));
+}

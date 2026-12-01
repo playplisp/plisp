@@ -1757,6 +1757,7 @@ fn is_nonzero_number(v: &Value) -> Option<bool> {
         Value::Int(i) => Some(*i != 0),
         Value::BigInt(b) => Some(!b.is_zero()),
         Value::Ratio(_) => Some(true), // normalized: never zero
+        Value::Double(d) => Some(*d != 0.0),
         Value::Decimal(d) => Some(!d.unscaled.is_zero()),
         _ => None,
     }
@@ -2107,6 +2108,7 @@ fn enc_value<W: Sink>(v: &Value, out: &mut W, limit: usize) -> Result<bool, crat
         Value::Bool(true) => sink_err(out.write_char('t'))?,
         Value::Bool(false) => sink_err(out.write_char('f'))?,
         Value::Int(i) => sink_err(write!(out, "i:{i}"))?,
+        Value::Double(d) => sink_err(write!(out, "x:{:x}", d.to_bits()))?,
         Value::BigInt(b) => {
             temp(b)?;
             sink_err(write!(out, "b:{b}"))?
@@ -2196,6 +2198,7 @@ fn dec_value(tok: &str, it: &mut core::str::Split<'_, char>, depth: usize) -> Op
         ("t", None, None, None) => Value::Bool(true),
         ("f", None, None, None) => Value::Bool(false),
         ("i", Some(n), None, None) => Value::Int(n.parse().ok()?),
+        ("x", Some(n), None, None) => Value::Double(f64::from_bits(u64::from_str_radix(n, 16).ok()?)),
         ("b", Some(n), None, None) => Value::BigInt(big(n)?),
         ("r", Some(n), Some(d), None) => Value::ratio(big(n)?, big(d)?).ok()?,
         ("d", Some(u), Some(s), Some(a)) => {

@@ -321,6 +321,7 @@ fn eval_leaf(form: &Form, env: &Env, locals: &Locals, depth: usize) -> Result<Va
         // STUB(rev5 L3): literals via the exact constructors; L3 may add caps/atoms around them.
         Form::Ratio(n, d) => return Value::ratio((**n).clone(), (**d).clone()),
         Form::Decimal(u, s) => return Value::decimal((**u).clone(), *s, false),
+        Form::Double(b) => Value::Double(f64::from_bits(*b)),
         // Locals first, then `ns::resolve_global` (§17.5).
         Form::Symbol(s) => {
             if let Some(v) = local(s, locals) {

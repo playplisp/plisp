@@ -45,7 +45,7 @@ fixed by regenerating it, never by editing it by hand.
 - The calculator memory functions of `prelude.rs` (`m+`, `m-`, `mc`) are Clojure source, not
   registry rows, and are not listed.
 
-Totals: 69 special forms and macros, 437 functions.
+Totals: 69 special forms and macros, 442 functions.
 
 ## Special forms and macros
 
@@ -152,6 +152,7 @@ Totals: 69 special forms and macros, 437 functions.
 | `IllegalArgumentException.` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `IllegalStateException.` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `IndexOutOfBoundsException.` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `NaN?` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `NullPointerException.` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `NumberFormatException.` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `RuntimeException.` | clojure.core | 2 | 2 | 0 | 0 | - |
@@ -227,6 +228,8 @@ Totals: 69 special forms and macros, 437 functions.
 | `distinct?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `doall` | clojure.core | 2 | 2 | 0 | 0 | 106 |
 | `dorun` | clojure.core | 3 | 3 | 0 | 0 | - |
+| `double` | clojure.core | 0 | 0 | 0 | 0 | - |
+| `double?` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `drop` | clojure.core | 4 | 4 | 0 | 0 | 49 |
 | `drop-last` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `drop-while` | clojure.core | 2 | 2 | 0 | 0 | - |
@@ -253,6 +256,7 @@ Totals: 69 special forms and macros, 437 functions.
 | `find-var` | clojure.core | 2 | 2 | 0 | 0 | - |
 | `first` | clojure.core | 52 | 52 | 0 | 0 | - |
 | `flatten` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `float?` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `flush` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `fn?` | clojure.core | 3 | 3 | 0 | 0 | - |
 | `fnext` | clojure.core | 1 | 1 | 0 | 0 | - |
@@ -277,6 +281,7 @@ Totals: 69 special forms and macros, 437 functions.
 | `inc` | clojure.core | 56 | 56 | 0 | 0 | 11, 54, 61, 78, 83, 99 |
 | `inc'` | clojure.core | 0 | 0 | 0 | 0 | 6 |
 | `indexed?` | clojure.core | 1 | 1 | 0 | 0 | - |
+| `infinite?` | clojure.core | 0 | 0 | 0 | 0 | - |
 | `int` | clojure.core | 13 | 12 | 1 | 0 | 97 |
 | `int?` | clojure.core | 1 | 1 | 0 | 0 | - |
 | `integer?` | clojure.core | 3 | 3 | 0 | 0 | - |

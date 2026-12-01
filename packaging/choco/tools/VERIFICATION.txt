@@ -1,0 +1,8 @@
+VERIFICATION
+plisp.exe in this package is the file from plisp-windows-x64.zip on the release page
+https://github.com/playplisp/plisp/releases/tag/v@VERSION@
+built by that repository's public GitHub Actions workflow (.github/workflows/release.yml).
+
+To check it, download plisp-windows-x64.zip from that page, unzip it, and compare:
+  Get-FileHash plisp.exe -Algorithm SHA256
+with this SHA256: @SHA256@

@@ -240,6 +240,9 @@ fn whole(cx: &mut Cx<'_>, v: &Value, depth: usize) -> Result<Option<Value>> {
         {
             return Ok(None);
         }
+        // A finite double prints `1.5`, which reads back as an exact decimal (CADR-0237): not saved
+        // yet, as a function is not. `##Inf` and `##NaN` read back as themselves.
+        Value::Double(d) if d.is_finite() => return Ok(None),
         // `(keyword "a b")` and `(symbol "nil")` print text that reads as something else.
         Value::Keyword(k) if !plain(k) && !reads_back(v) => return Ok(None),
         Value::Symbol(_) if !reads_back(v) => return Ok(None),

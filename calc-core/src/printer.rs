@@ -235,6 +235,7 @@ fn write_value(out: &mut Out, value: &Value, depth: usize) {
         Value::Nil => out.write_str("nil"),
         Value::Bool(b) => write!(out, "{b}"),
         Value::Int(n) => write!(out, "{n}"),
+        Value::Double(d) => double_text(out, *d),
         Value::BigInt(b) => {
             if out.digits_fit(b.bits()) {
                 write!(out, "{b}N")
@@ -578,6 +579,38 @@ fn step(coll: &mut Value, at: &mut usize) -> Option<Option<Item>> {
         }
     }
     None
+}
+
+/// A double as Clojure (Java's `Double.toString`) prints it: `1.0`, `0.1`, `-0.0`, `1234567.0`,
+/// `1.0E7`, `1.0E-4`, `##Inf`, `##-Inf`, `##NaN` (CADR-0237 §6). Plain notation for
+/// 10^-3 <= |d| < 10^7, else one digit before the point and an `E` exponent; the digits are the
+/// shortest that read back to the same double.
+pub fn double_text<W: core::fmt::Write>(w: &mut W, d: f64) -> core::fmt::Result {
+    if d.is_nan() {
+        return w.write_str("##NaN");
+    }
+    if d.is_infinite() {
+        return w.write_str(if d > 0.0 { "##Inf" } else { "##-Inf" });
+    }
+    let a = if d < 0.0 { -d } else { d };
+    if d == 0.0 || (1e-3..1e7).contains(&a) {
+        let mut s = alloc::string::String::new();
+        let _ = write!(s, "{d}");
+        if d == 0.0 && d.is_sign_negative() && !s.starts_with('-') {
+            s.insert(0, '-');
+        }
+        w.write_str(&s)?;
+        return if s.contains('.') { Ok(()) } else { w.write_str(".0") };
+    }
+    let mut s = alloc::string::String::new();
+    let _ = write!(s, "{d:e}");
+    let (mant, exp) = s.split_once('e').unwrap_or((s.as_str(), "0"));
+    w.write_str(mant)?;
+    if !mant.contains('.') {
+        w.write_str(".0")?;
+    }
+    w.write_str("E")?;
+    w.write_str(exp)
 }
 
 /// Plain notation of `unscaled × 10^-scale`: no exponent, no trailing zeros (already normalized).

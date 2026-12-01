@@ -1,6 +1,6 @@
 // plisp/auto: run <script type="application/x-plisp"> tags. MIT. https://playplisp.com
 //
-//   <script type="module" src="https://cdn.jsdelivr.net/npm/plisp@0.1/auto.js"></script>
+//   <script type="module" src="https://cdn.jsdelivr.net/npm/@playplisp/plisp@0.1/auto.js"></script>
 //   <script type="application/x-plisp">(println "hello")</script>
 //
 // Every tag runs in order in one shared instance. A tag with src fetches its code. To give scripts powers,

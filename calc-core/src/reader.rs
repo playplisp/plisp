@@ -662,6 +662,19 @@ impl<'a> Reader<'a> {
                         self.pos += 1;
                         ns_map(ns, self.items(depth, '}', "map")?)
                     }
+                    // `##Inf`, `##-Inf`, `##NaN`: the symbolic doubles (CADR-0237 §6).
+                    Some('#') => {
+                        self.pos += 1;
+                        let start = self.pos;
+                        self.skim_token();
+                        let d = match &self.src[start..self.pos] {
+                            "Inf" => f64::INFINITY,
+                            "-Inf" => f64::NEG_INFINITY,
+                            "NaN" => f64::NAN,
+                            other => return Err(read_err(&["Unknown symbolic value: ", other])),
+                        };
+                        Ok(Form::Double(d.to_bits()))
+                    }
                     None => Err(read_err(&["EOF while reading dispatch macro"])),
                     Some(c) => {
                         let mut b = [0u8; 4];
@@ -1585,7 +1598,7 @@ mod tests {
         );
         assert!(err("#{1 1}").contains("duplicate item"));
         assert!(err("#{1").contains("EOF while reading set"));
-        for bad in ["#_x", "#inst \"2020\"", "##Inf", "#"] {
+        for bad in ["#_x", "#inst \"2020\"", "##Infinity", "#"] {
             err(bad);
         }
         // `#'x` is `(var x)`; metadata on a `def` name is kept for the var, inner first

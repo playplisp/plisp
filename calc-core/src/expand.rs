@@ -712,6 +712,9 @@ fn print_lines(f: &Form, out: &mut String, line: &mut u32) {
         Form::BigInt(b) => out.push_str(&b.to_string()),
         Form::Ratio(n, d) => out.push_str(&format!("{n}/{d}")),
         Form::Decimal(u, s) => out.push_str(&format!("{u}E{}", -s)),
+        Form::Double(b) => {
+            let _ = crate::printer::double_text(out, f64::from_bits(*b));
+        }
         Form::Symbol(s) => out.push_str(s),
         Form::Keyword(k) => {
             out.push(':');

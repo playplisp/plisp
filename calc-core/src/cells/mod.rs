@@ -206,6 +206,12 @@ impl ImageBuf {
                 self.words.extend([4, u32::from(*c)]);
                 cell(CONST, at)
             }
+            Form::Double(bits) => {
+                let at = self.word_at()?;
+                self.words.push(5);
+                self.i64_words(*bits as i64);
+                cell(CONST, at)
+            }
             Form::Symbol(s) => cell(SYM, self.text_id(s)?),
             Form::Keyword(s) => cell(KW, self.text_id(s)?),
             Form::Str(s) => cell(STR, self.text_id(s)?),
@@ -438,6 +444,7 @@ impl<'a> Code<'a> {
                 match w(0) {
                     0 => Form::Int(self.word_i64(at + 1)),
                     4 => Form::Char(char::from_u32(w(1)).unwrap_or(' ')),
+                    5 => Form::Double(self.word_i64(at + 1) as u64),
                     1 => Form::BigInt(self.big(w(1))?),
                     2 => Form::Ratio(self.big(w(1))?, self.big(w(2))?),
                     _ => Form::Decimal(self.big(w(1))?, self.word_i64(at + 2)),

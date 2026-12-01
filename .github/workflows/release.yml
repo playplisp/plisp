@@ -1,5 +1,8 @@
-# Tests every push on Linux; a tag v* builds the plisp downloads (Linux, Windows, macOS, .deb, .rpm) and publishes a
-# release. The Homebrew tap (playplisp/homebrew-tap) installs the Linux and macOS archives.
+# Tests every push on Linux; a tag v* builds the plisp downloads and publishes a release:
+#   archives for macOS (arm64, x64), Linux (x64, arm64, armhf) and Windows (x64), .deb and .rpm files,
+#   the signed apt repository on GitHub Pages (gh-pages branch, /apt) and a Fedora build in COPR.
+# Linux builds run on Ubuntu 22.04 so the binaries also run on Debian 12 and Raspberry Pi OS (glibc 2.35).
+# The Homebrew tap (playplisp/homebrew-tap) installs the macOS and Linux archives. CADR-0244.
 name: build
 on:
   push:
@@ -18,7 +21,7 @@ jobs:
       # Windows and macOS. Mac minutes cost ten times Linux, so one Apple-silicon job builds both
       # Mac archives (arm64 natively, x64 cross-built) and only on a tag.
       matrix:
-        include: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '[{"os":"ubuntu-latest","name":"plisp-linux-x64"},{"os":"windows-latest","name":"plisp-windows-x64"},{"os":"macos-latest","name":"plisp-macos-arm64"}]' || '[{"os":"ubuntu-latest","name":"plisp-linux-x64"}]') }}
+        include: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '[{"os":"ubuntu-22.04","name":"plisp-linux-x64"},{"os":"windows-latest","name":"plisp-windows-x64"},{"os":"macos-latest","name":"plisp-macos-arm64"}]' || '[{"os":"ubuntu-22.04","name":"plisp-linux-x64"}]') }}
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -71,35 +74,6 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             pack plisp-macos-x64 target/x86_64-apple-darwin/release/plisp
           fi
-      # Linux packages for apt and dnf, from the same binary, on a tag only (Linux minutes are cheap).
-      - if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
-        run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
-          V="${GITHUB_REF_NAME#v}"
-          cat > nfpm.yaml <<EOF
-          name: plisp
-          arch: amd64
-          platform: linux
-          version: "$V"
-          maintainer: "p'lisp <hello@playplisp.com>"
-          description: "Clojure for a pocket calculator: REPL, scripts and the simulator"
-          homepage: https://playplisp.com
-          license: MIT OR Apache-2.0
-          contents:
-            - src: out/${{ matrix.name }}/plisp
-              dst: /usr/bin/plisp
-            - src: /usr/bin/plisp
-              dst: /usr/bin/plojure
-              type: symlink
-            - src: LICENSE-MIT
-              dst: /usr/share/doc/plisp/LICENSE-MIT
-            - src: LICENSE-APACHE
-              dst: /usr/share/doc/plisp/LICENSE-APACHE
-          EOF
-          "$(go env GOPATH)/bin/nfpm" package -p deb -t out/plisp_amd64.deb
-          "$(go env GOPATH)/bin/nfpm" package -p rpm -t out/plisp.x86_64.rpm
-          sudo apt-get install -y ./out/plisp_amd64.deb
-          test "$(plisp -e '(+ 1 2)')" = 3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.name }}
@@ -107,12 +81,161 @@ jobs:
             out/*.zip
             out/*.tar.gz
             out/*.sha256
+
+  # Linux on ARM, on a tag only: arm64 on GitHub's ARM runner (free for public repos), and 32-bit
+  # armhf (Raspberry Pi 2 and newer on a 32-bit OS) cross-built and tried under qemu.
+  linux-arm:
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04-arm, name: plisp-linux-arm64, target: "" }
+          - { os: ubuntu-22.04, name: plisp-linux-armhf, target: armv7-unknown-linux-gnueabihf }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Rust and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config
+          command -v cargo >/dev/null || { curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; }
+          if [ -n "${{ matrix.target }}" ]; then
+            sudo apt-get install -y gcc-arm-linux-gnueabihf qemu-user
+          fi
+      - name: Build
+        env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          PKG_CONFIG_ALLOW_CROSS: "1"
+        run: |
+          if [ -z "${{ matrix.target }}" ]; then
+            cargo test -p plisp-cli
+            cargo build --release -p plisp-cli --features sim
+            bin=target/release/plisp; run=; strip=strip
+          else
+            rustup target add ${{ matrix.target }}
+            cargo build --release -p plisp-cli --features sim --target ${{ matrix.target }}
+            bin=target/${{ matrix.target }}/release/plisp; run="qemu-arm -L /usr/arm-linux-gnueabihf"; strip=arm-linux-gnueabihf-strip
+          fi
+          test "$($run $bin -e '(+ 1 2)')" = 3
+          $run $bin --version
+          n=${{ matrix.name }}
+          mkdir -p "out/$n"
+          cp LICENSE-MIT LICENSE-APACHE README.md "out/$n/"
+          cp "$bin" "out/$n/plisp"
+          $strip "out/$n/plisp"
+          ln -s plisp "out/$n/plojure"
+          (cd out && tar czf "$n.tar.gz" "$n" && shasum -a 256 "$n.tar.gz" > "$n.tar.gz.sha256")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            out/*.tar.gz
+            out/*.sha256
+
+  # .deb (amd64, arm64, armhf) and .rpm (x86_64, aarch64) from the Linux archives, with nfpm.
+  packages:
+    # An ARM build that fails leaves its arch out; it does not stop the release.
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.build.result == 'success'
+    needs: [build, linux-arm]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dl
+          pattern: plisp-linux-*
+          merge-multiple: true
+      - run: |
+          set -euo pipefail
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          V="${GITHUB_REF_NAME#v}"
+          for a in x64:amd64 arm64:arm64 armhf:armhf; do
+            [ -f "dl/plisp-linux-${a%%:*}.tar.gz" ] || { echo "::warning::no plisp-linux-${a%%:*}"; continue; }
+            tar xzf "dl/plisp-linux-${a%%:*}.tar.gz" -C dl
+            bash packaging/linux-packages.sh "$V" "${a#*:}" "dl/plisp-linux-${a%%:*}/plisp" out
+          done
+          sudo apt-get install -y ./out/plisp_amd64.deb
+          test "$(plisp -e '(+ 1 2)')" = 3
+          ls -l out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-packages
+          path: |
             out/*.deb
             out/*.rpm
 
-  release:
+  # The signed apt repository, rebuilt from this release's .deb files and published on the gh-pages
+  # branch (GitHub Pages: https://playplisp.github.io/plisp/apt). The key is the APT_GPG_KEY secret;
+  # without it this job only says so.
+  apt:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: packages
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      APT_GPG_KEY: ${{ secrets.APT_GPG_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-packages
+          path: debs
+      - name: Build, sign, try and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APT_GPG_KEY" ]; then echo "::warning::APT_GPG_KEY is not set: no apt repository published"; exit 0; fi
+          sudo apt-get install -y apt-utils
+          printf '%s\n' "$APT_GPG_KEY" | gpg --batch --import
+          bash packaging/apt-repo.sh "${GITHUB_REF_NAME#v}" debs site
+          touch site/.nojekyll
+          # A clean Debian 12 (the base of Raspberry Pi OS) installs from it, signature checked.
+          cat > site/try.sh <<'SH'
+          set -e
+          cp /repo/plisp.gpg /usr/share/keyrings/plisp.gpg
+          echo "deb [signed-by=/usr/share/keyrings/plisp.gpg] file:/repo stable main" > /etc/apt/sources.list.d/plisp.list
+          apt-get update -qq
+          apt-get install -y -qq plisp
+          test "$(plisp -e '(+ 1 2)')" = 3
+          SH
+          docker run --rm -v "$PWD/site/apt:/repo:ro" -v "$PWD/site/try.sh:/try.sh:ro" debian:bookworm bash /try.sh
+          rm site/try.sh
+          cd site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="p'lisp" -c user.email=hello@playplisp.com commit -q -m "apt repository: $GITHUB_REF_NAME"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" gh-pages
+
+  # Fedora: a source RPM (the tree and its vendored crates) built in COPR, project playplisp/plisp.
+  # COPR_CONFIG is the text of the COPR API page (~/.config/copr); without it this job only says so.
+  copr:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
+    runs-on: ubuntu-22.04
+    env:
+      COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: |
+          set -euo pipefail
+          if [ -z "$COPR_CONFIG" ]; then echo "::warning::COPR_CONFIG is not set: no COPR build"; exit 0; fi
+          sudo apt-get update && sudo apt-get install -y rpm
+          bash packaging/srpm.sh "${GITHUB_REF_NAME#v}" srpm
+          pipx install copr-cli
+          printf '%s\n' "$COPR_CONFIG" > "$RUNNER_TEMP/copr"
+          copr-cli --config "$RUNNER_TEMP/copr" build --nowait plisp srpm/*.src.rpm
+          rm -f "$RUNNER_TEMP/copr"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.build.result == 'success'
+    needs: [build, linux-arm, packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,6 +244,30 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      # Scoop: a manifest beside the files, so `scoop install <its latest URL>` works with no bucket.
+      - run: |
+          set -euo pipefail
+          V="${GITHUB_REF_NAME#v}"
+          if [ -f out/plisp-windows-x64.zip ]; then
+            sha=$(sha256sum out/plisp-windows-x64.zip | cut -d' ' -f1)
+            cat > out/plisp.json <<EOF
+          {
+            "version": "$V",
+            "description": "Clojure for a pocket calculator: a REPL, scripts and the calculator simulator.",
+            "homepage": "https://playplisp.com",
+            "license": "MIT|Apache-2.0",
+            "url": "https://github.com/playplisp/plisp/releases/download/v$V/plisp-windows-x64.zip",
+            "hash": "$sha",
+            "extract_dir": "plisp-windows-x64",
+            "bin": ["plisp.exe", "plojure.cmd"],
+            "checkver": { "github": "https://github.com/playplisp/plisp" },
+            "autoupdate": {
+              "url": "https://github.com/playplisp/plisp/releases/download/v\$version/plisp-windows-x64.zip",
+              "extract_dir": "plisp-windows-x64"
+            }
+          }
+          EOF
+          fi
       # A release made by hand on GitHub (which also pushes the tag) gets the files added to it.
       - run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
@@ -131,3 +278,49 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  # Windows package managers, from the release's own zip, after the release is up: Chocolatey (pushed with
+  # CHOCO_API_KEY) and winget (a pull request to microsoft/winget-pkgs with WINGET_TOKEN). A missing secret
+  # skips that one. CADR-0245.
+  windows-packages:
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.release.result == 'success'
+    needs: release
+    runs-on: windows-latest
+    env:
+      CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Keep LF in packaging/*.sh, or Git's bash fails on the carriage returns.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The release's Windows zip
+        run: |
+          gh release download $env:GITHUB_REF_NAME -p plisp-windows-x64.zip -D dl
+          Expand-Archive dl/plisp-windows-x64.zip -DestinationPath dl
+          $v = $env:GITHUB_REF_NAME.Substring(1)
+          $sha = (Get-FileHash dl/plisp-windows-x64.zip -Algorithm SHA256).Hash
+          $exe = (Get-FileHash dl/plisp-windows-x64/plisp.exe -Algorithm SHA256).Hash
+          "V=$v" >> $env:GITHUB_ENV
+          "ZIP_SHA=$sha" >> $env:GITHUB_ENV
+          "EXE_SHA=$exe" >> $env:GITHUB_ENV
+      - name: Chocolatey
+        run: |
+          if (-not $env:CHOCO_API_KEY) { Write-Output "::warning::CHOCO_API_KEY is not set: no Chocolatey push"; exit 0 }
+          $c = "packaging/choco"
+          Copy-Item dl/plisp-windows-x64/plisp.exe "$c/tools/plisp.exe"
+          (Get-Content "$c/plisp.nuspec" -Raw).Replace('@VERSION@', $env:V) | Set-Content "$c/plisp.nuspec" -NoNewline
+          (Get-Content "$c/tools/VERIFICATION.txt" -Raw).Replace('@VERSION@', $env:V).Replace('@SHA256@', $env:EXE_SHA) |
+            Set-Content "$c/tools/VERIFICATION.txt" -NoNewline
+          choco pack "$c/plisp.nuspec" --outputdirectory out
+          choco push "out/plisp.$env:V.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
+      - name: winget
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Output "::warning::WINGET_TOKEN is not set: no winget pull request"; exit 0 }
+          & "C:\Program Files\Git\bin\bash.exe" packaging/winget/make-manifests.sh $env:V $env:ZIP_SHA winget
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe submit --token $env:WINGET_TOKEN --prtitle "New version: playplisp.plisp $env:V" winget

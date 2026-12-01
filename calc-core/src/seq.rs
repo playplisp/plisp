@@ -460,6 +460,7 @@ pub(crate) fn type_name(v: &Value) -> &'static str {
         Value::BigInt(_) => "clojure.lang.BigInt",
         Value::Ratio(_) => "clojure.lang.Ratio",
         Value::Decimal(_) => "java.math.BigDecimal",
+        Value::Double(_) => "java.lang.Double",
         Value::List(_) => "clojure.lang.PersistentList",
         Value::Vector(_) => "clojure.lang.PersistentVector",
         Value::Builtin(_) | Value::Fn(_) => "clojure.lang.IFn",

@@ -502,6 +502,9 @@ pub enum Form {
     Ratio(Box<BigInt>, Box<BigInt>),
     /// Exact decimal literal `0.1`, `2.49`, `6.022E23`, `1E-3` (R§7): value = unscaled × 10^-scale.
     Decimal(Box<BigInt>, i64),
+    /// `##Inf`, `##-Inf`, `##NaN` (CADR-0237 §6): the only double literals; `1.5` stays exact.
+    /// Held as the `f64`'s bits, so `Form` keeps `Eq`.
+    Double(u64),
     Symbol(Text),
     List(Slice<Form>),
     /// `[a b c]`
@@ -522,6 +525,9 @@ pub enum Value {
     Nil,
     Bool(bool),
     Int(i64),
+    /// A Clojure double (CADR-0237 §6, CADR-0243 §1): binary floating point, made only by `double`,
+    /// `clojure.math`, a host, `##Inf`/`##-Inf`/`##NaN`, or contagion. Typed decimals stay exact.
+    Double(f64),
     /// Clojure BigInt. Contagious: once arithmetic is BigInt it stays BigInt, even if it fits in i64.
     BigInt(BigInt),
     /// Result of evaluating `()`. Build with `Value::list`.
@@ -1603,11 +1609,11 @@ impl Value {
         Value::Transient(Gc::new(AtomCell(RefCell::new(v))))
     }
 
-    /// True for `Int`, `BigInt`, `Ratio`, `Decimal`.
+    /// True for `Int`, `BigInt`, `Ratio`, `Decimal`, `Double`.
     pub fn is_number(&self) -> bool {
         matches!(
             self,
-            Value::Int(_) | Value::BigInt(_) | Value::Ratio(_) | Value::Decimal(_)
+            Value::Int(_) | Value::BigInt(_) | Value::Ratio(_) | Value::Decimal(_) | Value::Double(_)
         )
     }
 
@@ -2423,6 +2429,8 @@ fn hash_at(v: &Value, depth: usize) -> Option<u32> {
         Bool(b) => fmix(0x626f_6f6c ^ *b as u32),
         Char(c) => fmix(0x6368_6172 ^ *c as u32),
         Int(i) => hash_i64(*i),
+        // 0.0 and -0.0 are `=`, so they hash alike. NaN equals nothing, so its hash is free.
+        Double(d) => hash_i64((if *d == 0.0 { 0.0 } else { *d }).to_bits() as i64) ^ 0x646f_7562,
         BigInt(b) => hash_big(b),
         Ratio(r) => fmix(hash_big(&r.num) ^ hash_big(&r.den).rotate_left(13) ^ 0x7261_7469),
         Decimal(d) => fmix(hash_big(&d.unscaled) ^ hash_i64(d.scale).rotate_left(7) ^ 0x6465_6369),
@@ -2530,6 +2538,9 @@ fn num_equiv(a: &Value, b: &Value) -> bool {
         (Ratio(x), Ratio(y)) => x.num == y.num && x.den == y.den,
         // Both normalized (no trailing zeros), so equal values have equal parts.
         (Decimal(x), Decimal(y)) => x.unscaled == y.unscaled && x.scale == y.scale,
+        // Clojure: `(= 0.0 -0.0)` is true, `(= ##NaN ##NaN)` false, and a double never equals an
+        // exact number (`(= 1 1.0)` is false; `==` compares across categories).
+        (Double(x), Double(y)) => x == y,
         _ => false,
     }
 }
@@ -2547,7 +2558,7 @@ fn equiv_at(a: &Value, b: &Value, depth: usize, r: &mut dyn Realise) -> Result<b
         (Nil, Nil) => true,
         (Bool(x), Bool(y)) => x == y,
         (Char(x), Char(y)) => x == y,
-        (Int(_) | BigInt(_) | Ratio(_) | Decimal(_), _) => num_equiv(a, b),
+        (Int(_) | BigInt(_) | Ratio(_) | Decimal(_) | Double(_), _) => num_equiv(a, b),
         (Str(x), Str(y)) => x == y,
         (Keyword(x), Keyword(y)) | (Symbol(x), Symbol(y)) => x == y,
         (Builtin(x), Builtin(y)) => x == y,

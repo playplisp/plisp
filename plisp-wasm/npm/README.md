@@ -1,4 +1,4 @@
-# plisp
+# @playplisp/plisp
 
 p'lisp is a small Clojure. This package runs it in WebAssembly, in the browser or in Node, inside a sandbox you
 control.
@@ -14,19 +14,19 @@ It's the same language that runs on the p'lisp calculator, in the Godot plugin a
 ## Install
 
 ```
-npm install plisp
+npm install @playplisp/plisp
 ```
 
 Or load it from a CDN, with no build step:
 
 ```js
-import { open } from 'https://cdn.jsdelivr.net/npm/plisp@0.1/plisp.js';
+import { open } from 'https://cdn.jsdelivr.net/npm/@playplisp/plisp@0.1/plisp.js';
 ```
 
 ## Use
 
 ```js
-import { open } from 'plisp';
+import { open } from '@playplisp/plisp';
 
 const p = await open({ steps: 1_000_000, heapKb: 256 });
 
@@ -50,7 +50,7 @@ try {
 ### In a page, with script tags
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/plisp@0.1/auto.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@playplisp/plisp@0.1/auto.js"></script>
 <script type="application/x-plisp">
   (println "hello from p'lisp")
 </script>

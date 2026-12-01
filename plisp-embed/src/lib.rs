@@ -28,7 +28,7 @@ pub mod val;
 use alloc::boxed::Box;
 use alloc::rc::Rc;
 use alloc::string::String;
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 
 pub use limits::Interrupter;
 
@@ -140,209 +140,410 @@ pub type HostFn = Box<dyn Fn(&Plisp, &[Val]) -> Result<Val, Status>>;
 
 /// One instance's state, shared by its `Plisp` handle and, weakly, by its host-function trampolines.
 struct Inner {
-    _env: calc_core::Env,
-    _limits: limits::Limits,
-    _vals: RefCell<val::Handles>,
-    _hosts: RefCell<alloc::vec::Vec<HostFn>>,
-    _error: RefCell<String>,
+    /// The heap share (CADR-0225 §3), when a cap was asked for or the meter is installed. Declared first so
+    /// that it is dropped last: everything below frees into it.
+    heap: Option<calc_core::mem::Instance>,
+    env: calc_core::Env,
+    limits: limits::Limits,
+    vals: RefCell<val::Handles>,
+    error: RefCell<String>,
+    /// Calls running now on this instance: 1 for a top-level `eval` or `call`, more inside host functions.
+    depth: Cell<u32>,
+    loader: RefCell<Option<Rc<Loader>>>,
+    /// The message of a loader that refused during the running call; it wins over calc-core's "Could not locate".
+    loader_error: RefCell<Option<String>>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        // Free the instance's values while it is still the current heap instance, so they credit it.
+        let _g = self.heap.as_ref().map(|h| h.enter());
+        drop(core::mem::take(self.vals.get_mut()));
+    }
 }
 
 /// One p'lisp instance (`plisp*`). Not `Send`: one thread at a time; [`Plisp::interrupter`] is the
 /// cross-thread part. Dropping it frees the instance; an `Interrupter` may outlive it.
 pub struct Plisp {
-    _inner: Rc<Inner>,
+    inner: Rc<Inner>,
 }
+
+/// While it lives, the instance is the thread's current heap instance (when it has one).
+type HeapGuard<'a> = Option<calc_core::mem::Entered<'a>>;
 
 impl Plisp {
     /// A new instance with the core library loaded (`plisp_open`). `heap_cap > 0` without calc-core's heap
     /// meter installed is refused with `Status::Error` (CADR-0225 §2).
     pub fn open(config: Config) -> Result<Plisp, OpenError> {
-        let _ = config;
-        todo!("LIB1-T7")
+        let metered = calc_core::mem::installed();
+        if config.heap_cap > 0 && !metered {
+            return Err(OpenError {
+                status: Status::Error,
+                message: String::from(
+                    "heap_cap needs calc-core's metered allocator installed as the global allocator",
+                ),
+            });
+        }
+        let heap = if metered {
+            let cap = if config.heap_cap == 0 { usize::MAX } else { config.heap_cap };
+            Some(calc_core::mem::Instance::new(cap).map_err(|_| OpenError {
+                status: Status::NoMem,
+                message: String::from("too many instances"),
+            })?)
+        } else {
+            None
+        };
+        let env = {
+            let _g = heap.as_ref().map(|h| h.enter());
+            calc_core::Env::with_prelude()
+        };
+        let limits = limits::Limits::new(config.step_budget);
+        limits.install(&env);
+        Ok(Plisp {
+            inner: Rc::new(Inner {
+                heap,
+                env,
+                limits,
+                vals: RefCell::new(val::Handles::new()),
+                error: RefCell::new(String::new()),
+                depth: Cell::new(0),
+                loader: RefCell::new(None),
+                loader_error: RefCell::new(None),
+            }),
+        })
+    }
+
+    fn heap(&self) -> HeapGuard<'_> {
+        self.inner.heap.as_ref().map(|h| h.enter())
+    }
+
+    fn set_err(&self, msg: String) {
+        *self.inner.error.borrow_mut() = msg;
+    }
+
+    /// Run `f` as a call on this instance: the heap guard, the step budget at the outermost call only (a host
+    /// function's nested call keeps counting its caller's steps), and the stop reason over calc-core's error.
+    fn run(&self, f: impl FnOnce(&calc_core::Env) -> calc_core::Result<calc_core::Value>) -> Result<Val, Status> {
+        let _g = self.heap();
+        let i = &self.inner;
+        let outer = i.depth.get() == 0;
+        if outer {
+            if let Err(s) = i.limits.begin() {
+                self.set_err(String::from("interrupted"));
+                return Err(s);
+            }
+            calc_core::mem::rearm();
+            i.loader_error.borrow_mut().take();
+        }
+        // A nested call (from a host function) runs as Clojure's `load` does, with `*ns*` bound: its `ns` forms
+        // do not move the caller, whose code is still running.
+        let saved = (!outer).then(|| (i.env.current_ns(), i.env.entries()));
+        i.depth.set(i.depth.get() + 1);
+        let r = f(&i.env);
+        i.depth.set(i.depth.get() - 1);
+        if let Some((ns, n)) = saved {
+            i.env.restore_ns(ns, n);
+        }
+        match r {
+            Ok(v) => {
+                self.set_err(String::new());
+                i.vals.borrow_mut().push(v)
+            }
+            Err(e) => {
+                let stop = if outer { i.limits.take_stop() } else { None };
+                let status = stop.unwrap_or_else(|| val::status_of(&e));
+                let loader_said = i.loader_error.take();
+                self.set_err(match status {
+                    Status::Steps => String::from("step budget used up"),
+                    Status::Interrupted => String::from("interrupted"),
+                    // A loader that refused (plisp_set_error) names why, instead of "Could not locate".
+                    _ => loader_said.unwrap_or_else(|| alloc::format!("{e}")),
+                });
+                Err(status)
+            }
+        }
     }
 
     /// Read and evaluate every form in `src`; the last value (nil for no forms) (`plisp_eval`).
     pub fn eval(&self, src: &str) -> Result<Val, Status> {
-        let _ = src;
-        todo!("LIB1-T7")
+        self.run(|env| {
+            let all = calc_core::read(&alloc::format!("(do {src}\n)"))?;
+            let calc_core::value::Form::List(items) = all else {
+                return Ok(calc_core::Value::Nil);
+            };
+            let mut last = calc_core::Value::Nil;
+            for form in items.iter().skip(1) {
+                last = calc_core::eval(form, env)?;
+            }
+            Ok(last)
+        })
+    }
+
+    /// Evaluate `src` in namespace `ns` (an editor's session) and put the instance's own namespace back
+    /// afterwards; the namespace the code ended in is returned with the result. For nREPL.
+    pub fn eval_in_ns(&self, ns: Option<&str>, src: &str) -> (Result<Val, Status>, String) {
+        let env = &self.inner.env;
+        let (prev, entries) = (env.current_ns(), env.entries());
+        let enter = match ns {
+            Some(n) if !n.is_empty() && n.chars().all(|c| !c.is_whitespace() && !"()'\"".contains(c)) => {
+                alloc::format!("(in-ns '{n}) ")
+            }
+            _ => String::new(),
+        };
+        let r = self.eval(&alloc::format!("{enter}{src}"));
+        let after = alloc::string::ToString::to_string(&*env.current_ns().name);
+        env.restore_ns(prev, entries);
+        (r, after)
     }
 
     /// Call the function `f` with `args` (`plisp_call`).
     pub fn call(&self, f: Val, args: &[Val]) -> Result<Val, Status> {
-        let _ = (f, args);
-        todo!("LIB1-T7")
+        let (fv, mut av) = {
+            let vals = self.inner.vals.borrow();
+            let fv = vals.get(f)?.clone();
+            let mut av = alloc::vec::Vec::new();
+            av.try_reserve(args.len()).map_err(|_| Status::NoMem)?;
+            for a in args {
+                av.push(vals.get(*a)?.clone());
+            }
+            (fv, av)
+        };
+        self.run(|env| calc_core::Cx::new(env).call(&fv, &mut av))
     }
 
     /// A handle any thread may use to stop this instance's running call (`plisp_interrupter_get`).
     pub fn interrupter(&self) -> Interrupter {
-        todo!("LIB1-T7")
+        self.inner.limits.interrupter()
     }
 
     /// Why the last call did not succeed; empty after a success (`plisp_error`).
     pub fn error(&self) -> String {
-        todo!("LIB1-T7")
+        self.inner.error.borrow().clone()
     }
 
     /// From inside a host function: the message that goes with its `Err(Status::Error)` (`plisp_set_error`).
     pub fn set_error(&self, msg: &str) {
-        let _ = msg;
-        todo!("LIB1-T7")
+        self.set_err(String::from(msg));
     }
 
     /// Define the var `ns/name` in this instance only (`plisp_register`). Again replaces it.
     pub fn register(&self, ns: &str, name: &str, f: HostFn) -> Result<(), Status> {
-        let _ = (ns, name, f);
-        todo!("LIB1-T7")
+        let weak = Rc::downgrade(&self.inner);
+        let label = alloc::format!("{ns}/{name}");
+        let tramp: calc_core::host::HostFn = calc_core::value::Gc::new(
+            move |args: &mut [calc_core::Value]| -> calc_core::Result<calc_core::Value> {
+                let Some(inner) = weak.upgrade() else {
+                    return Err(calc_core::Error::Eval(alloc::format!("{label}: its instance is gone")));
+                };
+                let p = Plisp { inner };
+                let frame = p.inner.vals.borrow_mut().begin_call().map_err(|_| calc_core::Error::OutOfMemory)?;
+                let mut hs = alloc::vec::Vec::new();
+                for a in args.iter() {
+                    let pushed = p.inner.vals.borrow_mut().push(a.clone());
+                    match pushed {
+                        Ok(h) => hs.push(h),
+                        Err(_) => {
+                            // Give back the floor and the handles made so far: the instance stays usable.
+                            let _ = p.inner.vals.borrow_mut().end_call(frame, Val::NIL);
+                            return Err(calc_core::Error::OutOfMemory);
+                        }
+                    }
+                }
+                p.set_err(String::new());
+                let r = f(&p, &hs);
+                let out = match r {
+                    Ok(h) => {
+                        let mut vals = p.inner.vals.borrow_mut();
+                        let v = vals.get(h).cloned();
+                        let _ = vals.end_call(frame, Val::NIL);
+                        v.map_err(|_| calc_core::Error::Eval(alloc::format!("{label}: returned a bad handle")))
+                    }
+                    Err(s) => {
+                        let _ = p.inner.vals.borrow_mut().end_call(frame, Val::NIL);
+                        match s.from_host() {
+                            Status::NoMem => Err(calc_core::Error::OutOfMemory),
+                            _ => {
+                                let msg = p.error();
+                                Err(calc_core::Error::Eval(if msg.is_empty() {
+                                    alloc::format!("{label} failed")
+                                } else {
+                                    msg
+                                }))
+                            }
+                        }
+                    }
+                };
+                out
+            },
+        );
+        let _g = self.heap();
+        calc_core::host::register(&self.inner.env, ns, name, tramp).map(|_| ()).map_err(|e| {
+            self.set_err(alloc::format!("{e}"));
+            val::status_of(&e)
+        })
     }
 
     /// Mark the handle table (`plisp_frame_push`).
     pub fn frame_push(&self) -> Frame {
-        todo!("LIB1-T7")
+        self.inner.vals.borrow_mut().mark().unwrap_or(Frame(0))
     }
 
     /// Release every handle made since `f` (`plisp_frame_pop`). `BadHandle` if `f` is not live, or, inside a
     /// host function, was made before it started.
     pub fn frame_pop(&self, f: Frame) -> Result<(), Status> {
-        let _ = f;
-        todo!("LIB1-T7")
+        let _g = self.heap();
+        self.inner.vals.borrow_mut().release(f)
+    }
+
+    fn with_vals<T>(&self, f: impl FnOnce(&mut val::Handles) -> Result<T, Status>) -> Result<T, Status> {
+        let _g = self.heap();
+        f(&mut self.inner.vals.borrow_mut())
     }
 
     // ---- typed constructors (CADR-0223) ---------------------------------------------------------------
 
     pub fn bool(&self, b: bool) -> Result<Val, Status> {
-        let _ = b;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.bool(b))
     }
 
     pub fn int(&self, i: i64) -> Result<Val, Status> {
-        let _ = i;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.int(i))
     }
 
     pub fn string(&self, s: &str) -> Result<Val, Status> {
-        let _ = s;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.string(s))
     }
 
     /// The name without its colon; `"ns/name"` makes a qualified keyword.
     pub fn keyword(&self, name: &str) -> Result<Val, Status> {
-        let _ = name;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.keyword(name))
     }
 
     pub fn symbol(&self, name: &str) -> Result<Val, Status> {
-        let _ = name;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.symbol(name))
     }
 
     pub fn vector(&self, items: &[Val]) -> Result<Val, Status> {
-        let _ = items;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.vector(items))
     }
 
-    /// Key, value pairs; a later duplicate key wins.
+    /// A later duplicate key wins.
     pub fn map(&self, pairs: &[(Val, Val)]) -> Result<Val, Status> {
-        let _ = pairs;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.map(pairs))
     }
 
-    // ---- typed accessors (wrong kind = BadHandle) -----------------------------------------------------
+    // ---- typed accessors --------------------------------------------------------------------------------
 
     pub fn kind_of(&self, v: Val) -> Result<Kind, Status> {
-        let _ = v;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().kind_of(v)
     }
 
     pub fn to_bool(&self, v: Val) -> Result<bool, Status> {
-        let _ = v;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().to_bool(v)
     }
 
     pub fn to_int(&self, v: Val) -> Result<i64, Status> {
-        let _ = v;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().to_int(v)
     }
 
     pub fn to_string(&self, v: Val) -> Result<String, Status> {
-        let _ = v;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().to_string(v)
     }
 
-    /// A keyword's or a symbol's name, without the colon, namespace included.
     pub fn to_name(&self, v: Val) -> Result<String, Status> {
-        let _ = v;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().to_name(v)
     }
 
-    /// Items of a vector, or entries of a map.
     pub fn count(&self, coll: Val) -> Result<usize, Status> {
-        let _ = coll;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().count(coll)
     }
 
     pub fn nth(&self, vec: Val, i: usize) -> Result<Val, Status> {
-        let _ = (vec, i);
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.nth(vec, i))
     }
 
-    /// The value at `key`; nil when absent.
     pub fn get(&self, map: Val, key: Val) -> Result<Val, Status> {
-        let _ = (map, key);
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.map_get(map, key))
     }
 
-    /// Entry `i` of a map, in the map's own order.
     pub fn entry(&self, map: Val, i: usize) -> Result<(Val, Val), Status> {
-        let _ = (map, i);
-        todo!("LIB1-T7")
-    }
-
-    // ---- EDN for every other kind ---------------------------------------------------------------------
-
-    /// Read one EDN form as a value, not evaluated (`plisp_read_edn`).
-    pub fn read_edn(&self, s: &str) -> Result<Val, Status> {
-        let _ = s;
-        todo!("LIB1-T7")
+        self.with_vals(|v| v.entry(map, i))
     }
 
     // ---- doubles and the package loader (CADR-0243; LIB1-C2 and LIB1-C4 build them) -------------------
 
     /// A Clojure double (`plisp_double`).
     pub fn double(&self, d: f64) -> Result<Val, Status> {
-        let _ = d;
-        todo!("LIB1-C4")
+        self.with_vals(|v| v.double(d))
     }
 
-    /// A vector of doubles (`plisp_doubles`).
+    /// A vector of doubles (`plisp_doubles`): a Vector3, a Quaternion, a Color in one call.
     pub fn doubles(&self, xs: &[f64]) -> Result<Val, Status> {
-        let _ = xs;
-        todo!("LIB1-C4")
+        self.with_vals(|v| v.doubles(xs))
     }
 
     /// A double, or an integer that fits, as `f64` (`plisp_to_double`).
     pub fn to_double(&self, v: Val) -> Result<f64, Status> {
-        let _ = v;
-        todo!("LIB1-C4")
+        self.inner.vals.borrow().to_double(v)
     }
 
     /// A vector of numbers into `buf`; the count. `buf` too short: `Err(Status::Error)`, and
     /// [`Plisp::count`] gives the size needed (`plisp_to_doubles`).
     pub fn to_doubles(&self, v: Val, buf: &mut [f64]) -> Result<usize, Status> {
-        let _ = (v, buf);
-        todo!("LIB1-C4")
+        self.inner.vals.borrow().to_doubles(v, buf)
     }
 
     /// Where `require` gets a namespace's source (`plisp_set_loader`); `None` clears it. The loader returns
     /// `Ok(Some(source))`, `Ok(None)` when it has none, or `Err(message)`.
     pub fn set_loader(&self, f: Option<Loader>) -> Result<(), Status> {
-        let _ = f;
-        todo!("LIB1-C4")
+        let Some(f) = f else {
+            *self.inner.loader.borrow_mut() = None;
+            self.inner.env.set_source(None);
+            return Ok(());
+        };
+        let f = Rc::new(f);
+        *self.inner.loader.borrow_mut() = Some(f.clone());
+        let weak = Rc::downgrade(&self.inner);
+        // calc-core asks for a file, `game/vec_math.clj` then `.cljc`; the loader is asked once, for the
+        // namespace `game.vec-math`.
+        self.inner.env.set_source(Some(calc_core::value::Gc::new(move |path: &str| {
+            let stem = path.strip_suffix(".clj")?;
+            let ns: String = stem.chars().map(|c| match c {
+                '/' => '.',
+                '_' => '-',
+                c => c,
+            }).collect();
+            let inner = weak.upgrade()?;
+            let p = Plisp { inner };
+            match f(&p, &ns) {
+                Ok(src) => src,
+                Err(msg) => {
+                    *p.inner.loader_error.borrow_mut() = Some(msg);
+                    None
+                }
+            }
+        })));
+        Ok(())
+    }
+
+    /// Read one EDN form as a value, not evaluated (`plisp_read_edn`).
+    pub fn read_edn(&self, s: &str) -> Result<Val, Status> {
+        self.with_vals(|v| v.read_edn(s))
     }
 
     /// Print a value as EDN text (`plisp_print_edn`).
     pub fn print_edn(&self, v: Val) -> Result<String, Status> {
-        let _ = v;
-        todo!("LIB1-T7")
+        self.inner.vals.borrow().print_edn(v)
+    }
+
+    /// The steps the last top-level call used, as the hook counted them (multiples of 256). For tests.
+    pub fn steps_used(&self) -> u32 {
+        self.inner.limits.used()
+    }
+
+    /// Live bytes charged to this instance, when calc-core's meter is installed (0 otherwise).
+    pub fn heap_in_use(&self) -> usize {
+        self.inner.heap.as_ref().map_or(0, |h| h.in_use())
     }
 }
 

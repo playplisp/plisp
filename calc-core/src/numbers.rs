@@ -58,14 +58,88 @@ pub fn builtin(name: &str) -> Option<&'static str> {
 /// Exact comparison across `Int`, `BigInt`, `Ratio`, `Decimal` (the `approx` flag is ignored);
 /// `None` if either is not a number (CONTRACTS §17.7). The cross products are bounded by the
 /// number caps (`MAX_BIGINT_BITS`, `MAX_DECIMAL_SCALE`): a few KB of temporaries at most.
+///
+/// With a double on either side both compare as doubles, as Clojure does; a NaN gives `None`
+/// (callers that take numbers check [`is_nan`] first).
 pub fn num_cmp(a: &Value, b: &Value) -> Option<core::cmp::Ordering> {
     if let (Value::Int(x), Value::Int(y)) = (a, b) {
         return Some(x.cmp(y));
+    }
+    if matches!(a, Value::Double(_)) || matches!(b, Value::Double(_)) {
+        return to_f64(a)?.partial_cmp(&to_f64(b)?);
     }
     let (an, ad, _, _) = to_q(a)?;
     let (bn, bd, _, _) = to_q(b)?;
     // Both denominators are positive.
     Some((an * &bd).cmp(&(bn * &ad)))
+}
+
+/// True for a NaN double.
+pub fn is_nan(v: &Value) -> bool {
+    matches!(v, Value::Double(d) if d.is_nan())
+}
+
+/// The nearest double to any number (`double`, contagion, `plisp_to_double`); `None` for a
+/// non-number. An integer or decimal is rounded once (through its decimal text, which core's
+/// parser rounds correctly); a ratio divides two rounded parts, scaled to stay finite.
+pub fn to_f64(v: &Value) -> Option<f64> {
+    use num_traits::ToPrimitive;
+    match v {
+        Value::Double(d) => Some(*d),
+        Value::Int(i) => Some(*i as f64),
+        Value::BigInt(b) => b.to_f64(),
+        Value::Decimal(d) => format!("{}e{}", d.unscaled, -d.scale).parse().ok(),
+        Value::Ratio(r) => {
+            let shift = r.num.bits().max(r.den.bits()).saturating_sub(1000);
+            let (n, d) = (&r.num >> shift, &r.den >> shift);
+            let (n, d) = (n.to_f64()?, d.to_f64()?);
+            Some(if d == 0.0 { r.num.to_f64()? / r.den.to_f64()? } else { n / d })
+        }
+        _ => None,
+    }
+}
+
+/// The correctly rounded square root of a double (core has no `sqrt` without `std` or `libm`;
+/// clojure.math brings libm later, CADR-0237). Exact integer root of the scaled significand, with a
+/// sticky bit for the remainder, so the one rounding to 53 bits is to nearest.
+fn sqrt_f64(x: f64) -> f64 {
+    use num_integer::Roots;
+    if x.is_nan() || x < 0.0 {
+        return f64::NAN;
+    }
+    if x == 0.0 || x.is_infinite() {
+        return x;
+    }
+    // x = m * 2^e, m an integer of at most 53 bits.
+    let bits = x.to_bits();
+    let (exp, frac) = ((bits >> 52) as i64, bits & ((1u64 << 52) - 1));
+    let (m, e) = if exp == 0 { (frac, -1074) } else { (frac | (1u64 << 52), exp - 1075) };
+    let bl = 64 - i64::from(m.leading_zeros());
+    let mut s = 127 - bl;
+    if (e - s) % 2 != 0 {
+        s -= 1;
+    }
+    let big = u128::from(m) << s;
+    let mut r = big.sqrt();
+    if r * r != big {
+        r |= 1; // sticky: the true root is a little more than r
+    }
+    let k = (e - s) / 2;
+    (r as f64) * f64::from_bits(((k + 1023) as u64) << 52)
+}
+
+/// `x` to the whole power `n` by squaring (a double base or exponent; `pow` on doubles).
+fn powi_f64(mut x: f64, n: i64) -> f64 {
+    let mut e = n.unsigned_abs();
+    let mut r = 1.0;
+    while e > 0 {
+        if e & 1 == 1 {
+            r *= x;
+        }
+        x *= x;
+        e >>= 1;
+    }
+    if n < 0 { 1.0 / r } else { r }
 }
 
 /// Largest integer the calculator will build, in bits (~4900 decimal digits). An arithmetic
@@ -121,6 +195,8 @@ pub fn apply(name: &str, args: &[Value]) -> Result<Value> {
         "*" | "*'" => fold(name, Op::Mul, Value::Int(1), args),
         "-" | "-'" => match args {
             [] => Err(arity(name, 0)),
+            // `(- 0.0)` is `-0.0`, which `0 - 0.0` is not.
+            [Value::Double(d)] => Ok(Value::Double(-*d)),
             [x] => bin(name, Op::Sub, Value::Int(0), x),
             [first, rest @ ..] => fold(name, Op::Sub, first.clone(), rest),
         },
@@ -132,6 +208,7 @@ pub fn apply(name: &str, args: &[Value]) -> Result<Value> {
             // A normalized ratio is never zero.
             Value::Ratio(_) => Ok(Value::Bool(false)),
             Value::Decimal(d) => Ok(Value::Bool(d.unscaled.bits() == 0)),
+            Value::Double(d) => Ok(Value::Bool(*d == 0.0)),
             _ => Err(not_numbers(name)),
         },
         "/" => match args {
@@ -190,6 +267,19 @@ fn bin(name: &str, op: Op, a: Value, b: &Value) -> Result<Value> {
                 Op::Div => unreachable!(),
             }
         };
+    }
+    // Contagion (CADR-0237 §6): a double with any number gives a double. Division by zero gives
+    // an infinity or NaN, as Clojure's double division does.
+    if matches!(a, Value::Double(_)) || matches!(b, Value::Double(_)) {
+        let (Some(x), Some(y)) = (to_f64(&a), to_f64(b)) else {
+            return Err(not_numbers(name));
+        };
+        return Ok(Value::Double(match op {
+            Op::Add => x + y,
+            Op::Sub => x - y,
+            Op::Mul => x * y,
+            Op::Div => x / y,
+        }));
     }
     if matches!(a, Value::BigInt(_)) || matches!(b, Value::BigInt(_)) {
         let (x, y) = (weight(&a), weight(b));
@@ -392,6 +482,18 @@ fn pow(x: &Value, n: &Value) -> Result<Value> {
     if !x.is_number() {
         return Err(not_numbers("pow"));
     }
+    if matches!(x, Value::Double(_)) || matches!(n, Value::Double(_)) {
+        let b = to_f64(x).ok_or_else(|| not_numbers("pow"))?;
+        return match n {
+            Value::Int(i) => Ok(Value::Double(powi_f64(b, *i))),
+            Value::Double(e) if *e % 1.0 == 0.0 && *e > -9.0e18 && *e < 9.0e18 => {
+                Ok(Value::Double(powi_f64(b, *e as i64)))
+            }
+            _ => Err(Error::Eval(
+                "pow: a fractional power of a double is not in this build (clojure.math/pow)".into(),
+            )),
+        };
+    }
     let e: BigInt = match n {
         Value::Int(i) => BigInt::from(*i),
         Value::BigInt(b) => b.clone(),
@@ -565,6 +667,9 @@ fn pow_decimal(u: BigInt, scale: i64, approx: bool, x: &Value, e: &BigInt) -> Re
 fn sqrt(x: &Value) -> Result<Value> {
     use num_integer::Integer;
     use num_traits::Signed;
+    if let Value::Double(d) = x {
+        return Ok(Value::Double(sqrt_f64(*d)));
+    }
     // Exact roots copy the parts (`to_q`, gcd, `sqrt`, the squares): measured ~8x the weight.
     room(8 * weight(x))?;
     let Some((n, d, dec, approx)) = to_q(x) else {

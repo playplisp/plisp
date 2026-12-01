@@ -66,6 +66,7 @@ impl Gen {
             Form::Bool(b) => format!("F::Bool({b})"),
             Form::Int(i) => format!("F::Int({i})"),
             Form::Char(c) => format!("F::Char({c:?})"),
+            Form::Double(b) => format!("F::Double({b})"),
             Form::Symbol(t) => format!("F::Symbol({})", text(t)),
             Form::Keyword(t) => format!("F::Keyword({})", text(t)),
             Form::Str(t) => format!("F::Str({})", text(t)),

@@ -180,6 +180,7 @@ fn is_nonzero(v: &Value) -> Option<bool> {
         Value::Int(i) => Some(*i != 0),
         Value::BigInt(b) => Some(!b.is_zero()),
         Value::Ratio(_) => Some(true), // normalized: never zero
+        Value::Double(d) => Some(*d != 0.0),
         Value::Decimal(d) => Some(!d.unscaled.is_zero()),
         _ => None,
     }

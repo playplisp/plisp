@@ -229,13 +229,25 @@ fn convert(cx: &mut Cx<'_>, conv: char, spec: &Spec, arg: &Value) -> Result<Stri
             };
             if conv == 'X' { s.to_uppercase() } else { s }
         }
+        // A double formats from its shortest decimal digits, rounded half up, as Java's does;
+        // NaN and the infinities print Java's words.
+        'f' if matches!(arg, Value::Double(x) if !x.is_finite()) => {
+            let Value::Double(x) = arg else { unreachable!() };
+            let s = if x.is_nan() { "NaN" } else if *x > 0.0 { "Infinity" } else { "-Infinity" };
+            String::from(s)
+        }
         'f' => match arg {
-            Value::Decimal(d) => {
+            Value::Decimal(_) | Value::Double(_) => {
                 let p = spec.precision.unwrap_or(6);
                 if p > 64 {
                     return Err(bad("precision too big"));
                 }
-                let (neg, whole, frac) = fixed(&d.unscaled, d.scale, p)?;
+                let (unscaled, scale) = match arg {
+                    Value::Decimal(d) => (d.unscaled.clone(), d.scale),
+                    Value::Double(x) => double_digits(*x),
+                    _ => unreachable!(),
+                };
+                let (neg, whole, frac) = fixed(&unscaled, scale, p)?;
                 let mut s = digits(&whole, 10, spec.group);
                 if p > 0 {
                     s.push('.');
@@ -293,6 +305,17 @@ fn signed(mut body: String, neg: bool, spec: &Spec) -> String {
 
 /// `unscaled × 10^-scale` rounded half up (away from zero) to `p` decimals: the sign (of the
 /// value, before rounding), the whole part and the `p` decimals as an integer.
+/// A finite double's shortest decimal digits as `unscaled × 10^-scale` (`1.5` → `(15, 1)`).
+fn double_digits(x: f64) -> (BigInt, i64) {
+    let t = format!("{x:e}");
+    let (mant, exp) = t.split_once('e').unwrap_or((t.as_str(), "0"));
+    let exp: i64 = exp.parse().unwrap_or(0);
+    let frac_len = mant.split_once('.').map_or(0, |(_, f)| f.len()) as i64;
+    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let unscaled = digits.parse::<BigInt>().unwrap_or_default();
+    (unscaled, frac_len - exp)
+}
+
 fn fixed(unscaled: &BigInt, scale: i64, p: usize) -> Result<(bool, BigInt, BigInt)> {
     let neg = unscaled.sign() == Sign::Minus;
     let mag = BigInt::from(unscaled.magnitude().clone());

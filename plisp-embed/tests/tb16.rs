@@ -9,7 +9,6 @@ fn check(p: &Plisp, src: &str, want: Result<&str, Status>) {
 }
 
 #[test]
-#[ignore = "LIB1-T7"]
 fn tb16_four_checks() {
     let p = Plisp::open(Config {
         step_budget: 100_000,

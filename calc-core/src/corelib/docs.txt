@@ -25,6 +25,8 @@ do|(do exprs*)|Evaluates the expressions in order and returns the last value.
 doseq|[seq-exprs & body]|Runs body for each item, with for's bindings, for side effects; returns nil.
 dotimes|[bindings & body]|Runs body n times with the name bound to 0 up to n-1; returns nil.
 doto|[x & forms]|Calls each form with x as its first argument, then returns x.
+double|[x]|The nearest double to the number x.
+double?|[x]|True for a double.
 extend|[atype & proto+mmaps]|Implements protocols for a type, from maps of method name to fn.
 extend-protocol|[p & specs]|Implements one protocol for several types.
 extend-type|[t & specs]|Implements several protocols for one type.
@@ -184,6 +186,7 @@ find-keyword|[name] [ns name]|The keyword, if it exists.
 find-ns|[sym]|The namespace named sym, or nil.
 find-var|[sym]|The var a namespace-qualified symbol names, or nil.
 first|[coll]|The first item, or nil.
+float?|[x]|True for a double (a typed 1.5 is an exact decimal, not a float).
 flatten|[x]|The items of nested sequential collections as one flat lazy seq.
 flush|[]|Sends out any printed text still held back.
 fn?|[x]|True for a fn.
@@ -209,6 +212,7 @@ ifn?|[x]|True for anything that can be called: fns, keywords, maps, sets, vector
 inc|[x]|x plus one.
 inc'|[x]|x plus one, growing to a big integer instead of overflowing.
 indexed?|[coll]|True when nth takes constant time.
+infinite?|[num]|True for ##Inf or ##-Inf.
 int|[x]|Coerces x to an integer.
 int?|[x]|True for a fixed-size integer.
 integer?|[n]|True for any integer, big ones too.
@@ -251,6 +255,7 @@ min|[x] [x y] [x y & more]|The smallest number.
 min-key|[k x] [k x y] [k x y & more]|The argument for which (k x) is smallest.
 mod|[num div]|The modulus: the result has the sign of div.
 name|[x]|The name part of a keyword or symbol, or a string as it is.
+NaN?|[num]|True for ##NaN.
 namespace|[x]|The namespace part of a keyword or symbol, or nil.
 nat-int?|[x]|True for an integer of zero or more.
 neg-int?|[x]|True for an integer below zero.

@@ -1,5 +1,5 @@
 {
-  "name": "plisp",
+  "name": "@playplisp/plisp",
   "version": "0.1.0",
   "description": "p'lisp, a small Clojure, as a sandboxed wasm runtime: step budgets, heap caps, and no way out but the functions you give it",
   "keywords": ["clojure", "lisp", "wasm", "webassembly", "sandbox", "scripting", "interpreter"],

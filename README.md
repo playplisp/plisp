@@ -12,25 +12,53 @@ simulator, the example apps and the firmware (not yet run on a board).
 
 ## Install
 
-With [Homebrew](https://brew.sh), on macOS or Linux:
+**macOS** (and Linux) with [Homebrew](https://brew.sh):
 
     brew install playplisp/tap/plisp
 
-On Debian or Ubuntu, download `plisp_amd64.deb` from
-[Releases](https://github.com/playplisp/plisp/releases/latest), then:
+**Debian, Ubuntu and Raspberry Pi OS** (amd64, arm64, 32-bit armhf): add the p'lisp apt repository once,
+then apt installs and updates `plisp`:
 
-    sudo apt install ./plisp_amd64.deb
+    curl -fsSL https://playplisp.github.io/plisp/apt/plisp.gpg | sudo tee /usr/share/keyrings/plisp.gpg >/dev/null
+    echo "deb [signed-by=/usr/share/keyrings/plisp.gpg] https://playplisp.github.io/plisp/apt stable main" | sudo tee /etc/apt/sources.list.d/plisp.list
+    sudo apt update && sudo apt install plisp
 
-On Red Hat, Fedora, Rocky or Alma Linux, download `plisp.x86_64.rpm` from the same page, then:
+**Fedora, Red Hat, Rocky and Alma Linux**:
 
-    sudo dnf install ./plisp.x86_64.rpm
+    sudo dnf copr enable playplisp/plisp
+    sudo dnf install plisp
 
-Or download the archive for macOS (Apple silicon or Intel), Linux (x64) or Windows (x64) from
-[Releases](https://github.com/playplisp/plisp/releases/latest) and put `plisp` on your PATH.
-Anywhere else, build it, with
-a recent stable Rust (on Linux, ALSA headers: `libasound2-dev`):
+**Windows** with [Chocolatey](https://chocolatey.org) or [Scoop](https://scoop.sh):
+
+    choco install plisp
+    scoop install https://github.com/playplisp/plisp/releases/latest/download/plisp.json
+
+**JavaScript** (browsers and Node), the wasm runtime from [npm](https://www.npmjs.com/package/@playplisp/plisp):
+
+    npm i @playplisp/plisp
+
+**By hand:** every [release](https://github.com/playplisp/plisp/releases/latest) has archives for macOS
+(Apple silicon, Intel), Linux (x64, arm64, armhf) and Windows (x64), plus `.deb` and `.rpm` files. Unpack
+one and put `plisp` on your PATH. Anywhere else, build it with a recent stable Rust:
 
     cargo install --path plisp-cli --features sim
+
+Then `plisp` opens a REPL, `plisp game.clj` runs a program, and `plisp sim` opens the calculator.
+
+## Use p'lisp in…
+
+p'lisp also runs inside other programs. If you came for one of these, it lives in its own repository:
+
+- **Godot**: [plisp-godot](https://github.com/playplisp/plisp-godot), scripting with a live nREPL into the
+  running game.
+- **Unity**: [plisp-unity](https://github.com/playplisp/plisp-unity), p'lisp scripting for Unity.
+- **TIC-80**: [plisp-tic80](https://github.com/playplisp/plisp-tic80), the fantasy console with p'lisp as a
+  cart language.
+- **RetroArch**: [plisp-retroarch](https://github.com/playplisp/plisp-retroarch), run calculator apps from
+  [playplisp.com](https://playplisp.com) on your RetroArch setup.
+- **A web page or a Node program**: [@playplisp/plisp](https://www.npmjs.com/package/@playplisp/plisp) on
+  npm, or try it now at [playplisp.com](https://playplisp.com).
+- **Your own program**: see [Embed it in your program](#embed-it-in-your-program) below.
 
 ## Firmware (not yet run on a real board)
 

@@ -57,10 +57,11 @@ pub const FNS: &[CoreFn] = &[
         v,
         Value::Fn(_) | Value::Builtin(_)
     )),
-    row!("number?", |v: &Value| matches!(
-        v,
-        Value::Int(_) | Value::BigInt(_) | Value::Ratio(_) | Value::Decimal(_)
-    )),
+    row!("number?", |v: &Value| v.is_number()),
+    // Doubles (CADR-0237 §6): `float?` is true for a double only, as Clojure's (a typed `1.5`
+    // is an exact decimal).
+    row!("double?", |v: &Value| matches!(v, Value::Double(_))),
+    row!("float?", |v: &Value| matches!(v, Value::Double(_))),
     row!("integer?", |v: &Value| matches!(
         v,
         Value::Int(_) | Value::BigInt(_)

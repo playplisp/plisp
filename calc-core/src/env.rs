@@ -556,6 +556,14 @@ impl Env {
         self.inner.nss.borrow().entered
     }
 
+    /// Put back the current namespace and the `entries` count saved before a nested load, as Clojure's
+    /// `load` binds `*ns*`: an embedding host's nested eval (LIB1) leaves its caller where it was.
+    pub fn restore_ns(&self, ns: Gc<Namespace>, entries: u32) {
+        let mut n = self.inner.nss.borrow_mut();
+        n.current = ns;
+        n.entered = entries;
+    }
+
     /// Every namespace in this `Env`, in creation order.
     pub fn namespaces(&self) -> Vec<Gc<Namespace>> {
         self.inner.nss.borrow().all.to_vec()

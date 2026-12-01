@@ -75,7 +75,14 @@ fn order(
     }
     for i in 1..args.len() {
         cx.step()?;
-        let o = numbers::num_cmp(&args[i - 1], &args[i]).ok_or_else(|| not_numbers(name))?;
+        let (a, b) = (&args[i - 1], &args[i]);
+        let Some(o) = numbers::num_cmp(a, b) else {
+            // Any comparison with NaN is false, as in Clojure.
+            if a.is_number() && b.is_number() {
+                return Ok(Value::Bool(false));
+            }
+            return Err(not_numbers(name));
+        };
         if !ok(o) {
             return Ok(Value::Bool(false));
         }
@@ -109,9 +116,16 @@ fn extreme(name: &str, keep: Ordering, cx: &mut Cx<'_>, args: &mut [Value]) -> R
     for x in &mut args[1..] {
         cx.step()?;
         let x = core::mem::replace(x, Value::Nil);
-        let o = numbers::num_cmp(&best, &x).ok_or_else(|| not_numbers(name))?;
-        if o != keep {
-            best = x;
+        match numbers::num_cmp(&best, &x) {
+            // A NaN on either side wins, as Clojure's `max` of doubles gives NaN.
+            None if best.is_number() && x.is_number() => {
+                if numbers::is_nan(&x) {
+                    best = x;
+                }
+            }
+            None => return Err(not_numbers(name)),
+            Some(o) if o != keep => best = x,
+            Some(_) => {}
         }
     }
     Ok(best)
@@ -255,6 +269,8 @@ fn leaf(a: &Value, b: &Value) -> Result<Option<i64>> {
         },
         _ => match numbers::num_cmp(a, b) {
             Some(o) => sign(o),
+            // A NaN: Clojure's `compare` of numbers says neither is less, so 0.
+            None if a.is_number() && b.is_number() => 0,
             None => return Err(not_comparable()),
         },
     }))

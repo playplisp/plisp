@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chocolatey package (CADR-0245). The release build fills in @VERSION@ and puts plisp.exe in tools/. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>plisp</id>
+    <version>@VERSION@</version>
+    <title>p'lisp</title>
+    <authors>p'lisp</authors>
+    <owners>playplisp</owners>
+    <projectUrl>https://playplisp.com</projectUrl>
+    <projectSourceUrl>https://github.com/playplisp/plisp</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/playplisp/plisp/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/playplisp/plisp/releases/tag/v@VERSION@</releaseNotes>
+    <licenseUrl>https://github.com/playplisp/plisp/blob/main/LICENSE-MIT</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <tags>clojure lisp repl calculator cli plisp</tags>
+    <summary>Clojure for a pocket calculator: a REPL, scripts and the calculator simulator.</summary>
+    <description>plisp runs Clojure programs the way python or node run theirs: `plisp` opens a REPL, `plisp game.clj` runs a file, `plisp -e "(+ 1 2)"` evaluates forms, and `plisp sim` opens the p'lisp calculator simulator. One file, no runtime to install.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

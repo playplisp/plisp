@@ -79,6 +79,7 @@ pub(super) fn realized(cx: &mut Cx<'_>, v: &Value) -> Result<()> {
         | Value::BigInt(_)
         | Value::Ratio(_)
         | Value::Decimal(_)
+        | Value::Double(_)
         | Value::Str(_)
         | Value::Char(_)
         | Value::Keyword(_)
@@ -119,6 +120,11 @@ fn str_fn(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                         Obj::Ex(e) => super::errors::describe(cx, e)?,
                         Obj::Place(_) | Obj::Chunk(_) | Obj::Inst(_) => printed(cx, other)?,
                     },
+                    // `str` of a symbolic double is Java's text; `pr-str` keeps `##Inf`.
+                    Value::Double(d) if d.is_nan() => "NaN".into(),
+                    Value::Double(d) if d.is_infinite() => {
+                        (if *d > 0.0 { "Infinity" } else { "-Infinity" }).into()
+                    }
                     other => printed(cx, other)?,
                 };
                 // `str` of a BigInt has no `N` (`pr-str` has it); inside a collection both do.

@@ -583,6 +583,7 @@ fn quote_leaf(form: &Form) -> Result<Value> {
         }
         Form::Ratio(n, d) => Value::ratio((**n).clone(), (**d).clone())?,
         Form::Decimal(u, s) => Value::decimal((**u).clone(), *s, false)?,
+        Form::Double(b) => Value::Double(f64::from_bits(*b)),
         // A name shares the form's text: no copy, and none for a name in flash (CADR-0238).
         Form::Symbol(s) => Value::symbol_text(s.clone()),
         Form::Keyword(s) => Value::keyword_text(s.clone()),
