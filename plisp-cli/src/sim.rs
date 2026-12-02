@@ -180,9 +180,51 @@ mod window {
         }
     }
 
-    fn sim() -> CalcSimApp {
+    /// The simulator holds this many installed apps at a time (calc-sim `MAX_USER_APPS`).
+    const SLOTS: usize = 4;
+
+    /// The simulator, with the apps installed on `sim` in its menu (`plisp device install`),
+    /// the newest that fit beside the program, if there is one.
+    fn sim(program: bool) -> CalcSimApp {
         let sim = CalcSimApp::new_embed(true);
-        sim.embed_inbox().borrow_mut().push_back(EmbedIn::Attach);
+        let inbox_rc = sim.embed_inbox();
+        let mut inbox = inbox_rc.borrow_mut();
+        inbox.push_back(EmbedIn::Attach);
+        let apps = crate::device::installed();
+        let room = SLOTS - usize::from(program);
+        if apps.len() > room {
+            crate::errln!(
+                "plisp: the simulator holds {room} installed apps beside {}; it has the newest {room} of your {}.",
+                if program { "your program" } else { "its own" },
+                apps.len()
+            );
+        }
+        for (n, a) in apps
+            .iter()
+            .skip(apps.len().saturating_sub(room))
+            .enumerate()
+        {
+            let (app, name, files, main) = crate::device::install_fields(a);
+            let msg = HostMsg::Install {
+                app,
+                name,
+                files,
+                main,
+                open: false,
+                solo: false,
+                instant: false,
+                autoplay: false,
+                side: Side::Right,
+                paths: Vec::new(),
+                data: Vec::new(),
+            };
+            inbox.push_back(EmbedIn::Msg(Envelope {
+                id: Some(100.0 + n as f64),
+                msg,
+            }));
+        }
+        drop(inbox);
+        drop(inbox_rc);
         sim
     }
 
@@ -207,7 +249,7 @@ mod window {
             return run_headless(file);
         }
         let mut w = Window {
-            sim: sim(),
+            sim: sim(file.is_some()),
             file: file.map(Path::to_path_buf),
             watched: vec![],
             looked: Instant::now(),
@@ -232,7 +274,7 @@ mod window {
 
     /// A few seconds of frames with no window, then the screen as text.
     fn run_headless(file: Option<&Path>) -> i32 {
-        let mut s = sim();
+        let mut s = sim(file.is_some());
         let ctx = egui::Context::default();
         let mut failed = false;
         for n in 0..120 {
@@ -272,5 +314,74 @@ mod window {
             crate::out(&format!("{}\n", line.trim_end()));
         }
         0
+    }
+
+    /// `plisp device install` puts an app in the menu of the next `plisp sim` (feature `sim`:
+    /// `cargo test -p plisp-cli --features sim`).
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn frames(s: &mut CalcSimApp, ctx: &egui::Context, from: u32, n: u32) -> Vec<SimMsg> {
+            let mut out = Vec::new();
+            for i in from..from + n {
+                let raw = egui::RawInput {
+                    time: Some(f64::from(i) * 0.05),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(560.0, 820.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut o = ctx.run_ui(raw, |ui| s.frame_ui(ui));
+                o.textures_delta.clear();
+                out.extend(s.take_embed_out());
+            }
+            out
+        }
+
+        #[test]
+        fn installed_apps_open() {
+            let home =
+                std::env::temp_dir().join(format!("plisp-sim-installed-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&home);
+            // SAFETY: the only test in this binary that reads PLISP_HOME.
+            unsafe { std::env::set_var("PLISP_HOME", &home) };
+            let app = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/guides/examples/first-app/src/my/counter.clj");
+            let pkg = crate::device::package(&app).unwrap();
+            let file = home.join("sim/apps/my/counter.json");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, pkg.to_string()).unwrap();
+            let mut s = sim(false);
+            let ctx = egui::Context::default();
+            let before = frames(&mut s, &ctx, 0, 60);
+            assert!(
+                !before.iter().any(|m| matches!(m, SimMsg::Error { .. })),
+                "{before:?}"
+            );
+            let msg = HostMsg::Open {
+                app: crate::device::menu_id("my/counter"),
+                instant: true,
+                autoplay: false,
+                side: Side::Right,
+            };
+            s.embed_inbox()
+                .borrow_mut()
+                .push_back(EmbedIn::Msg(Envelope { id: Some(7.0), msg }));
+            let after = frames(&mut s, &ctx, 60, 60);
+            assert!(
+                after
+                    .iter()
+                    .any(|m| matches!(m, SimMsg::Ack { id } if *id == 7.0)),
+                "{after:?}"
+            );
+            assert!(
+                after
+                    .iter()
+                    .any(|m| matches!(m, SimMsg::App(a) if format!("{a:?}").contains("\"user/my.counter\""))),
+                "{after:?}"
+            );
+        }
     }
 }

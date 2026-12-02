@@ -44,10 +44,24 @@ function mz(z) = abs(z - z_split);
 module m_slice(z, d) translate([0, 0, z]) linear_extrude(eps) offset(delta = d) outer_2d();
 // d is from the drafted outside: 0 is the outside, -wall the inside.
 module m_body(z0, z1, d) hull() for (z = [z0, z1 - eps]) m_slice(z, d - mw * mz(z));
-module m_outer() hull() for (i = [0:9]) let (a = i * 10, e = 1 - sin(a), q = 1 - cos(a)) {
-    m_slice(back_r * q, -back_r * e - mw * mz(back_r * q));
-    m_slice(z_top - front_r * q - eps, -front_r * e - mw * mz(z_top - front_r * q));
-    m_slice(z_split - eps / 2, 0);
+module m_outer() hull() {
+    for (i = [0:9]) let (a = fdm_edges ? 45 + i * 5 : i * 10, e = 1 - sin(a), q = 1 - cos(a)) {
+        m_slice(back_r * q, -back_r * e - mw * mz(back_r * q));
+        m_slice(z_top - front_r * q - eps, -front_r * e - mw * mz(z_top - front_r * q));
+        m_slice(z_split - eps / 2, 0);
+    }
+    // fdm_edges (calc.scad): below the rounds' 45 degree points, a chamfer to the bed, 0.9 out for 1 up so it leans under 45 degrees
+    if (fdm_edges) let (q = 1 - cos(45), e = 1 - sin(45)) {
+        m_slice(0, -back_r * (e + 0.9 * q) - mw * mz(back_r * q));
+        m_slice(z_top - eps, -front_r * (e + 0.9 * q) - mw * mz(z_top - front_r * q));
+    }
+}
+// fdm_edges: the seam's reveal, a 45 degree groove: fdm_reveal deep on the front's edge, fdm_reveal_back on the back's (the back's
+// rim outside the lip is only about 1.05 mm, so its edge keeps 0.8; the front has about 2.2 there)
+module m_reveal() if (fdm_edges) difference() {
+    zband(z_split - fdm_reveal_back, z_split + fdm_reveal);
+    hull() { m_slice(z_split - fdm_reveal_back, -mw * fdm_reveal_back); m_slice(z_split - eps, -fdm_reveal_back); }
+    hull() { m_slice(z_split - eps / 2, -fdm_reveal); m_slice(z_split + fdm_reveal - eps, -mw * fdm_reveal); }
 }
 module m_cavity() hull() {     // the bottom's, with the corner of the floor round
     for (i = [0:4]) let (a = i * 22.5, q = m_radius * (1 - cos(a))) m_slice(floor_t + q, -wall - m_radius * (1 - sin(a)) - mw * mz(floor_t + q));
@@ -306,6 +320,14 @@ module m_top() difference() {
     each_key() hull() for (q = [0, plate + m_fillet + 0.1]) translate([0, 0, z_top - q]) linear_extrude(eps) key_2d($r, cap_gap + mr * q);
     if (fdm_fit > 0) each_key() hull() for (q = [0, plate, plate + m_fillet + 0.1]) translate([0, 0, z_top - q]) linear_extrude(eps)
         key_2d($r, cap_gap + fdm_fit + mr * min(q, plate) - max(0, q - plate));
+    // printed only: the holes' corners square (the maintainer's v4 print, 2026-12-02: small errors in a hole's corner stopped a key; with
+    // straight ribs crossing, a round cap corner has room to spare there), but round as before beside the middle posts and the feet's
+    // crosses, which stand where four holes meet
+    if (fdm_fit > 0) difference() {
+        each_key() hull() for (q = [0, plate, plate + m_fillet + 0.1]) translate([0, 0, z_top - q]) linear_extrude(eps)
+            let (d = cap_gap + fdm_fit + mr * min(q, plate) - max(0, q - plate)) square([kw($r) + 2 * d, kh($r) + 2 * d], center = true);
+        for (p = concat(mids, m_foot)) translate([p[0], p[1], z_in - m_fillet - 0.5]) cylinder(r = mid_top_d / 2 + 0.3, h = plate + m_fillet + 1);
+    }
     // printed only: a 45 degree lead-in under each key hole, so a key finds its hole from inside; kept inside the front's walls
     // and clear of the middle posts' gussets, the feet's crosses, the lower posts' flat faces and the panel's corner ribs (with their fillets), so it leaves no ledge under them
     if (fdm_fit > 0) intersection() {
@@ -327,8 +349,8 @@ module m_top() difference() {
 }
 
 // The names that calc.scad and the site's look-alike use.
-module bottom() m_bottom();
-module top_shell() m_top();
+module bottom() difference() { m_bottom(); m_reveal(); }
+module top_shell() difference() { m_top(); m_reveal(); }
 module outer_solid() m_outer();
 module scoops() { m_scoops(); }
 module side_ridges() { intersection() { m_ridges(ridge_z_back, ridge_end_r, z_split + 0.1); zband(0, z_split); } intersection() { m_ridges(ridge_z_front, ridge_end_r, z_split - 0.1); zband(z_split, z_top); } }

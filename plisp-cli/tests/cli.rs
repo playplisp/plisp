@@ -176,11 +176,7 @@ fn check_lists_what_is_missing() {
     );
     let o = plisp(&d, &["check", "bad.clj"], "");
     assert_eq!(o.code, 1);
-    assert!(
-        o.stdout.contains("bad.clj:2:2: gen-class"),
-        "{}",
-        o.stdout
-    );
+    assert!(o.stdout.contains("bad.clj:2:2: gen-class"), "{}", o.stdout);
     assert!(o.stdout.contains("Math/abs is Java"));
     assert!(
         !o.stdout.contains("slurp"),
@@ -274,4 +270,126 @@ fn printing_and_exceptions() {
     );
     let o = plisp(&d, &["check", "hello.clj"], "");
     assert_eq!(o.code, 0, "{}", o.stdout);
+}
+
+/// `plisp device` with its installed apps in `home` (docs/design/plisp-command.md §13).
+fn device(dir: &Path, home: &Path, args: &[&str]) -> Out {
+    let o = Command::new(env!("CARGO_BIN_EXE_plisp"))
+        .arg("device")
+        .args(args)
+        .current_dir(dir)
+        .env("PLISP_HOME", home)
+        .env_remove("PLISP_DEVICE")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let s = |b: Vec<u8>| String::from_utf8(b).unwrap().replace("\r\n", "\n");
+    Out {
+        stdout: s(o.stdout),
+        stderr: s(o.stderr),
+        code: o.status.code().unwrap(),
+    }
+}
+
+#[test]
+fn install_list_and_uninstall_an_app() {
+    let app = |n: &str| {
+        format!(
+            "(ns my.game (:require [plisp.app :refer [defapp]] [my.art :as art]))\n\
+             (defn init [cx] [{{}} []])\n(defn step [m e cx] [m []])\n\
+             (defn draw [m s] [[:clear] [:text 0 0 art/hello]])\n\
+             (defapp game {{:id :me/game :name \"{n}\"}})\n"
+        )
+    };
+    let d = dir(
+        "device",
+        &[
+            ("my/game.clj", &app("Game")),
+            ("my/art.clj", "(ns my.art)\n(def hello \"hi\")\n"),
+            ("plain.clj", "(+ 1 2)\n"),
+            (
+                "theirs.clj",
+                "(ns x (:require [plisp.app :refer [defapp]]))\n(defapp a {:id :plisp/snake})\n",
+            ),
+            (
+                "noid.clj",
+                "(ns y (:require [plisp.app :refer [defapp]]))\n(defapp go? {:name \"Go\"})\n",
+            ),
+            (
+                "you/game.clj",
+                "(ns you.game (:require [plisp.app :refer [defapp]]))\n(defn init [cx] [{} []])\n(defn step [m e cx] [m []])\n(defn draw [m s] [[:clear]])\n(defapp game {:id :you/game})\n",
+            ),
+        ],
+    );
+    let home = d.join("home");
+    let _ = std::fs::remove_dir_all(&home);
+
+    let o = device(&d, &home, &["apps"]);
+    assert!(o.stdout.starts_with("No apps installed"), "{}", o.stdout);
+
+    let o = device(&d, &home, &["install", "my/game.clj"]);
+    assert_eq!(o.code, 0, "{}", o.stderr);
+    assert!(
+        o.stdout.starts_with("Installed Game (me/game, "),
+        "{}",
+        o.stdout
+    );
+    let pkg = std::fs::read_to_string(home.join("sim/apps/me/game.json")).unwrap();
+    assert!(
+        pkg.contains(r#""path":"my/art.clj""#) && pkg.contains(r#""main":"my.game/game""#),
+        "{pkg}"
+    );
+
+    // The same package again changes nothing; another version asks first.
+    let o = device(&d, &home, &["install", "my/game.clj"]);
+    assert!(o.stdout.contains("already installed"), "{}", o.stdout);
+    std::fs::write(d.join("my/game.clj"), app("Game 2")).unwrap();
+    let o = device(&d, &home, &["install", "my/game.clj"]);
+    assert_eq!(o.code, 2, "with no terminal and no --yes it stops");
+    let o = device(&d, &home, &["install", "--yes", "my/game.clj"]);
+    assert!(o.stdout.starts_with("Replaced Game 2"), "{}", o.stdout);
+
+    let o = device(&d, &home, &["apps"]);
+    assert!(o.stdout.contains("Game 2  me/game"), "{}", o.stdout);
+
+    for (f, want) in [
+        ("plain.clj", "does not define an app"),
+        ("theirs.clj", "keeps for its own apps"),
+        (
+            "noid.clj",
+            "has no :id. Add one of your own, for example {:id :me/go",
+        ),
+    ] {
+        let o = device(&d, &home, &["install", f]);
+        assert!(o.code == 2 && o.stderr.contains(want), "{f}: {}", o.stderr);
+    }
+    let o = device(&d, &home, &["-s", "A1B2", "apps"]);
+    assert!(
+        o.code == 1 && o.stderr.contains("no device A1B2"),
+        "{}",
+        o.stderr
+    );
+
+    let o = device(&d, &home, &["uninstall", "Game 2"]);
+    assert_eq!(o.code, 2, "it asks before it removes");
+    // Two apps called game: the bare word is not enough, the full id is.
+    assert_eq!(device(&d, &home, &["install", "you/game.clj"]).code, 0);
+    let o = device(&d, &home, &["uninstall", "-y", "game"]);
+    assert!(
+        o.code == 2 && o.stderr.contains("me/game or you/game"),
+        "{}",
+        o.stderr
+    );
+    let o = device(&d, &home, &["uninstall", "-y", "me/game"]);
+    assert!(
+        o.stdout.starts_with("Removed Game 2 (me/game)"),
+        "{}",
+        o.stdout
+    );
+    let o = device(&d, &home, &["uninstall", "-y", "me/game"]);
+    assert!(
+        o.code == 1 && o.stderr.contains("no app me/game"),
+        "{}",
+        o.stderr
+    );
 }

@@ -1,0 +1,47 @@
+{:app my.counter/counter,
+ :paths ["docs/guides/examples/first-app/src"],
+ :steps
+ [{:init {},
+   :expect
+   {:model {:n 0},
+    :effects [],
+    :subs {},
+    :view
+    [[:clear]
+     [:text 64 20 "0" {:align :center}]
+     [:text 64 55 "click: back to 0" {:align :center, :font :small}]]}}
+  {:event [:wheel/turn 3],
+   :expect
+   {:model {:n 3},
+    :effects
+    [[:chip/song
+      "tempo=400 step=16\npulse1: duty=50 vol=6 decay=2 C6 E6"]],
+    :subs {},
+    :view
+    [[:clear]
+     [:text 64 20 "3" {:align :center}]
+     [:text 64 55 "click: back to 0" {:align :center, :font :small}]]}}
+  {:event [:key :k/sub],
+   :expect
+   {:model {:n 2},
+    :effects
+    [[:chip/song
+      "tempo=400 step=16\npulse1: duty=50 vol=6 decay=2 Eb6 C6"]],
+    :subs {},
+    :view
+    [[:clear]
+     [:text 64 20 "2" {:align :center}]
+     [:text 64 55 "click: back to 0" {:align :center, :font :small}]]}}
+  {:event [:wheel/click],
+   :expect
+   {:model {:n 0},
+    :effects [],
+    :subs {},
+    :view
+    [[:clear]
+     [:text 64 20 "0" {:align :center}]
+     [:text
+      64
+      55
+      "click: back to 0"
+      {:align :center, :font :small}]]}}]}

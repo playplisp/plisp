@@ -1,0 +1,48 @@
+# The case and keypad print files we hand the maintainer: each a PrusaSlicer 3MF project with its settings in it, so it opens and
+# slices with nothing to copy (CADR-0261). Built by hw/enclosure/print3mf.py with WS-FK's hw/factory/prusa3mf.py, from the
+# Library's own STLs (web/public/model-files/), so a print file is always the model the Library shows.
+#
+# printer, print and filament name PrusaSlicer's own Prusa Research profiles. `set` overrides settings for the project.
+
+printer = "Original Prusa i3 MK3S & MK3S+"   # the maintainer has two MK3S (2026-12-02)
+
+[defaults]
+print = "0.15mm QUALITY @MK3"
+filament = "Prusament PLA"
+# 3 walls: the front's ribs print as three lines (2026-12-01); slow outer walls for round screw holes and nut pockets (PLI-67)
+# z hop 0.6 and no crossing of perimeters, so the nozzle does not knock printed keys off or shift the front (the maintainer, 2026-12-02:
+# "no brim, just z hop", after the keys were knocked off and the front shifted mid-print)
+set = { fill_density = "20%", perimeters = 3, support_material = 0, external_perimeter_speed = 25, retract_lift = 0.6, avoid_crossing_perimeters = 1, brim_width = 0 }
+
+[[job]]
+name = "front-and-keypad"
+about = "The front and the one-piece keypad: the key fit test."
+parts = ["shell/front.stl", "keypad/keypad.stl"]
+
+[[job]]
+name = "keypad"
+about = "The one-piece keypad alone."
+parts = ["keypad/keypad.stl"]
+
+[[job]]
+name = "calc-shell-and-keypad"
+about = "The whole case: back, front and keypad."
+parts = ["shell/back.stl", "shell/front.stl", "keypad/keypad.stl"]
+
+[[job]]
+name = "fit-coupon"
+about = "The key fit coupon: plate and tabs."
+parts = ["fit-coupon/plate.stl", "fit-coupon/tabs.stl"]
+
+# The keypad press (hw/enclosure/key-jig.scad) as two jobs, one for each printer
+[[job]]
+name = "key-jig-nest"
+about = "The keypad press's nest: the front lies in it face down."
+print = "0.20mm QUALITY @MK3"   # a tool, not a fit part: thicker layers print it faster
+parts = ["key-jig/nest.stl"]
+
+[[job]]
+name = "key-jig-tamp"
+about = "The keypad press's tamp: it pushes every key home at once."
+print = "0.20mm QUALITY @MK3"
+parts = ["key-jig/tamp.stl"]

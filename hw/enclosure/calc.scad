@@ -54,6 +54,12 @@ cap_r = 8 * U; cap_gap = 0.2;
 // The Library's printable front passes 0.05 (2026-12-01: ribs of three lines; the printed caps are smaller instead), its keypad 0.05
 // with its rings at fdm_ring; fit-coupon.scad prints 0, 0.1, 0.2 and 0.3 side by side.
 fdm_fit = 0; fdm_lead = 0.2;   // the lead-in was 0.6 until the maintainer's third print (2026-12-01): it ate the ribs between the holes from below; the printed caps carry their own 0.6 lead-in
+// fdm_edges (the Library's printed back and front; the maintainer, 2026-12-02): a reveal round the seam where the halves meet, a groove
+// at 45 degrees (fdm_reveal deep on the front, fdm_reveal_back on the back, whose rim is thinner), so halves that do not line up
+// perfectly read as a shadow line, and each half's bed edge a 45 degree
+// chamfer up to where its round edge turns past 45 degrees, so the first layers' squash (elephant's foot) does not show and the
+// round no longer hangs out over the bed. false (the default) is the mould's shape: the flat back and its rounds are unchanged.
+fdm_edges = false; fdm_reveal = 0.4; fdm_reveal_back = 0.25;
 flange = 0.5; flange_t = 0.8; socket_d = 3.7; socket_h = 0.15;   // socket: 0.15 deep on the 0.6 mm of plunger above the cover, so a pressed key clears the cover
 cap_above = 1.5; legend_h = 0.6;
 // theme "midnight"

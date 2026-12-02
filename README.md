@@ -94,10 +94,10 @@ p'lisp is a subset of Clojure. It runs no Java, and a program cannot read or wri
 ## Embed it in your program
 
 The goal is for p'lisp to embed the way Lua does: link one small library, give a script only the
-powers you choose, and cap its memory and steps. It is early. A Rust program can evaluate code, stop
-a runaway script and call host functions today. The C API, the packages and a stable ABI are still
-to come. [docs/reference/embedding.md](docs/reference/embedding.md) has the status against Lua, a
-quickstart, the sizes measured so far and the roadmap.
+powers you choose, and cap its memory and steps. There is a Rust library (`plisp-embed`), a C library
+with `plisp.h` (`plisp-capi`), a shared nREPL core for live coding (`plisp-nrepl`), and the npm
+package. It works today but is not yet stable. [docs/reference/embedding.md](docs/reference/embedding.md)
+has the status against Lua, quickstarts in Rust, C and JS, the sizes measured so far and the roadmap.
 
 ## How fast it is
 
@@ -201,6 +201,11 @@ fast and fit in a calculator's 256 KB of memory, not to beat the JVM on long job
 ## Try it in a browser
 
 https://playplisp.com
+
+## Support
+
+p'lisp is free and open source. If you'd like to help it grow, you can chip in on
+[Ko-fi](https://ko-fi.com/playplisp).
 
 ## Licence
 

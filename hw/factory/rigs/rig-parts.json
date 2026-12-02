@@ -10,9 +10,9 @@
    "hex": "#1D1D20"
   },
   "S2": {
-   "en": "red",
-   "zh": "红色",
-   "hex": "#C8102E"
+   "en": "muted scarlet",
+   "zh": "暗红色",
+   "hex": "#A63A32"
   },
   "S3": {
    "en": "sparkly gold",
@@ -203,6 +203,16 @@
      "qty": 1,
      "low": 6,
      "high": 10,
+     "src": "[E]"
+    },
+    {
+     "name": "Elbow bolt set for the arm (only if the bolted elbow is chosen)",
+     "zh": "压臂肘关节螺栓组（仅在选用螺栓肘关节时需要）",
+     "spec": "1 × M3 × 16 hex bolt (DIN 933, A2), 1 × M3 wing nut (DIN 315), 1 × M3 flat washer (DIN 125), 1 × M3 spring washer (DIN 127); any hardware shop. The printed-pin elbow needs none (fdm-joints.md §5)",
+     "zh_spec": "M3 × 16 外六角螺栓（DIN 933，A2）1 个，M3 蝶形螺母（DIN 315）1 个，M3 平垫圈（DIN 125）1 个，M3 弹簧垫圈（DIN 127）1 个；五金店均有。选用打印销肘关节时不需要（fdm-joints.md §5）",
+     "qty": 1,
+     "low": 0.5,
+     "high": 1.5,
      "src": "[E]"
     },
     {

@@ -28,6 +28,7 @@ def main() -> int:
             jobs = [(part, "calc.scad", ["-D", f'part="{part}"']) for part in ("clash_halves", "clash_inside", "clash_keys")]
             # the keypad's web once stood on the middle posts' gussets (the maintainer's first print, 2026-11-30): never again
             jobs += [(f"keypad {o} fdm_fit {f}", "keypad-web.scad", ["-D", f'out="{o}"', "-D", f"fdm_fit={f}"]) for o in ("x_top", "x_press") for f in (0, 0.05)]
+            jobs += [(f"key jig {o}", "key-jig.scad", ["-D", f'part_jig="{o}"']) for o in ("x_nest", "x_tamp")]   # the keypad press (2026-12-02)
             for part, src, defs in jobs:
                 out = Path(tmp) / f"{unit}-{part.replace(' ', '-')}.stl"
                 run = subprocess.run([str(pull.find_tool("openscad")), "--backend=Manifold", "--hardwarnings", "-D", f'unit="{unit}"', *defs, "-o", str(out), str(pull.HERE / src)], capture_output=True, text=True)

@@ -47,6 +47,7 @@ om_hole = [om_max[0] + 0.6, om_max[1] + 0.6];
 float = 0.6;                                  // the carriage floats this much each way across, so the plug finds the port
 car = [18, 34, 14];                           // the plug carriage: across, along u, through z
 car_travel = 4;                               // its springs let it go down this far: the plug goes fully in, then the unit lands
+// Rules for this joint, and the proposed level-stud revision: docs/workstreams/WS-FK/fdm-joints.md.
 // The nest-to-base joint (the maintainer's first print, 2026-12-01: the round pegs and the tight pocket are poor for FDM). Diamond
 // pegs (self-centring, no round top to sag), 0.25 mm a side round each peg and 0.4 mm a side round the nest in its pocket
 // (FDM 0.3-0.5), a 45-degree lead-in on the pocket's mouth and on every peg tip, rounded inside corners. Both mating faces
@@ -237,7 +238,7 @@ module fin(s) hull() {
 module inserts() for (s = [-1, 1], u = ins_u) to_desk() translate([s * fin_x, u, zb - fit - spine_t + 0.01]) mirror([0, 0, 1]) cylinder(d = 4.0, h = 6.5);   // M3 x 5.7 heat-set inserts
 module csk() for (s = [-1, 1], u = ins_u) translate([s * fin_x, u, zb - fit - spine_t - 0.01]) { cylinder(d = 3.4, h = spine_t + 1); translate([0, 0, spine_t - 1.7 + 0.02]) cylinder(d1 = 3.4, d2 = 6.6, h = 1.7); }
 // the lower part, as it sits on the desk (and as it prints: the plinth on the bed)
-module base_lower() color(bare ? "#C8102E" : "#C9A227") // rig-parts.json "filament": S2 red, S3 gold
+module base_lower() color(bare ? "#A63A32" : "#C9A227") // rig-parts.json "filament": S2 red, S3 gold
    difference() {
     union() {
         plinth_body();

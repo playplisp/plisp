@@ -27,6 +27,9 @@ def main() -> int:
         # the Library's printed front (fdm_fit 0.05), the one-piece keypad and the key fit coupon, as they print too (2026-11-30)
         jobs = [(part, "calc.scad", ["-D", f'part="{part}"']) for part in ("top", "bottom", "nut_test")]
         jobs += [(f"top {u} fdm_fit 0.05", "calc.scad", ["-D", f'unit="{u}"', "-D", 'part="top"', "-D", "fdm_fit=0.05"]) for u in ("CS", "SH")]
+        # the Library's printed back and front, with the seam's reveal and the bed chamfers (fdm_edges, 2026-12-02)
+        jobs += [(f"{p} {u} fdm_edges", "calc.scad", ["-D", f'unit="{u}"', "-D", f'part="{p}"', "-D", "fdm_fit=0.05", "-D", "fdm_edges=true"]) for u in ("CS", "SH") for p in ("top", "bottom")]
+        jobs += [("key jig nest", "key-jig.scad", ["-D", 'part_jig="nest"']), ("key jig tamp", "key-jig.scad", ["-D", 'part_jig="tamp"'])]
         jobs += [("keypad", "keypad-web.scad", ["-D", "fdm_fit=0.05"]),
                  ("coupon plate", "fit-coupon.scad", ["-D", 'view="plate"']), ("coupon tabs", "fit-coupon.scad", ["-D", 'view="tabs"'])]
         for part, src, defs in jobs:
@@ -37,7 +40,7 @@ def main() -> int:
             size = np.linalg.norm(n, axis=1)
             c, z0 = t.mean(axis=1), t[:, :, 2].min()
             bad = (size > 1e-9) & (n[:, 2] < -size * np.sin(np.radians(MAX_LEAN))) & (c[:, 2] > z0 + (EDGE if part == "bottom" else 0.35))
-            if part == "bottom":
+            if part.startswith("bottom"):
                 for x, y, _ in holes:
                     roof = bad & (np.hypot(c[:, 0] - x, c[:, 1] - y) < 2.2) & np.any([np.abs(c[:, 2] - z) < 0.03 for z in BRIDGE_Z], axis=0)
                     if size[roof].sum() / 2 <= BRIDGE_AREA:

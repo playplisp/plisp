@@ -6,7 +6,7 @@
 title = ["工厂资料包（全册）", "Factory pack (complete)"]
 for = ["产线组长与质量负责人", "Line lead and quality lead"]
 kind = ["装订成册，供组长与质量负责人使用", "Bound book: the whole pack, for the line lead and quality lead"]
-files = ["00-about.md", "10-handling.md", "20-assembly.md", "30-cosmetic.md", "40-oqc.md", "50-rig-manual.md"]
+files = ["00-about.md", "10-handling.md", "20-assembly.md", "30-cosmetic.md", "40-oqc.md", "50-rig-manual.md", "51-rig-repair.md", "52-rig-build.md"]
 
 [book.assembler]
 title = ["装配工作指导书", "Assembler's book"]
@@ -39,10 +39,24 @@ kind = ["单章散页：张贴或覆膜放在检验台", "Loose chapter: pin up 
 files = ["40-oqc.md"]
 
 [book.rig]
-title = ["测试台使用手册", "Rig manual"]
+title = ["测试台（一）：使用", "Test stations 1: Use"]
 for = ["操作员与组长", "Operators and the line lead"]
 kind = ["装订成册，放在测试台旁", "Bound book, kept at the rigs"]
 files = ["50-rig-manual.md"]
+
+# The test stations in three books (the maintainer, 2026-12-02): use (book.rig), repair, and build your own. One source each;
+# /kit and How to Clone link the same files.
+[book.rig-repair]
+title = ["测试台（二）：维修", "Test stations 2: Repair"]
+for = ["组长与维修技术员", "The line lead and the repair technician"]
+kind = ["装订成册，放在测试台旁", "Bound book, kept at the rigs"]
+files = ["51-rig-repair.md#rr-how,rr-open,rr-swap", "50-rig-manual.md#rig-savers,rig-checks,rig-trouble", "51-rig-repair.md#rr-prove"]
+
+[book.rig-build]
+title = ["测试台（三）：自己制作", "Test stations 3: Build your own"]
+for = ["要自己制作测试台的工厂、学校或个人", "A factory, school or anyone building their own stations"]
+kind = ["装订成册", "Bound book"]
+files = ["52-rig-build.md"]
 
 # One sheet each side, laminated, one at each rig (the rig manual's setup, step 5). Its QR opens the kit's page.
 [book.quickref]

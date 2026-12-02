@@ -6,7 +6,10 @@
 include <calc.scad>
 part = "none";
 // rings: the four posts of SH (CS has the first two)
-inset = 0.9; web_t = 0.8; arm_w = 0.8; arm_gap = 0.4; spine_w = 1.6; rings = concat(mids, [[15.82, 13.6], [64.18, 13.6]]); bump_d = 1.6;
+inset = 0.9; web_t = 1.0; arm_w = 0.8; arm_gap = 0.4; spine_w = 1.6; rings = concat(mids, [[15.82, 13.6], [64.18, 13.6]]); bump_d = 1.6;
+// bump_gap: the bumps' room under the plate. 0.1 until the maintainer's v4 print (2026-12-02): printed a layer tall, they pressed the web
+// down off the plate, which pulled the keys back out of their holes and held the case open
+bump_gap = 0.35;
 w0 = z_seat; w1 = w0 + web_t; cap0 = w1 + travel + 0.15;
 // A ring's hole clears the middle post's four gussets (shell.scad: r 1.4 at z_bt + 0.6, 2.6 at the plate), not only its tube: until
 // 2026-11-30 it was mid_top_d + 0.4 across and sat 0.26 into each gusset, so the web stood on the posts and would not go down
@@ -28,8 +31,9 @@ assert(atan((inset - cap_less) / shoulder_h) <= 41, "the cap's shoulder is too f
 module neck_2d(r) key_2d(r, -inset);
 // The printed caps are cap_less a side smaller than the moulded keys (the maintainer's print of 2026-12-01: the keys did not go into the
 // fit 0.2 front, and its ribs cannot get thinner; since then the front is 0.05 and its ribs stronger). The front keeps its holes; the cap's room in them is cap_gap + fdm_fit + cap_less.
-cap_less = 0.3;   // 0.15 until the maintainer's second print (2026-12-01): the printed front's grid is not true, so the caps meet slightly wrong holes
-// That print also found the web too weak: it is 0.8 thick (4 layers; 0.6 before), its spines 1.6 wide and its arms 0.8 (1.2 and 0.6 before).
+cap_less = 0.45;   // 0.15 until the maintainer's second print (2026-12-01): the printed front's grid is not true, so the caps meet slightly wrong holes;
+// 0.3 until his v4 print (2026-12-02): some keys still stuck part way in, on small errors in the holes' corners
+// That print also found the web too weak: it is 1.0 thick (0.8 until 2026-12-02, 0.6 before), its spines 1.6 wide and its arms 0.8 (1.2 and 0.6 before).
 // The smaller caps let the thicker web keep the shoulder under 41 degrees. Each cap's top edge has a 0.6 lead-in (0.4 before),
 // so a cap finds a hole that is a little off.
 module cap_2d(r, d = 0) key_2d(r, -cap_less + d);
@@ -63,11 +67,32 @@ module lattice_2d() {
     bar(kx(1, 0), bot_y, kx(1, 4), bot_y, 0.6);
     for (r = [1:4], c = [0:3]) let (x = (kx(r, c) + kx(r, c + 1)) / 2) bar(x, r == 4 ? bot_y : gy[r], x, gy[r - 1], spine_w);
     for (m = rings) translate(m) circle(d = post_ring_d);
+    rim_2d();
+}
+// The rim (v4, the maintainer's print of 2026-12-01: "the keys on the edges are only grounded by the web on their inside faces, which
+// means they lift from the outside if you pull at them"). A frame round the whole web: the outer columns' arms lie in its sides,
+// and the top and bottom rows' arms run on to it (arms_2d), so every edge key is held from outside too. It keeps rim_wall clear of
+// the shell's inner wall (x -0.24 and 80.24, y -0.18 at the bottom bosses), stays under the screen (its edge is at y panel_cy -
+// panel_h / 2) and leaves out the span over the screen's cable loop (cable_box). lattice_2d's difference keeps it arm_gap off each neck.
+rim_wall = 0.2; rim_l = -0.24 + rim_wall; rim_r = 80.24 - rim_wall; rim_b = -0.18 + rim_wall; rim_t = panel_cy - panel_h / 2 - 0.3;
+rim_cable = [cable_x - cable_loop[0] / 2 - 0.5, cable_x + cable_loop[0] / 2 + 0.5];
+module rim_2d() difference() {
+    union() {
+        translate([rim_l, rim_b]) square([1.1, rim_t - rim_b]);
+        translate([rim_r - 1.1, rim_b]) square([1.1, rim_t - rim_b]);
+        translate([rim_l, rim_b]) square([rim_r - rim_l, 1.0]);
+        translate([rim_l, rim_t - 1.1]) square([rim_r - rim_l, 1.1]);
+    }
+    translate([rim_cable[0], rim_t - 1.2]) square([rim_cable[1] - rim_cable[0], 1.3]);
 }
 // two arms a key, up its sides: fixed to the rail above (row 0: below) and to the key's far end
 module arms_2d(r, c) {
     nx = kw(r) / 2 - inset; ny = kh(r) / 2 - inset; a = arm_gap + arm_w / 2; e = r == 0 ? ny - 1.2 : -ny + 1.2;
-    for (s = [-1, 1]) { bar(s * (nx + a), (r == 0 ? gy[0] : gy[r - 1]) - ky(r), s * (nx + a), e, arm_w); bar(s * (nx + a), e, s * (nx - 0.4), e, arm_w); }
+    for (s = [-1, 1]) let (ax = s * (nx + a), rim = r == 0 ? rim_t - 0.5 : r == 4 ? rim_b + 0.5 : undef) {
+        bar(ax, (r == 0 ? gy[0] : gy[r - 1]) - ky(r), ax, e, arm_w); bar(ax, e, s * (nx - 0.4), e, arm_w);
+        // v4: the top and bottom rows' arms run on to the rim, except where the rim stops for the cable
+        if (rim != undef && !(r == 0 && kx(r, c) + ax > rim_cable[0] - 0.5 && kx(r, c) + ax < rim_cable[1] + 0.5)) bar(ax, e, ax, rim - ky(r), arm_w);
+    }
 }
 module web_2d() offset(r = 0.15) offset(r = -0.15) difference() {
     intersection() { translate([-0.3, 0]) square([80.6, 100]); union() {
@@ -77,7 +102,7 @@ module web_2d() offset(r = 0.15) offset(r = -0.15) difference() {
     } }
     for (m = rings) translate(m) circle(d = post_ring_hole);
 }
-module bumps() for (r = [0:3], c = [0:3]) let (p = [(kx(1, c) + kx(1, c + 1)) / 2, gy[r]]) if (r != 1 && !(r == 3 && (c == 0 || c == 3))) translate([p[0], p[1], w0]) cylinder(d = bump_d, h = z_in - 0.1 - w0);   // from the web's underside: a bump past a bar's edge would hang
+module bumps() for (r = [0:3], c = [0:3]) let (p = [(kx(1, c) + kx(1, c + 1)) / 2, gy[r]]) if (r != 1 && !(r == 3 && (c == 0 || c == 3))) translate([p[0], p[1], w0]) cylinder(d = bump_d, h = z_in - bump_gap - w0);   // from the web's underside: a bump past a bar's edge would hang
 module web() { each_key() pcap($r, $c); translate([0, 0, w0]) linear_extrude(web_t) web_2d(); bumps(); }
 assert(min([for (r = [0:4]) kw(r)]) > 0, "sizes from calc.scad");
 out = "web";    // "web" | checks: "x_top", "x_press" (web pressed against the top shell and the screen's cable), each must be empty

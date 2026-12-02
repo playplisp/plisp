@@ -10,6 +10,7 @@ pub(crate) use errln;
 
 mod args;
 mod check;
+mod device;
 mod names;
 mod repl;
 mod run;
@@ -101,6 +102,7 @@ fn main() -> ExitCode {
             0
         }
         Cmd::Check(files) => check_files(&files),
+        Cmd::Device(d) => device::run(&d),
         Cmd::Sim(f) => sim::open(f.as_deref().map(Path::new), flags.headless),
         cmd => {
             let headless = flags.headless;
@@ -187,7 +189,11 @@ fn evaluate(flags: &Flags, cmd: Cmd) -> Next {
         }
     };
     if let Some(base) = heap {
-        crate::errln!("heap: prelude {base} peak {} budget {}", mem::peak(), mem::HEAP_BUDGET);
+        crate::errln!(
+            "heap: prelude {base} peak {} budget {}",
+            mem::peak(),
+            mem::HEAP_BUDGET
+        );
     }
     finish(&s, flags, code)
 }

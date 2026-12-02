@@ -150,3 +150,13 @@ The board becomes 80 x 111.4 with the new key positions: stage 4.
 moulded shell, like the printed one, opens with ordinary screws (the four M2 x 10 from the back): no glue, no one-way
 snaps, no welded or heat-staked joint. With the screws out, the halves part and the board lifts out whole, with nothing
 to cut or pry. A change that makes the shell harder to open, or the board harder to lift out, needs his yes.
+
+## The printed case's seam and bed edges (the maintainer, 2026-12-02)
+
+the maintainer: "I remember the 3d printing guides saying to purposefully leave a little gap where two shells meet". The Library's
+printed back and front (`fdm_edges`) have a reveal round the seam, a 45 degree groove 0.4 mm deep on the front's edge and 0.25 mm on the back's (whose rim is
+thinner), so
+halves that do not line up perfectly read as a shadow line. Each half's bed edge is a 45 degree chamfer up to where its round
+edge turns past 45 degrees, so the first layers' squash (elephant's foot) does not show and the round no longer hangs out over
+the bed. The moulded shape keeps the flat back and its rounds (`fdm_edges` false, the default); its polish comes from the
+edge radius and the texture.

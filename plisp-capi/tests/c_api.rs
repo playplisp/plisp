@@ -3,20 +3,42 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-/// `target/<profile>/deps`: where `cargo test` builds this crate's static library (the copy one level up
-/// is refreshed only by `cargo build`).
-fn target_dir() -> PathBuf {
+/// Finds this crate's static library, or builds it. `cargo test` usually leaves a fresh copy next to the test
+/// exe (`target/<profile>/deps`); the copy one level up is refreshed only by `cargo build`. Other target
+/// layouts put the test exe elsewhere, so when no copy sits next to the exe, run `cargo build` for the
+/// library (debug profile) into this target directory and use the copy it writes.
+fn static_lib() -> PathBuf {
     let exe = std::env::current_exe().expect("test exe");
-    exe.parent().expect("deps dir").to_path_buf()
+    let next_to_exe = exe.parent().expect("exe dir").join("libplisp_capi.a");
+    if next_to_exe.exists() {
+        return next_to_exe;
+    }
+    // CARGO_TARGET_TMPDIR is `<target>/tmp`, so its parent is the target directory of this run.
+    let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).parent().expect("target dir").to_path_buf();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let out = Command::new(&cargo)
+        .args(["build", "-p", "plisp-capi", "--lib", "--target-dir"])
+        .arg(&target)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("run cargo build");
+    assert!(out.status.success(), "cargo build -p plisp-capi failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    // `debug/`, or `<triple>/debug/` when a build target is set: take the newest copy cargo just wrote.
+    let candidates = [Some(target.join("debug")), std::env::var("CARGO_BUILD_TARGET").ok().map(|t| target.join(t).join("debug"))];
+    candidates
+        .into_iter()
+        .flatten()
+        .map(|d| d.join("libplisp_capi.a"))
+        .filter(|p| p.exists())
+        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+        .expect("libplisp_capi.a is missing after cargo build")
 }
 
 #[test]
 fn plisp_h_smoke_from_c() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let dir = target_dir();
-    let lib = dir.join("libplisp_capi.a");
-    assert!(lib.exists(), "{} is missing: build plisp-capi first", lib.display());
-    let exe = dir.join("plisp_smoke_c");
+    let lib = static_lib();
+    let exe = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("plisp_smoke_c_{}", std::process::id()));
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let out = Command::new(&cc)
         .args(["-std=c99", "-Wall", "-Werror", "-o"])
