@@ -4856,6 +4856,29 @@ mod tests {
         assert!(frames(&mut app, &mut t, 1.0).iter().all(|m| !matches!(m, SimMsg::Event(Event::AppError { .. }))), "once a run");
     }
 
+    /// A 20 fps app runs at full speed whatever the browser's frame rate (the maintainer, 2026-12-02: Slipstream ran at
+    /// about 70% on an old iPad Air). The app counts its `[:frame]`s and fails on the 100th, which at 20 a second
+    /// is 5 s of device time. The browser's frames come every 1/15 s here, as when a 60 Hz screen draws every
+    /// fourth refresh; with one device tick a frame the app got one `[:frame]` a frame, and its 100th came at 6.7 s.
+    #[test]
+    fn a_20_fps_app_keeps_its_speed_at_15_browser_frames_a_second() {
+        let src = r#"(ns my.ct) (defn init [cx] [0 []]) (defn upd [m e cx] (if (= (first e) :frame) (if (>= m 99) [(nth [] 5) []] [(inc m) []]) [m []])) (defn view [m s] []) (defn subs [m] {:frames 20}) (defapp app {:id :user/ct :name \"C\" :input #{:raw}} :init init :update upd :view view :subs subs)"#;
+        let (mut app, mut t) = attached_app();
+        send(&mut app, t, &format!(r#"{{"plisp":"embed","v":1,"type":"install","id":90,"app":"user/ct","name":"C","main":"my.ct/app","open":true,"instant":true,"files":["{src}"]}}"#));
+        let start = t;
+        let mut failed_at = None;
+        while t < start + 10.0 && failed_at.is_none() {
+            t += 1.0 / 15.0;
+            app.sync_clock(t);
+            let got = app.embed_poll(t);
+            if got.iter().map(SimMsg::to_val).any(|v| v.get("name").and_then(Val::as_str) == Some("app-error")) {
+                failed_at = Some(t - start);
+            }
+        }
+        let secs = failed_at.expect("the app reached its 100th frame");
+        assert!((4.9..=5.3).contains(&secs), "100 frames at 20 a second take 5 s of device time, took {secs:.2} s");
+    }
+
     /// Minor 20 end to end: a person's app with `:link` runs in two embeds; the host page relays each `link-out`
     /// as the other's `link-in`; the shell gives each app the link, and each app's `[:link/send v]` reaches the host.
     #[test]

@@ -45,6 +45,10 @@ Everything a set needs, from the same list as our own kit. [E] marks a price we 
 5. Lower the bottom plate into the base, the board's ports to the back opening, and screw it in with four M3.
 6. Slide the drawer onto its rails until it stops. Fill its pockets (the first book, "Spares and savers").
 7. Build the station's cradle or bed of nails, and plug its cable into the instrument board.
+8. Cradle stations: set the head locator once. Put the M3 nut in the hex pocket in the spine's front, hang the locator
+   under the spine's top end on the M3 × 16 bolt and washer, finger tight. Seat the golden unit, shut the arm: the
+   head drops onto the locator's stud. Slide the locator until the five pins sit on the five pads with the head flat,
+   then tighten the bolt. Open and shut three times: the pins land on the pads each time.
 :::
 
 ::: {.text #rb-software}

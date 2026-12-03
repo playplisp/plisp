@@ -31,3 +31,9 @@ command_arguments = [
   "-c",
   "cp \"$(cargo metadata --locked --format-version 1 --no-deps | sed -n 's/.*\"target_directory\":\"\\([^\"]*\\)\".*/\\1/p')/wasm32-unknown-unknown/release/calc_audio_web.wasm\" \"$TRUNK_STAGING_DIR/calc_audio_web.wasm\"",
 ]
+
+# The wasm optimizer, used only when index.html's `data-wasm-opt` is not "0" (the speed build,
+# docs/workstreams/WS-CL/README.md "Web build: speed or size"): binaryen 124, the version
+# npm-plisp.yml pins. Trunk uses a wasm-opt of this version on PATH, else downloads it once.
+[tools]
+wasm_opt = "version_124"

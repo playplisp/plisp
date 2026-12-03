@@ -18,6 +18,7 @@ The source format (README.md has the full guide): Pandoc Markdown, with fenced d
 Every block has an id, and src/zh-Hans has the same blocks, ids and scenes, in the same order, as src/en.
 """
 
+import functools
 import html
 import os
 import re
@@ -458,6 +459,64 @@ def chrome() -> str:
     sys.exit("build.py: no Chromium (set CHROME=...)")
 
 
+# What the kit is made from: its sources, the parts list behind {{kit}}, and the box lane's steps. The build line on every
+# cover, Markdown file and the index page is the last commit that touched any of them, so one build carries one line.
+REV_PATHS = [HERE, HERE.parent / "rigs" / "rig-parts.json", HERE.parents[1] / "packaging" / "founders-box"]
+
+
+def deepen() -> None:
+    """A shallow clone (the CI checkout) holds one commit, so every path seems to change in it: fetch history first,
+    best effort, before any build line or change list is read."""
+    git = ["git", "-C", str(HERE)]
+    if subprocess.run(git + ["rev-parse", "--is-shallow-repository"], capture_output=True, text=True).stdout.strip() == "true":
+        subprocess.run(git + ["fetch", "--quiet", "--deepen=300", "origin"], capture_output=True)
+
+
+@functools.cache
+def revision() -> tuple[str, str]:
+    """(short hash, date) of the kit's last change, merges left out; ("draft", "") outside git. Read once a run."""
+    deepen()
+    r = subprocess.run(["git", "-C", str(HERE), "log", "-1", "--no-merges", "--format=%h %cs", "--", *map(str, REV_PATHS)],
+                       capture_output=True, text=True).stdout.strip()
+    h, _, d = r.partition(" ")
+    return (h or "draft", d)
+
+
+def rev_line() -> str:
+    h, d = revision()
+    return f"{h} · {d}" if d else h
+
+
+def changes(n: int = 8) -> list[tuple[str, str, list[str]]]:
+    """The kit's last n changes, newest first: (hash, date, the names of the books whose sources changed). Commit
+    messages stay out (the private repo's words); the books' names say what to re-read."""
+    git = ["git", "-C", str(HERE)]
+    deepen()
+    r = subprocess.run(git + ["log", f"-{n}", "--no-merges", "--format=@%h %cs", "--name-only", "--", *map(str, REV_PATHS)],
+                       capture_output=True, text=True).stdout
+    root = Path(subprocess.run(git + ["rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or ".")
+    by_file = {}
+    for name, spec in books().items():
+        for entry in spec["files"]:
+            by_file.setdefault(pick(entry)[0], []).append(name)
+    out = []
+    for chunk in r.split("@")[1:]:
+        head, *files = [x for x in chunk.splitlines() if x.strip()]
+        h, d = head.split(" ")
+        names = []
+        for f in files:
+            p = (root / f).resolve()
+            if p.parent.parent == SRC:
+                names += by_file.get(p.name, [])
+            elif p.name == "rig-parts.json":
+                names += [n for n, sp in books().items() if any("{{kit}}" in (SRC / "en" / pick(e)[0]).read_text()
+                                                                  for e in sp["files"] if (SRC / "en" / pick(e)[0]).exists())]
+            elif p.name in ("books.toml", "build.py", "blocks.lua") or "founders-box" in p.parts:
+                names.append("*")
+        out.append((h, d, ["*"] if "*" in names else sorted(set(names), key=list(books()).index)))
+    return out
+
+
 def build(out: Path, only=None, preview=False) -> list[Path]:
     errs = lint()
     if errs:
@@ -466,8 +525,8 @@ def build(out: Path, only=None, preview=False) -> list[Path]:
     renders = HERE / "renders" / ("preview" if preview else "")
     parsed = {}
     made = []
-    rev = subprocess.run(["git", "-C", str(HERE), "log", "-1", "--format=%h %cs", "--", "."], capture_output=True,
-                         text=True).stdout.strip() or "draft"
+    rev = rev_line()
+    (out / "build.txt").write_text(rev + "\n")  # publish() checks the PDFs it zips carry the line it prints
     fcss = font_css()
     for name, spec in books().items():
         if only and name not in only:
@@ -544,7 +603,7 @@ def markdown(spec: dict, lang: str) -> str:
     """One book as a single Markdown file in one language: its sources in order, the macros expanded (the codes and the
     kit list become tables), the front matter dropped. Pandoc Markdown, so the fenced divs stay."""
     t = spec["title"][0 if lang != "en" else 1]
-    parts = [f"% {t}\n"]
+    parts = [f"% {t}\n", f"{'版本' if lang != 'en' else 'Build'} {rev_line()}"]
     for entry in spec["files"]:
         f, ids = pick(entry)
         md = (SRC / lang / f).read_text()
@@ -553,73 +612,214 @@ def markdown(spec: dict, lang: str) -> str:
     return "\n\n".join(parts).strip() + "\n"
 
 
+def manifest_html(toc, both, size) -> str:
+    """The manifest: what is in the pack and who gets it, also the printed table of contents."""
+    return ('<nav aria-label="目录 Contents"><table class="toc"><thead><tr><th>手册 <span lang="en" dir="ltr" class="en">Paper</span></th>'
+            '<th>给谁 <span lang="en" dir="ltr" class="en">For</span></th><th>PDF</th></tr></thead><tbody>'
+            + "".join(f'<tr><td><a href="#{a}">{both(ti)}</a></td><td>{both(fo, "span")}</td>'
+                      f'<td class="n">{size(n) if n else "-"}</td></tr>' for a, ti, fo, n in toc)
+            + "</tbody></table></nav>")
+
+
+# What a factory asks before it quotes (a factory-readiness review, 2026-12-03), answered plainly: "not yet" where
+# there is no answer. Chinese first. Keep each line true: change it in the same commit as the fact.
+READINESS = [
+    ("合作工厂", "Partner factory",
+     "还没有确定总装工厂，也还没有报价。这套资料是介绍，随询价单一起发出。电路板由嘉立创（JLCPCB）贴片。",
+     "No final-assembly partner is engaged or has quoted yet. This kit is an introduction, sent with our request for "
+     "quote. JLCPCB makes and assembles the boards."),
+    ("良率", "Yield",
+     "良率还没有测量；十块工程样板（EVT）是第一批数据。报价时请按你们惯常的报废和返修比例，并告诉我们。",
+     "Yield is not yet measured; the ten engineering (EVT) boards are the first data. Quote with your usual scrap and "
+     "rework allowance, and tell us what you assumed."),
+    ("测试时间", "Test time",
+     "估计值，还没有在真实测试台上计时：S1 约 45 秒，S2 约 110 秒（最慢，节拍约 110 秒），S3 约 70 秒（仅带外壳的产品；"
+     "裸板批次的 S3 并入 S2）。",
+     "Estimates, not yet timed on a real rig: S1 about 45 s, S2 about 110 s (the slowest station, so a takt of about "
+     "110 s), S3 about 70 s (shelled units only; bare runs fold S3 into S2)."),
+    ("测试台", "Test rigs",
+     "测试台由我们制作并在这里验证，然后连同备用易损件一起寄给你们，开箱即用。测试台的文件是开放的，你们也可以自己再做。",
+     "We build and prove each rig set here, then ship it to you ready to run, with spare wear parts. The rig files are "
+     "open, so you can build more yourselves."),
+    ("包装", "Packaging",
+     "盒子由 Packlane（美国）按我们的文件印刷和成型，平板运到工厂。1:1 展开图还没有打样。",
+     "Packlane (US) prints and converts the box from our files; it arrives flat. The 1:1 drawings are not yet "
+     "proof-printed."),
+    ("电池", "The cell",
+     "单节锂离子软包电池，3.7 V、500 mAh（1.85 Wh），自带保护板。电芯厂须在下单前提供 UN 38.3 测试摘要、IEC 62133-2 报告和 SDS；"
+     "我们还没有收到。随设备运输按 IATA PI 967 第 II 部分（低于 20 Wh）。",
+     "One Li-ion pouch cell, 3.7 V, 500 mAh (1.85 Wh), with its own protection board. The cell maker must supply the UN "
+     "38.3 test summary, an IEC 62133-2 report and an SDS before the order; we do not have them yet. It ships inside "
+     "the equipment under IATA PI 967 Section II (under 20 Wh)."),
+    ("开放", "Openness",
+     "文件是开放的，合作关系不是。我们请你们生产这一批，是因为我们选择了你们，而不是因为我们能阻止你们为别人生产。",
+     "The files are open. The relationship isn't. We ask you to build our batch because we chose you, not because we "
+     "can stop you building it for someone else."),
+]
+
+
+def readiness_html(esc) -> str:
+    return ('<h2 id="before-you-quote">报价前 <span lang="en" dir="ltr" class="en">Before you quote</span></h2><dl class="ready">'
+            + "".join(f'<dt>{esc(zt)} <span lang="en" dir="ltr" class="en">{esc(et)}</span></dt>'
+                      f'<dd>{esc(zh)}<br><span lang="en" dir="ltr" class="en">{esc(en)}</span></dd>'
+                      for zt, et, zh, en in READINESS) + "</dl>")
+
+
 def publish(out: Path, made: list) -> None:
     """Next to the PDFs: each book's Markdown (English and Chinese), one zip of everything, and an index page."""
     import zipfile
+    rev_hash, rev_date = revision()
+    rev = rev_line()
+    # One build, one line (the maintainer, 2026-12-03: "a partner who finds a mismatch will stop trusting the pack"): the PDFs
+    # must come from this same revision, and every cover must print it.
+    stamp = (out / "build.txt").read_text().strip() if (out / "build.txt").exists() else None
+    if stamp != rev:
+        sys.exit(f"build.py: the PDFs in {out} were built at {stamp!r}, the sources are at {rev!r}: build them again")
+    if shutil.which("pdftotext"):
+        for m in made:
+            if (m.name.split(".")[0] in books() and books()[m.name.split(".")[0]].get("layout", "book") == "book"
+                    and rev not in subprocess.run(["pdftotext", "-l", "1", str(m), "-"], capture_output=True, text=True).stdout):
+                sys.exit(f"build.py: {m.name}'s cover does not say {rev!r}")
     mds = []
     for name, spec in books().items():
         for lang, tag in (("en", "en"), ("zh-Hans", "zh")):
             f = out / f"{name}.{tag}.md"
             f.write_text(markdown(spec, lang))
             mds.append(f)
-    # The zip: the full kit in both versions, every sheet (cards, quick reference, labels, repair) and all the Markdown.
-    # The chapter books are parts of the full kit, so they stay out: Cloudflare serves files up to 25 MiB.
+    log = changes()
+    # The zip: the full kit in both versions, every sheet (cards, quick reference, labels, repair) and all the Markdown,
+    # in a folder named for the build. The chapter books are parts of the full kit, so they stay out: Cloudflare serves
+    # files up to 25 MiB. README.txt says the build, the changes and where each paper is.
     z = out / "plisp-factory-kit.zip"
+    top = f"plisp-factory-kit-{rev_hash}"
+    readme = (f"p'lisp 工厂套件 / factory kit\n版本 Build {rev}\n\n"
+              "本压缩包的文件夹 / Folders in this zip:\n"
+              "  *.pdf            手册与卡片 / the books and cards (on the website: /kit/<name>.pdf)\n"
+              "  markdown/        每本手册的 Markdown / each book's Markdown (on the website: /kit/<name>.<zh|en>.md)\n"
+              + "".join(f"  {n}/  {' '.join(ex['title'])} (on the website: /{ex['dir'].removeprefix('web/public/')}/)\n"
+                        for n, ex in extras().items())
+              + "\n网页 https://playplisp.com/kit/ 链接到网站上的路径；离线时请用上面的文件夹。\n"
+              "The page at https://playplisp.com/kit/ links to the website's paths; offline, use the folders above.\n\n"
+              "最近的修改 / Recent changes:\n"
+              + "".join(f"  {h} · {d}: {'全部 / all' if names == ['*'] else ', '.join(books()[n]['title'][1] for n in names) or '-'}\n"
+                        for h, d, names in log))
     chapters = {n for n, sp in books().items() if n != "kit" and sp.get("layout", "book") == "book" and n != "repair"}
     pdfs = [m for m in sorted(made) if m.name.split(".")[0] not in chapters]
     for drop in ([], [m for m in pdfs if m.name == "kit.en.pdf"], [m for m in pdfs if m.name in ("kit.en.pdf", "kit.zh.pdf")]):
         with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(f"{top}/README.txt", readme)
             for f in [m for m in pdfs if m not in drop] + mds:
-                zf.write(f, f"plisp-factory-kit/{'markdown/' if f.suffix == '.md' else ''}{f.name}")
+                zf.write(f, f"{top}/{'markdown/' if f.suffix == '.md' else ''}{f.name}")
             for name, ex in extras().items():
                 for f in ex["files"]:
                     src = HERE.parents[2] / ex["dir"] / f"{f[0]}.pdf"
                     if src.exists():  # a copy without the web folder skips them
-                        zf.write(src, f"plisp-factory-kit/{name}/{src.name}")
+                        zf.write(src, f"{top}/{name}/{src.name}")
         if z.stat().st_size < 24 * 2**20:
             break
     if z.stat().st_size >= 24 * 2**20:
         sys.exit(f"build.py: {z.name} is {z.stat().st_size >> 20} MiB, over the 25 MiB a Worker serves")
-    rev = subprocess.run(["git", "-C", str(HERE), "log", "-1", "--format=%h %cs", "--", "."], capture_output=True,
-                         text=True).stdout.strip() or "draft"  # the line on every cover, so a printed binder can be checked
+
     # Chinese first, as in every book (factory-test.md §13.2): the line reads this page; English follows, smaller.
+    # Apostrophes stay literal (quote=False): an escaped one read as "Assembler 's book" (the maintainer, 2026-12-03). The
+    # English spans carry lang and dir, so a copy into Word or next to right-to-left text keeps them whole.
+    def esc(s):
+        return html.escape(s, quote=False)
+
     def both(pair, tag="b"):
-        return (f'<{tag} lang="zh-Hans">{html.escape(pair[0])}</{tag}> '
-                f'<span lang="en" class="en">{html.escape(pair[1])}</span>')
-    rows = []
+        return (f'<{tag} lang="zh-Hans">{esc(pair[0])}</{tag}> '
+                f'<span lang="en" dir="ltr" class="en">{esc(pair[1])}</span>')
+
+    def size(n):  # human units, never "18048 KB" (the maintainer, 2026-12-03)
+        return f"{n / 1e6:.1f} MB" if n >= 1e6 else f"{max(1, round(n / 1e3))} KB"
+
+    def wait(n):  # a factory's link to an overseas host can be slow: the time at 2 Mbit/s
+        s = n * 8 / 2e6
+        return (f"约 {round(s / 60)} 分钟", f"about {round(s / 60)} min") if s >= 90 else (f"约 {max(1, round(s))} 秒", f"about {max(1, round(s))} s")
+
+    rows, toc = [], []
     for name, spec in books().items():
         order = {"zh-en": 0, "pdf": 0, "zh": 1, "en": 2}
         label = {"zh-en": "PDF 中英对照", "pdf": "PDF 中英", "zh": "PDF 中文", "en": "PDF English"}
         pdfs = sorted((m for m in made if m.name.startswith(name + ".") and m.name.count(".") <= 2),
                       key=lambda m: order[m.name.split(".", 1)[1].removesuffix(".pdf")])
-        links = " · ".join(f'<a href="{m.name}">{label[m.name.split(".", 1)[1].removesuffix(".pdf")]}</a>' for m in pdfs)
-        links += (" · " if links else "") + f'<a href="{name}.zh.md">Markdown 中文</a> · <a href="{name}.en.md">Markdown English</a>'
+        links = " · ".join(f'<a href="/kit/{m.name}">{label[m.name.split(".", 1)[1].removesuffix(".pdf")]}</a> '
+                           f'<small>{size(m.stat().st_size)}</small>' for m in pdfs)
+        links += ((" · " if links else "") + f'<a href="/kit/{name}.zh.md">Markdown 中文</a> · '
+                  f'<a href="/kit/{name}.en.md">Markdown English</a>')
         kind = spec.get("kind", ["", ""])
-        rows.append(f'<li id="{spec.get("anchor", name)}">{both(spec["title"])}<br><small>{both(kind)} · '
-                    f'{both(spec["for"], "span")}</small><br>{links}</li>')
+        a = spec.get("anchor", name)
+        rows.append(f'<li id="{a}"><h3>{both(spec["title"], "span")}</h3>{both(spec["for"])} · '
+                    f'<small>{both(kind, "span")}</small><br>{links}</li>')
+        toc.append((a, spec["title"], spec["for"], pdfs[0].stat().st_size if pdfs else 0))  # the first version listed
     for name, ex in extras().items():
         d = "/" + ex["dir"].removeprefix("web/public/")
-        files = "<br>".join(f'{html.escape(f[1])} <span lang="en" class="en">{html.escape(f[2])}</span>: '
-                            + " · ".join(f'<a href="{d}/{f[0]}.{x}">{x.upper()}</a>' for x in ex["formats"])
+        root = HERE.parents[2] / ex["dir"]
+        files = "<br>".join(f'{esc(f[1])} <span lang="en" dir="ltr" class="en">{esc(f[2])}</span>: '
+                            + " · ".join(f'<a href="{d}/{f[0]}.{x}">{x.upper()}</a>'
+                                         + (f' <small>{size((root / f"{f[0]}.{x}").stat().st_size)}</small>'
+                                            if (root / f"{f[0]}.{x}").exists() else "")
+                                         for x in ex["formats"])
                             for f in ex["files"])
+        total = sum((root / f"{f[0]}.pdf").stat().st_size for f in ex["files"] if (root / f"{f[0]}.pdf").exists())
         see = ex.get("see")
-        rows.append(f'<li id="{name}">{both(ex["title"])}<br><small>{both(ex["kind"])} · {both(ex["for"], "span")}</small>'
-                    f'<br>{files}' + (f'<br><a href="{see[0]}">{both(see[1:])}</a>' if see else "") + "</li>")
+        rows.append(f'<li id="{name}" class="big"><h3>{both(ex["title"], "span")}</h3>{both(ex["for"])} · '
+                    f'<small>{both(ex["kind"], "span")}</small><br>{files}'
+                    + (f'<br><a href="{see[0]}">{both(see[1:])}</a>' if see else "") + "</li>")
+        toc.append((name, ex["title"], ex["for"], total))
+    names = {n: sp["title"] for n, sp in books().items()}
+    changelog = ('<h2 id="changes">最近的修改 <span lang="en" dir="ltr" class="en">Recent changes</span></h2>'
+                 '<p><small>每行：版本 · 日期：内容有改动的手册。<span lang="en" dir="ltr" class="en">Each line: build · '
+                 'date: the papers whose contents changed.</span></small></p><ul class="log">'
+                 + "".join(f'<li><code>{esc(h)}</code> · {esc(d)}: '
+                           + ("全部 <span lang=\"en\" dir=\"ltr\" class=\"en\">all</span>" if ns == ["*"]
+                              else "，".join(both(names[n], "span") for n in ns) or "-") + "</li>"
+                           for h, d, ns in log) + "</ul>")
+    # Start with what shows we have done this before (a factory-readiness review, 2026-12-03): the defect card and the
+    # outgoing-inspection guide lead the contents and the list.
+    first = ["defect-card", "oqc"]
+    lead = lambda key: first.index(key) if key in first else len(first)
+    order = [books().get(n, {}).get("anchor", n) for n in first]
+    rows.sort(key=lambda r: lead(next((n for n, a in zip(first, order) if f'id="{a}"' in r), "")))
+    toc.sort(key=lambda r: lead(next((n for n, a in zip(first, order) if r[0] == a), "")))
+    manifest = manifest_html(toc, both, size)
+    zn = z.stat().st_size
+    zw = wait(zn)
     (out / "index.html").write_text(
         '<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
         "<title>工厂套件 · p'lisp factory kit</title><style>body{font:16px/1.6 system-ui,'Noto Sans SC','PingFang SC',"
         "'Microsoft YaHei',sans-serif;max-width:46rem;margin:2rem auto;padding:0 16px}"
-        "li{margin:0 0 1rem;scroll-margin-top:1rem}li:target{outline:2px solid #7b4fd0;outline-offset:6px}"
-        ".en{color:#555;font-weight:400}a{color:#7b4fd0}code{font-size:.95em}</style></head><body>"
-        '<h1>工厂套件 <span lang="en" class="en">The factory kit</span></h1>'
+        "li{margin:0 0 1rem;scroll-margin-top:1rem}li h3{font-size:1.05em;margin:0}li:target{outline:2px solid #7b4fd0;outline-offset:6px}"
+        ".en{color:#555;font-weight:400}a{color:#7b4fd0}code{font-size:.95em}"
+        "header,footer{font-size:.9em;color:#555}header{margin-bottom:1rem}footer{margin-top:2rem;border-top:1px solid #ddd;padding-top:.5rem}"
+        ".toc{border-collapse:collapse;width:100%;font-size:.9em;margin:1rem 0}.toc th,.toc td{border:1px solid #ddd;padding:.3rem .5rem;text-align:left;vertical-align:top}.toc .n{white-space:nowrap}"
+        ".log li{margin:0 0 .3rem}.ready dt{font-weight:700;margin-top:.6rem}.ready dd{margin:0 0 0 1rem}"
+        # Printing the page (the maintainer, 2026-12-03): no outline, each link's address printed after it, the large items on
+        # their own page, the manifest on the first page
+        "@media print{body{margin:0;max-width:none;font-size:11pt}li:target{outline:none}"
+        "a{color:#000;text-decoration:none}li a[href^='/']:after{content:' <https://playplisp.com' attr(href) '>';font-size:8pt;color:#555;word-break:break-all}"
+        ".toc a:after{content:''}li.big{break-before:page}li,tr{break-inside:avoid}.dl:after{content:' <https://playplisp.com/kit/plisp-factory-kit.zip>'}"
+        "header a:after,footer a:after{content:''}}</style></head><body>"
+        "<header><a href=\"/\">p'lisp</a></header>"
+        '<h1>工厂套件 <span lang="en" dir="ltr" class="en">The factory kit</span></h1>'
         "<p>随测试台一起送到工厂的全部文件，每次发布时从源文件生成。中英对照版或纯英文版。"
-        f'<a href="{z.name}"><b>下载全部（{z.stat().st_size // 1024} KB zip）</b></a> · '
-        '<a href="https://github.com/playplisp/plisp/tree/main/hw/factory/pack">源文件</a><br>'
-        f'版本 <code>{html.escape(rev)}</code>，与每本手册封面上的一致。</p>'
-        '<p lang="en" class="en">Every paper that arrives with the rigs, built from the sources at each deploy: Chinese with '
-        f'English, or English only. <a href="{z.name}">Download all ({z.stat().st_size // 1024} KB zip)</a> · '
-        f'build <code>{html.escape(rev)}</code>, the same line as on every book\'s cover.</p>'
-        f'<ul>{"".join(rows)}</ul></body></html>\n')
+        f'<a class="dl" href="/kit/{z.name}"><b>下载全部纸质资料：工厂套件 zip（{size(zn)}）</b></a>，按 2 Mbit/s 计{zw[0]}；'
+        '每个文件的大小写在链接旁。共有两个 zip，互不包含：这个是纸质资料（手册、卡片、标签和包装展开图，PDF 与 Markdown）；测试台的设计源文件（模型、电路板）是另一个 zip，在<a href="/how-to-clone#files">复刻指南</a>页。 · <a href="https://github.com/playplisp/plisp/tree/main/hw/factory/pack">源文件</a><br>'
+        f'版本 <code>{esc(rev_hash)}</code> · {esc(rev_date)}，与每本手册封面上的一致。</p>'
+        '<p lang="en" dir="ltr" class="en">Every paper that arrives with the rigs, built from the sources at each deploy: '
+        f'Chinese with English, or English only. <a href="/kit/{z.name}">Download every paper: the factory kit zip ({size(zn)})</a>, '
+        f'{zw[1]} at 2 Mbit/s; each file\'s size is beside its link. The rigs\' source files (models, boards) are a '
+        f'separate zip on <a href="/how-to-clone#files">How to Clone</a>; neither zip holds the other. Build <code>{esc(rev_hash)}</code> · {esc(rev_date)}, the same '
+        "line as on every book's cover.</p>"
+        f'<p>先看<a href="#{order[0]}">缺陷卡</a>和<a href="#{order[1]}">出货检验指导书</a>。'
+        f'<span lang="en" dir="ltr" class="en"> Start with the <a href="#{order[0]}">defect card</a> and the '
+        f'<a href="#{order[1]}">outgoing inspection guide</a>.</span></p>'
+        f'{readiness_html(esc)}{manifest}{changelog}<h2>文件 <span lang="en" dir="ltr" class="en">Files</span></h2><ul>{"".join(rows)}</ul>'
+        '<footer><a href="/">playplisp.com</a> · <a href="/privacy">隐私 Privacy</a> · <a href="/terms">条款 Terms</a><br>'
+        '本页使用 Cloudflare 网页分析统计访问量，不设 Cookie，详见隐私说明。'
+        '<span lang="en" dir="ltr" class="en">This page counts visits with Cloudflare Web Analytics, which sets no '
+        'cookies; see Privacy.</span></footer>'
+        "</body></html>\n")
     print(f"built {z.name}, {len(mds)} Markdown files and index.html")
 
 

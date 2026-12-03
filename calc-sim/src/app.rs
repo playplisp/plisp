@@ -24,6 +24,16 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+/// The longest device tick in [`App::sync_clock`]'s catch-up: half a 20 fps frame, so an app's
+/// frame is never more than this late (the device's own loop ticks faster still).
+const TICK_MS: u64 = FRAME_MS / 2;
+/// How much of a long step [`App::sync_clock`] replays tick by tick; older time goes in one step.
+const CATCH_UP_MS: u64 = 250;
+/// The repaint delay while something animates. The timer starts after this frame's work and the
+/// browser then waits for its next refresh, so asking for FRAME_MS gave a frame every 67 ms on a
+/// 60 Hz screen. One 60 Hz refresh less lands on the refresh 50 ms after this one.
+const REPAINT_MS: u64 = FRAME_MS - 17;
+
 /// Width of the face (screen bezel and keypad), in points. The panel's viewing window fills it
 /// less the bezel margins; its height follows from the panel's aspect (`PanelProfile::layout`).
 const FACE_W: f32 = 480.0;
@@ -1181,6 +1191,16 @@ impl CalcSimApp {
             let chunk = match self.embed_next_due() {
                 Some(at) if at > cur => (at - cur).min(left),
                 _ => left,
+            };
+            // The device's own loop ticks far more often than a frame, and an app gets at most
+            // one `[:frame]` a tick, so one tick for a whole browser frame made a 20 fps game run
+            // at the browser's frame rate: 15 fps (75% speed) when frames came every 67 ms. The
+            // last CATCH_UP_MS of the step goes in ticks at most TICK_MS apart, as on the device;
+            // anything older (a stalled tab) goes in one step, so a long stall replays nothing.
+            let chunk = if left > CATCH_UP_MS {
+                chunk.min(left - CATCH_UP_MS)
+            } else {
+                chunk.min(TICK_MS)
             };
             self.advance_clock(chunk);
             left -= chunk;
@@ -3330,7 +3350,7 @@ impl CalcSimApp {
         let animating = dev_animating || self.wheel_held() || self.fading;
         if flashing || self.c_held() || self.embed_live_held() || animating {
             ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(FRAME_MS));
+                .request_repaint_after(std::time::Duration::from_millis(REPAINT_MS));
         } else if self.battery.charging() {
             // The battery moves with the clock: wake in time to see the next percent / Full.
             let ms = if self.battery.fast() { FRAME_MS } else { 500 };
@@ -3355,7 +3375,7 @@ impl CalcSimApp {
             self.embed_push_out(out);
             if more {
                 ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(FRAME_MS));
+                    .request_repaint_after(std::time::Duration::from_millis(REPAINT_MS));
             }
         }
     }

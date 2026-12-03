@@ -41,13 +41,12 @@ that skipped one.
 1. Put each rig on a bench with a grounded ESD mat, the screen at eye height, with room for the trays on both sides.
 2. Plug the 20 W charger into the USB-C port at the back. The rig starts by itself in about {{rig boot_s}} s.
 3. Put an empty USB stick in the front port, under the screen on the right. It holds the logs.
-4. Check the spares drawer (front left): every pocket full, the refill bag in your cabinet (see "Spares and savers").
+4. Check the spares drawer (front left): every pocket full (see "Spares and savers").
 5. **Print the quick reference and laminate it. Mount one at each rig, at eye height beside the screen,** where the
    operator sees it without turning. Its QR code opens this manual.
-6. Put the sorting totes beside each rig: **green for OK, red for NG, yellow for doubt.** Use ESD totes in those
-   stock colours, and stick a label from the label sheet on each end (a starter set comes with the rigs; print more
-   from `labels.pdf` on A4 sticker paper or 100 × 150 mm labels). Put the slotted dividers in, so boards stand
-   apart.
+6. Put the sorting totes beside each rig: **green for OK, red for NG, yellow for doubt.** Use your own trays or bins,
+   and stick a label from the label sheet on each end (a starter set comes with the rigs; print more from `labels.pdf`
+   on A4 sticker paper or 100 × 150 mm labels). Keep boards apart, so none rubs on another.
 7. Run the start-of-shift checks (next section) and keep the checker board and the golden units in their marked box.
 8. Give each operator a numbered operator card. Keep the list of who holds which card. The rigs never record names.
 :::
@@ -116,13 +115,16 @@ checker board.
 The screen, speaker and cell are fitted. A bare run has no shell and no S3, so S2 also does the finish steps: the
 docking pads, the product firmware, shipping mode and the label. The screen shows 裸板 BARE at the top.
 
-1. Lay the unit face up in the open nest under the hood, its bottom edge against the arm's stop.
-2. Close the arm onto the bottom edge until the magnets hold it.
+1. Lay the unit face up in the open nest, its bottom edge against the arm's stop.
+2. Close the arm onto the bottom edge until its shoulder clicks shut.
 3. Plug in the rig's USB-C cable. The test begins and the unit's own screen lights.
 4. Follow the unit's screen and the yellow light:
    - **Keys:** press each of the 26 keys once, in any order. A wrong key does not fail the unit; it asks again.
    - **Wheels:** turn each wheel one full turn up, one full turn down, then press it.
    - **Qwiic:** plug the loopback cable into the left port, then the right port, when asked.
+   - **Screen and sound:** watch each pattern: it fills the whole glass, the right way up, with no dead line. Listen
+     to the sweep and the tone: clean, as loud as the golden unit, no rattle or buzz. Press **PASS** or **FAIL** on
+     the rig's screen.
 5. The rig writes the product firmware. **Do not touch the unit while the screen says 正在写入 Writing.**
 6. At the OTP step the screen asks you to **hold both guard buttons and press START**. Keep holding until the screen
    moves on. The rig checks the unit is seated, the arm is closed and the chip is the same one before it writes.
@@ -221,8 +223,8 @@ themselves. Each saver has a QR label, and the rig counts how many times it has 
 4. Put the old saver in the drawer's red slot. The line lead counts them at the end of the shift.
 
 **The drawer** has a shaped pocket for each spare, with a bright floor: an empty pocket shows at a glance. **When you
-take the last one of a kind,** tell the line lead. The line lead swaps in the rig's refill bag from the cabinet and
-orders a new bag at once, so the drawer always holds one more swap.
+take the last one of a kind,** tell the line lead. The line lead orders that spare at once, so the drawer always
+holds one more swap.
 
 **Pogo pins** (S1 and the S2 arm) are pulled and replaced by the line lead with the pin tool from the drawer, never by
 bending.
@@ -273,4 +275,17 @@ with a photo of the screen.
 | The rig does not see the USB stick | Take it out and put it back. Try the spare stick |
 | A unit gets hot during a test | Press STOP, unplug it with the wrist strap on, put it in the red tray, call the line lead |
 | Anything else | Press STOP, take a photo of the screen, call the line lead |
+:::
+
+::: {.text #rig-ship}
+## Shipping the rigs (customs)
+
+The rigs are ours, lent to the factory for the pilot and shipped back after it.
+
+1. Into China, the rigs may owe import duty and VAT unless they enter as a **temporary import** (an ATA carnet or a
+   bond) or as **consigned tooling** for the factory. Ask your customs broker before they ship.
+2. On arrival, check each rig's serial number and take dated photos. Ship them back with the same serials and photos.
+3. **Do not change or repair a rig before it ships back** without telling us: an unchanged rig is the easiest to bring
+   back without duty; a changed or repaired one can owe duty on the value added.
+4. This is general guidance; your broker's advice wins.
 :::

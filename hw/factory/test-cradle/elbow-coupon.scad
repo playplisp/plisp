@@ -51,7 +51,7 @@ module fore(h = hole, txt = undef) difference() {
 
 // The printed pin, as it prints: on its side (axis along x), the flats on the bed and on top. Hex head, a 6.0 mm shank
 // through both bars (12 mm), then two springy prongs with a 45-degree barb that clicks over the forearm's top.
-pin_len = hex_t + 2 * bar[2];
+pin_len = 2 * bar[2];   // the head sits in the upper bar's pocket, so the barb clicks over the forearm's top (was hex_t longer: 3 mm of play)
 module pin() {
   slot = 1.8; prong = 8; barb = 0.6;
   intersection() {

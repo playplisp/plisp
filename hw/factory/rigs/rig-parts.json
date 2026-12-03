@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "about": "The factory rigs' parts and cost, per station, in USD. One source: docs/design/factory-test.md §5, §10, §25 and the How to Clone page read this file. [E] = estimate, not a quote. low/high are per unit of the line. A bare run (no shell) has no S3: S2 does its finish steps (docking pins, product firmware, OTP, shipping mode, label), the maintainer 2026-11-30. S3 and its cradle (test-cradle.scad) come back for the first shelled run.",
- "base": "Each rig: a Raspberry Pi Compute Module 5 (eMMC, no SD card) on the official CM5 IO board, held on M2.5 standoffs in a printed case; one 20 W USB-C PD input (factory-test.md §25.2).",
+ "base": "Each rig: a Raspberry Pi Compute Module 5 (eMMC, no SD card) on the rig's own carrier board (MB) with its instrument board (IB), one fully fitted panel per rig (CADR-0263), held on M2.5 standoffs in a printed case; one 20 W USB-C PD input (factory-test.md §25.2, §31).",
  "filament": {
   "about": "Each station prints in its own colour, so a part on the bench says which rig it belongs to. The intent: the factory should find the rigs endearing (the maintainer, 2026-12-01); red and gold are lucky colours in China. Renders use the hex values: web/scripts/rigs3d.mjs copies them into rigs3d.bin. A bare run has no S3; its gold waits for the first shelled run.",
   "S1": {
@@ -36,12 +36,13 @@
      "src": "[E]"
     },
     {
-     "name": "CM5 IO board",
-     "zh": "CM5 IO 底板",
-     "spec": "Raspberry Pi CM5 IO Board",
+     "name": "Rig board panel (MB, IB, FL, FR, PA)",
+     "zh": "测试架电路板拼板（MB、IB、FL、FR、PA）",
+     "spec": "our own boards, 4 layers, assembled at the fab: parts about $44 a panel, plus loading fees and the boards (§31)",
+     "zh_spec": "自制电路板，4 层，由板厂组装：每块拼板元件约 44 美元，另加上料费与板费（§31）",
      "qty": 1,
-     "low": 20,
-     "high": 30,
+     "low": 100,
+     "high": 160,
      "src": "[E]"
     },
     {
@@ -51,16 +52,6 @@
      "qty": 1,
      "low": 40,
      "high": 55,
-     "src": "[E]"
-    },
-    {
-     "name": "Test head board (instruments, 9 V in, 5 V and test rails)",
-     "zh": "测试头板（仪器，9 V 输入，5 V 与测试电源轨）",
-     "spec": "hw/factory test head, assembled at the fab (§5.2)",
-     "zh_spec": "hw/factory 测试头，由板厂组装（§5.2）",
-     "qty": 1,
-     "low": 30,
-     "high": 50,
      "src": "[E]"
     },
     {
@@ -84,10 +75,10 @@
      "src": "[E]"
     },
     {
-     "name": "Dowels, springs, screws, magnets",
-     "zh": "定位销、弹簧、螺丝、磁铁",
-     "spec": "3.5 mm round and 2.3 mm diamond locating pins (§6)",
-     "zh_spec": "3.5 mm 圆销与 2.3 mm 菱形定位销（§6）",
+     "name": "Dowels, springs, screws",
+     "zh": "定位销、弹簧、螺丝",
+     "spec": "3.5 mm round and 2.3 mm diamond locating pins (§6); no magnets: fixtures align, gravity holds",
+     "zh_spec": "3.5 mm 圆销与 2.3 mm 菱形定位销（§6）；不用磁铁",
      "qty": 1,
      "low": 8,
      "high": 12,
@@ -96,8 +87,8 @@
     {
      "name": "Printed nest and case",
      "zh": "打印治具座与外壳",
-     "spec": "PETG and ESD PETG, FDM (§25.1)",
-     "zh_spec": "PETG 与防静电 PETG，FDM（§25.1）",
+     "spec": "PLA, FDM (§25.1); static is handled by the bench mat",
+     "zh_spec": "PLA，FDM（§25.1）；防静电靠工作台垫",
      "qty": 1,
      "low": 6,
      "high": 10,
@@ -129,6 +120,8 @@
    "id": "S2",
    "zh": "S2 开放产品与收尾（USB-C、底部触点针、程序、标签）",
    "en": "S2 open unit and finish (USB-C, docking pins, firmware, label)",
+   "note": "The operator judges the screen patterns and the speaker sweep by eye and ear, and presses PASS or FAIL. A hood with a USB camera and microphone (about $35 to $50 a rig) is a later option, above about 1,000 units or once returns show screen or speaker faults.",
+   "zh_note": "操作员用眼睛和耳朵判断屏幕图案和喇叭扫频，然后按 PASS 或 FAIL。带 USB 摄像头和麦克风的遮光罩（每台测试台约 35 至 50 美元）是以后的选项：产量超过约 1,000 台，或返修显示屏幕或喇叭故障时再加。",
    "lines": [
     {
      "name": "Compute Module 5, 4 GB RAM, 32 GB eMMC",
@@ -140,12 +133,13 @@
      "src": "[E]"
     },
     {
-     "name": "CM5 IO board",
-     "zh": "CM5 IO 底板",
-     "spec": "Raspberry Pi CM5 IO Board",
+     "name": "Rig board panel",
+     "zh": "测试架电路板拼板",
+     "spec": "the same panel as S1 (§31)",
+     "zh_spec": "与 S1 同一块拼板（§31）",
      "qty": 1,
-     "low": 20,
-     "high": 30,
+     "low": 100,
+     "high": 160,
      "src": "[E]"
     },
     {
@@ -158,61 +152,52 @@
      "src": "[E]"
     },
     {
-     "name": "Test head board",
-     "zh": "测试头板",
-     "spec": "the same board as S1 (§5.2)",
-     "zh_spec": "与 S1 同一块板（§5.2）",
+     "name": "USB-C OTG adapter and USB stick (host-mode check)",
+     "zh": "USB-C OTG 转接头与 U 盘（主机模式检查）",
+     "spec": "stock parts, any brand: the calc must find the stick as a host. Replaces the custom flip adapter board; side B of the port is not tested",
+     "zh_spec": "现成零件，任意品牌：计算器作为主机须识别 U 盘。取代定制翻转转接板；不测试接口的 B 面",
      "qty": 1,
-     "low": 30,
-     "high": 50,
+     "low": 4,
+     "high": 8,
      "src": "[E]"
     },
     {
-     "name": "Flip adapter and host-role tester",
-     "zh": "翻转转接器与主机角色测试器",
-     "spec": "§5.3; its plug is not chosen yet",
-     "zh_spec": "§5.3；插头尚未选定",
+     "name": "Printed funnel, nest and case",
+     "zh": "打印导入斗、治具座与外壳",
+     "spec": "PLA, FDM; the nest carries the docking-pin arm",
      "qty": 1,
-     "low": 20,
-     "high": 35,
-     "src": "[E]"
+     "low": 6,
+     "high": 10,
+     "src": "[E]",
+     "zh_spec": "PLA，FDM；治具座带对接针臂"
     },
     {
-     "name": "USB camera and USB microphone",
-     "zh": "USB 摄像头与 USB 麦克风",
-     "spec": "for the screen and sound checks",
-     "zh_spec": "用于屏幕与声音检查",
-     "qty": 1,
-     "low": 20,
-     "high": 30,
-     "src": "[E]"
-    },
-    {
-     "name": "Printed funnel, hood and case",
-     "zh": "打印导入斗、遮光罩与外壳",
-     "spec": "PETG, FDM; the nest carries the docking-pin arm",
+     "name": "Docking-pin arm: pogo pins, springs",
+     "zh": "底部触点压臂：弹簧针、弹簧",
+     "spec": "5 pins on the bottom edge's pads in a block glued into the arm's head, 2 springs (the S3 cradle's arm, §24, on S2's nest)",
      "qty": 1,
      "low": 6,
      "high": 10,
      "src": "[E]"
     },
     {
-     "name": "Docking-pin arm: pogo pins, springs, magnets",
-     "zh": "底部触点压臂：弹簧针、弹簧、磁铁",
-     "spec": "5 pins on the bottom edge's pads, 2 springs, two 8 × 3 mm magnets (the S3 cradle's arm, §24, on S2's nest)",
-     "qty": 1,
-     "low": 6,
-     "high": 10,
-     "src": "[E]"
-    },
-    {
-     "name": "Elbow bolt set for the arm (only if the bolted elbow is chosen)",
-     "zh": "压臂肘关节螺栓组（仅在选用螺栓肘关节时需要）",
-     "spec": "1 × M3 × 16 hex bolt (DIN 933, A2), 1 × M3 wing nut (DIN 315), 1 × M3 flat washer (DIN 125), 1 × M3 spring washer (DIN 127); any hardware shop. The printed-pin elbow needs none (fdm-joints.md §5)",
-     "zh_spec": "M3 × 16 外六角螺栓（DIN 933，A2）1 个，M3 蝶形螺母（DIN 315）1 个，M3 平垫圈（DIN 125）1 个，M3 弹簧垫圈（DIN 127）1 个；五金店均有。选用打印销肘关节时不需要（fdm-joints.md §5）",
+     "name": "Elbow bolt set for the arm",
+     "zh": "压臂肘关节螺栓组",
+     "spec": "1 × M3 × 16 hex bolt (DIN 933, A2), 1 × M3 wing nut (DIN 315), 1 × M3 flat washer (DIN 125), 1 × M3 spring washer (DIN 127); any hardware shop. The wing nut sets the elbow once (fdm-joints.md §5)",
+     "zh_spec": "M3 × 16 外六角螺栓（DIN 933，A2）1 个，M3 蝶形螺母（DIN 315）1 个，M3 平垫圈（DIN 125）1 个，M3 弹簧垫圈（DIN 127）1 个；五金店均有。蝶形螺母用于一次性调定肘关节（fdm-joints.md §5）",
      "qty": 1,
      "low": 0.5,
      "high": 1.5,
+     "src": "[E]"
+    },
+    {
+     "name": "Head locator bolt set",
+     "zh": "头部定位块螺栓组",
+     "spec": "1 × M3 × 16 hex bolt (DIN 933, A2, as the elbow's), 1 × M3 hex nut (DIN 934), 1 × M3 flat washer (DIN 125); any hardware shop. Holds the head's locator under the spine; loosen to re-set it",
+     "zh_spec": "M3 × 16 外六角螺栓（DIN 933，A2，与肘关节相同）1 个，M3 六角螺母（DIN 934）1 个，M3 平垫圈（DIN 125）1 个；五金店均有。把头部定位块固定在背板下面；松开即可重新调定",
+     "qty": 1,
+     "low": 0.2,
+     "high": 0.5,
      "src": "[E]"
     },
     {
@@ -287,8 +272,8 @@
     {
      "name": "Printed tray",
      "zh": "打印托盘",
-     "spec": "PETG, FDM",
-     "zh_spec": "PETG，FDM",
+     "spec": "PLA, FDM",
+     "zh_spec": "PLA，FDM",
      "qty": 1,
      "low": 3,
      "high": 5,
@@ -315,15 +300,6 @@
    "qty": 1,
    "low": 95,
    "high": 110,
-   "src": "[E]"
-  },
-  {
-   "name": "Spare CM5 IO board (also images the spare)",
-   "zh": "备用 CM5 IO 底板（也用于给备件烧录镜像）",
-   "spec": "CM5 IO Board",
-   "qty": 1,
-   "low": 20,
-   "high": 30,
    "src": "[E]"
   },
   {
@@ -394,6 +370,16 @@
    "src": "[E]"
   },
   {
+   "name": "Spare printed arm wear parts, per arm: 2 whole arms (upper arm, forearm, head), 4 head pins",
+   "zh": "压臂打印易损件备件，每个压臂：整臂 2 套（上臂、前臂、头部），头部销 4 个",
+   "spec": "Printed in the station's colour. The shoulder's snap braces are part of the upper arm, so a worn shoulder is a new upper arm (fdm-joints.md §4, §5)",
+   "zh_spec": "按工位颜色打印。肩部卡扣弹臂是上臂的一部分，所以肩部磨损时换上臂（fdm-joints.md §4、§5）",
+   "qty": 2,
+   "low": 1,
+   "high": 3,
+   "src": "[E]"
+  },
+  {
    "name": "Spare USB-C to C cables (the S2 savers)",
    "zh": "备用 USB-C 转 C 线（S2 的保护件）",
    "spec": "USB 2.0, 0.3 m",
@@ -401,16 +387,6 @@
    "qty": 4,
    "low": 2,
    "high": 4,
-   "src": "[E]"
-  },
-  {
-   "name": "Refill bags (bin two), one each for S1, S2 and the parts tester, sealed and labelled",
-   "zh": "补充备件袋（第二箱），S1、S2 和来料检测仪各一袋，密封并贴标签",
-   "spec": "the drawer's contents again; the savers and cables are counted in the lines above",
-   "zh_spec": "与抽屉内容相同；保护件和线已计入上面各行",
-   "qty": 3,
-   "low": 0.5,
-   "high": 1,
    "src": "[E]"
   },
   {
@@ -434,23 +410,13 @@
    "src": "[E]"
   },
   {
-   "name": "ESD tote bins, green, red and yellow labels, for the pilot",
-   "zh": "防静电周转箱，贴绿、红、黄标签，试产用",
-   "spec": "about 400 × 300 × 150 mm (factory-test.md §25.9)",
-   "zh_spec": "约 400 × 300 × 150 mm（factory-test.md §25.9）",
-   "qty": 12,
-   "low": 3,
-   "high": 8,
-   "src": "[E]"
-  },
-  {
-   "name": "Conductive corrugated slotted dividers, one set per bin",
-   "zh": "导电中空板插槽隔板，每箱一套",
-   "spec": "cut to about 15 mm board pitch, or a stock ESD PCB rack",
-   "zh_spec": "按约 15 mm 板间距开槽，或用现成的防静电 PCB 架",
-   "qty": 12,
-   "low": 2,
-   "high": 5,
+   "name": "Tote labels, green, red and yellow, for the pilot",
+   "zh": "周转箱标签，绿、红、黄，试产用",
+   "spec": "printed labels for the factory's own trays and bins (the labels book)",
+   "zh_spec": "贴在工厂自有托盘和周转箱上的打印标签（标签手册）",
+   "qty": 1,
+   "low": 1,
+   "high": 2,
    "src": "[E]"
   }
  ]
