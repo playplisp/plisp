@@ -52,7 +52,7 @@ back. Slide the drawer in until it stops.
 | The computer | Open the base and swap the whole computer for the spare one we send, already loaded | Check the station's name on the screen; prove the station |
 | The charger | Any 20 W USB-C charger that gives 9 V | — |
 
-**The station's name (S1, S2 or the parts tester)** is read from a file named `role` on the USB stick in the front
+**The station's name (S1 or S2)** is read from a file named `role` on the USB stick in the front
 port. After swapping the computer, check the screen shows the right name. If it shows **no role**, the stick is
 missing its `role` file: put back that station's own stick.
 :::

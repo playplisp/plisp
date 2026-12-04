@@ -37,7 +37,7 @@ The line lead ticks each line when the kit arrives, before setting up any rig. A
 with a photo of the open box. The golden units, the known-bad units and the limit-sample box come separately, by
 courier. The product's own parts (cells, screens, speakers and the BOM lines named in the assembly steps) come with
 the parts order, not in this box. The packaging comes with its own order, before the run: the shipping boxes with
-their cradle inserts, what goes in each box (sticker, keycap sheet, card), the safety card and the label stock for
+their cradle inserts, what goes in each box's sleeve (the safety card, the keycap sheet, two stickers and the thank-you card) and the label stock for
 the box labels. Check them against the packing order on the box insert before the first unit.
 
 {{kit}}

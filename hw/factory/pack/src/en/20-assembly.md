@@ -26,10 +26,12 @@ numbers do not move, so that the shelled run's sheets match.
 ## H2 · Screen
 
 1. Gloves or finger cots on. Hold the panel by the glass edges only. Never touch the film or the cable's bonded ledge.
-2. Open the latch of the screen's FPC connector (J2, on the front, under the screen).
-3. Put the cable in, **contacts down**, fully home, and close the latch.
-4. Bend the cable only between 0.8 mm and 6.0 mm from the glass, and never toward the front.
-5. Peel the adhesive frame's liner and lay the panel on the white outline on the board. Press the frame, not the glass.
+2. Test it at the parts tester first: its cable tail in the clamp, contacts down, the clamp fully shut. The tester
+   draws white, black and a checker. Any line or dot stuck dark or light: red tag, red tote.
+3. Open the latch of the screen's FPC connector (J2, on the front, under the screen).
+4. Put the cable in, **contacts down**, fully home, and close the latch.
+5. Bend the cable only between 0.8 mm and 6.0 mm from the glass, and never toward the front.
+6. Peel the adhesive frame's liner and lay the panel on the white outline on the board. Press the frame, not the glass.
 
 **Check:** the panel sits square in its outline, with no gap over 0.3 mm at any edge. The latch is closed, and the
 peel-off protector, if there is one, is still on.
@@ -38,9 +40,11 @@ peel-off protector, if there is one, is still on.
 ::: {.step #h3-plug scene=h3-plug}
 ## H3 · Speaker, 1 of 2: plug first
 
-1. Turn the board face down on the grounded ESD mat.
-2. Hold the speaker on its edge beside its marks, cone away from you, liner still on.
-3. Push the lead's plug into its SH socket (circled) until it clicks. Do this **before** the speaker goes down: once it
+1. Test the speaker at the parts tester first: plug it into the tester's SH socket and listen for the short tone. No
+   tone, or a rattle: red tag, red tote. Unplug it.
+2. Turn the board face down on the grounded ESD mat.
+3. Hold the speaker on its edge beside its marks, cone away from you, liner still on.
+4. Push the lead's plug into its SH socket (circled) until it clicks. Do this **before** the speaker goes down: once it
    is down there is no room for a finger at the plug.
 
 **Check:** the plug is fully home, with no gap.

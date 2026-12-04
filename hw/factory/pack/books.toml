@@ -12,7 +12,7 @@ files = ["00-about.md", "10-handling.md", "20-assembly.md", "30-cosmetic.md", "4
 title = ["装配工作指导书", "Assembler's book"]
 for = ["装配员", "Assembly operators"]
 kind = ["装订成册，放在装配台", "Bound bench book for the assembly bench"]
-files = ["10-handling.md", "20-assembly.md", "30-cosmetic.md"]
+files = ["10-handling.md", "20-assembly.md", "00-about.md#look", "30-cosmetic.md"]
 
 [book.inspector]
 title = ["检验员手册", "Inspector's book"]
@@ -30,13 +30,13 @@ files = ["20-assembly.md"]
 title = ["外观标准", "Cosmetic standard"]
 for = ["装配员与检验员", "Assemblers and inspectors"]
 kind = ["单章散页：张贴或覆膜放在工位", "Loose chapter: pin up or laminate at the station (also inside both bench books)"]
-files = ["30-cosmetic.md"]
+files = ["00-about.md#look", "30-cosmetic.md"]
 
 [book.oqc]
 title = ["出货检验（OQC）指导书", "Outgoing inspection (OQC) guide"]
 for = ["检验员", "Inspectors"]
 kind = ["单章散页：张贴或覆膜放在检验台", "Loose chapter: pin up or laminate at the inspection bench (also inside the inspector's book)"]
-files = ["40-oqc.md"]
+files = ["00-about.md#look", "40-oqc.md"]
 
 [book.rig]
 title = ["测试台（一）：使用", "Test stations 1: Use"]
@@ -58,14 +58,14 @@ for = ["要自己制作测试台的工厂、学校或个人", "A factory, school
 kind = ["装订成册", "Bound book"]
 files = ["52-rig-build.md"]
 
-# One sheet each side, laminated, one at each rig (the rig manual's setup, step 5). Its QR opens the kit's page.
+# One sheet each side, laminated, one at each rig (the rig manual's setup, step 5). Its QR opens the rig manual on the kit page.
 [book.quickref]
 title = ["测试台速查卡", "Rig quick reference"]
 for = ["操作员", "Operators"]
 kind = ["单页，双面覆膜，每台测试台一张", "Single sheet, both sides, laminated: one at each rig"]
 files = ["55-quick-ref.md"]
 layout = "sheet"
-qr = "https://playplisp.com/how-to-clone#kit"
+qr = "https://playplisp.com/kit/#rig"
 
 # The tote labels, already in both languages: one label per page, for A4 sticker paper and a 100 x 150 mm label printer.
 [book.labels]
@@ -142,7 +142,7 @@ title = ["包装：盒子、内托、外套和卡片", "Packing: the box, its cr
 kind = ["平面展开图，1:1 毫米：实线切割，虚线折叠", "Flat drawings, 1:1 in mm: solid lines cut, dashed lines fold"]
 for = ["包装员与组长", "Packers and the line lead"]
 dir = "web/public/pack/kit"
-files = [["box", "盒子", "The box"], ["cradle-base", "内托底板", "Cradle base"], ["cradle-frame", "内托框架", "Cradle frame"],
+files = [["box", "盒子", "The box"], ["cradle-riser", "底垫", "Floor riser"], ["cradle-base", "内托底板", "Cradle base"], ["cradle-frame", "内托框架", "Cradle frame"],
          ["cradle-top", "内托顶板", "Cradle top"], ["sleeve", "外套", "Sleeve"], ["card", "{clone} 卡片", "{clone} card"]]
 formats = ["pdf", "svg", "dxf", "eps"]
 see = ["/how-to-clone#packing", "看它折起来，以及装盒顺序", "See it fold, and the packing order"]

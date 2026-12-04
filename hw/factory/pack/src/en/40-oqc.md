@@ -22,7 +22,7 @@ ANSI/ASQ Z1.4, general level II, code letter F).
 |---|---|---|
 | Critical | Safety or function: a swollen cell, a dead unit, a missing or wrong label | 0 |
 | Major | Any **Defect** picture in the cosmetic standard | 0 |
-| Minor | A **Defect** that only shows on the back, under the cell or the speaker | at most 1 |
+| Minor | A zone B or C **Defect** (the board's sides, its USB-C end, its bottom edge), or one hidden under the cell or the speaker | at most 1 |
 
 **If the sample fails, the whole lot gets a 100% look again**, with the failed criterion first. Then a new sample of
 20 is drawn.

@@ -24,9 +24,9 @@ title: 速查卡
 | **重试 Retry** | 重新放好，再测一次。第二次不良：不良品 Reseat, run again; second fail: NG |
 | **重新开始 Again** | 测试台问题：处理后按 START。不判不良 Station fault: fix, press START; never NG |
 | **不良品 NG** | 夹红色标签，放红色周转箱 Red tag, red tote |
-| **呼叫组长 Call** | 停下，呼叫组长 Stop, call the line lead |
+| **呼叫组长 Call** | 停下，不再放入产品，呼叫组长 Stop, put nothing in, call the line lead |
 
-**连续三台同一代码：呼叫组长。** Same code three in a row: call. 开始按钮不亮：看屏幕 START dark: read the screen。
+**连续三台同一代码：呼叫组长。** Same code three in a row: call. 开始按钮不亮：看屏幕 START dark: read the screen。停止：结束测试，该产品算作未测试 STOP: ends the test, the unit counts as not tested。
 :::
 
 ::: {.text #qr-codes}

@@ -105,6 +105,11 @@ module web_2d() offset(r = 0.15) offset(r = -0.15) difference() {
 module bumps() for (r = [0:3], c = [0:3]) let (p = [(kx(1, c) + kx(1, c + 1)) / 2, gy[r]]) if (r != 1 && !(r == 3 && (c == 0 || c == 3))) translate([p[0], p[1], w0]) cylinder(d = bump_d, h = z_in - bump_gap - w0);   // from the web's underside: a bump past a bar's edge would hang
 module web() { each_key() pcap($r, $c); translate([0, 0, w0]) linear_extrude(web_t) web_2d(); bumps(); }
 assert(min([for (r = [0:4]) kw(r)]) > 0, "sizes from calc.scad");
+// The accepted printed fit (CADR-0279, the maintainer's v5 print, 2026-12-03: "fit together perfectly and easily, and the web is
+// strong"). Change one of these only with a new print and a CADR that supersedes 0279. fdm_fit stays free: the Library prints at
+// 0.05, and another printer may need its own (fit-coupon.scad).
+assert(cap_less == 0.45 && web_t == 1.0 && inset == 0.9 && bump_gap == 0.35 && cap_gap == 0.2 && fdm_lead == 0.2,
+    "the printed keypad's fit is locked by CADR-0279");
 out = "web";    // "web" | checks: "x_top", "x_press" (web pressed against the top shell and the screen's cable), each must be empty
 if (out == "web") translate([0, 0, -w0]) web();
 if (out == "x_top") intersection() { top_shell(); web(); }

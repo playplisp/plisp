@@ -9,12 +9,12 @@ This manual is for the operators who run the test rigs and for the line lead who
 working. It covers every rig, every light and button, every error code, the logs, and the parts that wear out. The
 laminated quick reference at each rig has the parts you need every hour. This manual has the rest.
 
-There are two rigs and one tester on a bare run (a run with no shell). Every unit passes through them in this order:
+A bare run (a run with no shell) uses two rigs, S1 and S2, and the parts tester. S3 joins them later, for the first run with a shell. Every unit passes through them in this order:
 
 | Rig | Tests | About |
 |---|---|---|
 | **S1** bed of nails | the bare board, before anything is fitted: power, chip, memory, clock, USB, charger, sound, keys | 45 s |
-| **S2** open unit and finish | the board with its screen, speaker and cell: USB-C both ways, screen, every key, both wheels, the speaker, the Qwiic ports, the docking pads on the bottom edge; then it writes the product firmware, turns the unit off for shipping and prints the label | 145 s |
+| **S2** open unit and finish | the board with its screen, speaker and cell: USB-C (one side: the other side is not tested), screen, every key, both wheels, the speaker, the Qwiic ports, the docking pads on the bottom edge; then it writes the product firmware, turns the unit off for shipping and prints the label | 145 s |
 | **Parts tester** | each screen, speaker and cell before it is fitted, and a sample of each new lot | 3 to 10 s a part |
 
 A unit goes to the next rig only with a PASS from the one before. The rigs check this from the log and refuse a unit
@@ -43,10 +43,10 @@ that skipped one.
 3. Put an empty USB stick in the front port, under the screen on the right. It holds the logs.
 4. Check the spares drawer (front left): every pocket full (see "Spares and savers").
 5. **Print the quick reference and laminate it. Mount one at each rig, at eye height beside the screen,** where the
-   operator sees it without turning. Its QR code opens this manual.
+   operator sees it without turning. Its QR code opens this manual on the kit page (playplisp.com/kit).
 6. Put the sorting totes beside each rig: **green for OK, red for NG, yellow for doubt.** Use your own trays or bins,
-   and stick a label from the label sheet on each end (a starter set comes with the rigs; print more from `labels.pdf`
-   on A4 sticker paper or 100 × 150 mm labels). Keep boards apart, so none rubs on another.
+   and stick a label from the label sheet on each end (a starter set comes with the rigs; print more from the kit page: **Tote labels (A4)**
+   on A4 sticker paper, or **Tote labels 100 × 150** on a 100 × 150 mm label printer). Keep boards apart, so none rubs on another.
 7. Run the start-of-shift checks (next section) and keep the checker board and the golden units in their marked box.
 8. Give each operator a numbered operator card. Keep the list of who holds which card. The rigs never record names.
 :::
@@ -57,7 +57,7 @@ that skipped one.
 **The screen** shows, in Chinese first: what to put in and how, the current step, and the result with its code and
 the one action to take.
 
-**The lights** (left of the screen) say the same without reading:
+**The lights** (three light pipes, left of the screen) say the same without reading:
 
 | Light | Means | Sound |
 |---|---|---|
@@ -70,14 +70,14 @@ the one action to take.
 
 **The buttons** (right of the screen):
 
-- **START** lights only when the rig is ready. Press it to begin. At S2, plugging the unit in also begins.
+- **START** lights only when the rig is ready. Press it to begin. At S2, seating the unit and shutting the arm also begins.
 - **STOP** ends the test at once, turns the unit off and opens the lid. The unit counts as not tested: run it again.
 - **重试 Retry** and **呼叫组长 Call** are on the screen, beside the result. **中文/EN** switches the screen's language.
-- **The two guard buttons** (S2 only, one on each side of the nest) are for the OTP step: the screen asks you to hold
-  both and press START.
+- **The fuse step** (S2 only): before the rig writes the chip's one-time fuse bits (OTP), the screen asks you to hold
+  **START and STOP together for 2 s**. STOP pressed alone still stops the test.
 
 **The ports:** USB stick port, front right (logs). USB-C device port beside it (the line lead's laptop sees the rig as
-a USB drive). 20 W power at the back. A mute switch on the light tower turns the sounds off.
+a USB drive). 20 W power at the back.
 :::
 
 ::: {.text #rig-shift}
@@ -115,21 +115,21 @@ checker board.
 The screen, speaker and cell are fitted. A bare run has no shell and no S3, so S2 also does the finish steps: the
 docking pads, the product firmware, shipping mode and the label. The screen shows 裸板 BARE at the top.
 
-1. Lay the unit face up in the open nest, its bottom edge against the arm's stop.
-2. Close the arm onto the bottom edge until its shoulder clicks shut.
-3. Plug in the rig's USB-C cable. The test begins and the unit's own screen lights.
-4. Follow the unit's screen and the yellow light:
+1. Hold the unit by its edges, face toward you, USB-C end down. Slide it down the nest's funnel onto the rig's USB-C
+   plug until it stands on the stop. The unit's own screen lights.
+2. Swing the arm down onto the bottom edge until its shoulder clicks shut. The test begins.
+3. Follow the unit's screen and the yellow light:
    - **Keys:** press each of the 26 keys once, in any order. A wrong key does not fail the unit; it asks again.
    - **Wheels:** turn each wheel one full turn up, one full turn down, then press it.
    - **Qwiic:** plug the loopback cable into the left port, then the right port, when asked.
    - **Screen and sound:** watch each pattern: it fills the whole glass, the right way up, with no dead line. Listen
      to the sweep and the tone: clean, as loud as the golden unit, no rattle or buzz. Press **PASS** or **FAIL** on
      the rig's screen.
-5. The rig writes the product firmware. **Do not touch the unit while the screen says 正在写入 Writing.**
-6. At the OTP step the screen asks you to **hold both guard buttons and press START**. Keep holding until the screen
-   moves on. The rig checks the unit is seated, the arm is closed and the chip is the same one before it writes.
-7. The unit turns itself off. Tap C once: its screen starts. Hold C: off again.
-8. Green: lift the arm, unplug, stick on the label that the rig printed, the green tray. Red: tag, and the screen's
+4. The rig writes the product firmware. **Do not touch the unit while the screen says 正在写入 Writing.**
+5. At the fuse step the screen asks you to **hold START and STOP together**. Keep holding until the screen moves on
+   (about 2 s). The rig checks the unit is seated, the arm is closed and the chip is the same one before it writes.
+6. The unit turns itself off. Tap C once: its screen starts. Hold C: off again.
+7. Green: lift the arm, lift the unit off the plug, stick on the label that the rig printed, the green tray. Red: tag, and the screen's
    action.
 :::
 
@@ -286,6 +286,6 @@ The rigs are ours, lent to the factory for the pilot and shipped back after it.
    bond) or as **consigned tooling** for the factory. Ask your customs broker before they ship.
 2. On arrival, check each rig's serial number and take dated photos. Ship them back with the same serials and photos.
 3. **Do not change or repair a rig before it ships back** without telling us: an unchanged rig is the easiest to bring
-   back without duty; a changed or repaired one can owe duty on the value added.
+   back into the US without duty; a changed or repaired one can owe duty on the value added.
 4. This is general guidance; your broker's advice wins.
 :::

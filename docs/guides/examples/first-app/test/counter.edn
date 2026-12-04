@@ -1,5 +1,6 @@
 {:app my.counter/counter,
  :paths ["docs/guides/examples/first-app/src"],
+ :cx {:screen {:w 200, :h 120, :depth 1, :layout :large}},
  :steps
  [{:init {},
    :expect
@@ -8,8 +9,8 @@
     :subs {},
     :view
     [[:clear]
-     [:text 64 20 "0" {:align :center}]
-     [:text 64 55 "click: back to 0" {:align :center, :font :small}]]}}
+     [:text 100 40 "0" {:align :center}]
+     [:text 100 111 "click: back to 0" {:align :center, :font :small}]]}}
   {:event [:wheel/turn 3],
    :expect
    {:model {:n 3},
@@ -19,8 +20,8 @@
     :subs {},
     :view
     [[:clear]
-     [:text 64 20 "3" {:align :center}]
-     [:text 64 55 "click: back to 0" {:align :center, :font :small}]]}}
+     [:text 100 40 "3" {:align :center}]
+     [:text 100 111 "click: back to 0" {:align :center, :font :small}]]}}
   {:event [:key :k/sub],
    :expect
    {:model {:n 2},
@@ -30,8 +31,8 @@
     :subs {},
     :view
     [[:clear]
-     [:text 64 20 "2" {:align :center}]
-     [:text 64 55 "click: back to 0" {:align :center, :font :small}]]}}
+     [:text 100 40 "2" {:align :center}]
+     [:text 100 111 "click: back to 0" {:align :center, :font :small}]]}}
   {:event [:wheel/click],
    :expect
    {:model {:n 0},
@@ -39,9 +40,5 @@
     :subs {},
     :view
     [[:clear]
-     [:text 64 20 "0" {:align :center}]
-     [:text
-      64
-      55
-      "click: back to 0"
-      {:align :center, :font :small}]]}}]}
+     [:text 100 40 "0" {:align :center}]
+     [:text 100 111 "click: back to 0" {:align :center, :font :small}]]}}]}

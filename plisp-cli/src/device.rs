@@ -640,7 +640,7 @@ mod tests {
             .join("../docs/guides/examples/first-app/src/my/counter.clj");
         assert_eq!(
             hash_of(&package(&f).unwrap()),
-            "sha256-296eee647150bb6322f8e9827d0e1c687e0b9855af1fdeb3f2318e9b2439a1c4"
+            "sha256-6e96ea36310cc0363c6a58285a3357ec224398b05dbb75b64f3bda2d357b9e83"
         );
     }
 }

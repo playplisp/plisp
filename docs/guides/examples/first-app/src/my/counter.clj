@@ -29,15 +29,17 @@
     [m []]))
 
 (defn draw
-  "What the screen shows, as a list of drawing steps."
+  "What the screen shows, as a list of drawing steps. `screen` says how big the screen is."
   [m screen]
-  [[:clear]
-   [:text 64 20 (str (:n m)) {:align :center}]
-   [:text 64 55 "click: back to 0" {:align :center :font :small}]])
+  (let [mid (quot (:w screen) 2)
+        h   (:h screen)]
+    [[:clear]
+     [:text mid (quot h 3) (str (:n m)) {:align :center}]
+     [:text mid (- h 9) "click: back to 0" {:align :center :font :small}]]))
 
 (defapp counter
   {:id :my/counter :name "Counter" :version 1
-   :input #{:raw} :uses #{:sound}}
+   :input #{:raw} :uses #{:sound} :screen :stretch}
   :init   init
   :update step
   :view   draw)

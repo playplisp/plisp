@@ -41,7 +41,7 @@ says so.
 $ plisp device apps
 NAME      ID           SIZE
 Cave Run  me/cave-run  24.3 KB
-Counter   my/counter   1.2 KB
+Counter   my/counter   1.4 KB
 ```
 
 `plisp device list` shows the devices the command can reach.

@@ -9,7 +9,7 @@ Every station is open: the printed parts, the parts list, the software and this 
 partner factory, a school or anyone can build their own stations from them. The sources are linked from
 playplisp.com/how-to-clone.
 
-A set is one S1, one S2 and the parts tester. Build and prove one set before you build more.
+A set is one S1, one S2 and the parts tester (S3 joins later, for runs with a shell). Build and prove one set before you build more.
 :::
 
 ::: {.text #rb-parts}
@@ -23,10 +23,12 @@ Everything a set needs, from the same list as our own kit. [E] marks a price we 
 ::: {.text #rb-print}
 ## Printing the parts
 
-- **Printer:** any printer with a bed of at least 250 × 210 mm. Every part prints with no supports.
-- **Material:** PLA for every part. PETG works too.
+- **Printer:** any printer with a bed of at least 250 × 210 mm. Rig parts print with organic supports where a part needs
+  them; the print files (3MF) already have them set. (The calculator's own printed parts differ: they print with no
+  supports.)
+- **Material:** PLA for every part.
 - **Colours:** each station in its own colour, so a part on the bench says where it belongs: **S1 black, S2 muted scarlet, S3
-  sparkly gold.**
+  (later, for runs with a shell) sparkly gold.**
 - **Print the fit test pieces first** (the joint, the arm's snap, the USB-C holder). If a fit is tight or loose,
   change the printer's settings before you print the large parts.
 - **Brass inserts:** press each M3 and M2.5 insert in with a soldering iron, straight, flush with the surface.
@@ -56,7 +58,8 @@ Everything a set needs, from the same list as our own kit. [E] marks a price we 
 
 1. Download the station image (the rig image release) from the source page.
 2. Write it to the computer's built-in memory over its USB-C port, with the computer maker's free tool.
-3. On an empty USB stick, make a text file named `role` holding one word: `S1`, `S2` or `PT`. Put the stick in the
+3. On an empty USB stick, make a text file named `role` holding one word: `S1` or `S2` (`S3` later, for runs
+   with a shell). The parts tester needs no stick: it is a small board on USB to S2. Put the stick in the
    station's front port. The station reads its name from it and never guesses.
 :::
 

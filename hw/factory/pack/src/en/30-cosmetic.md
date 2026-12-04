@@ -6,7 +6,8 @@ title: Cosmetic standard
 ## Zones on the first run
 
 There is no shell, so the owner sees the whole board. **Zone A covers the front and the back of the board, the
-screen, the keys and the wheels.** The limits below are zone A's. Measure a defect with the defect card only after
+screen, the keys and the wheels.** **Zone B is the board's two sides and its USB-C end, with the port**, which the owner
+sees only side-on. **Zone C is the bottom edge with the docking pads.** Each limit below names its zone; most are zone A's. Measure a defect with the defect card only after
 you have seen it at 30 cm.
 :::
 
@@ -190,8 +191,8 @@ the unit in the doubt tray.
 ## Ink: smudges and extra ink
 
 ::: {.limit}
-No smudge or extra ink you can see at 30 cm. Measure with the card: a mark smaller than its 0.1 mm dot does not count;
-at most 1 such mark per face.
+No smudge or extra ink you can see at 30 cm. Measure with the card: a mark smaller than its 0.1 mm dot is allowed, at most 1
+on each face. A bigger mark, or a second small one on the same face, is a reject.
 :::
 
 ::: {.target scene=ink-target}

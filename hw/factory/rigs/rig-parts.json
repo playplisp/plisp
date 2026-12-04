@@ -113,6 +113,16 @@
      "low": 4,
      "high": 6,
      "src": "[E]"
+    },
+    {
+     "name": "Barcode scanner and label printer",
+     "zh": "条码扫描枪与标签打印机",
+     "spec": "USB",
+     "zh_spec": "USB",
+     "qty": 1,
+     "low": 60,
+     "high": 90,
+     "src": "[E]"
     }
    ]
   },
