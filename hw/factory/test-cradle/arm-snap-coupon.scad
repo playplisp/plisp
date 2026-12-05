@@ -103,3 +103,57 @@ if (part == "v3") { frame(true); for (k = [0:2]) translate([-34 + 34 * k, 48, 0]
 if (part == "fit3") { color("#A63A32") frame(true); color("#1D1D20") translate([0, wall[1] / 2 - bump_y, axis_z - H / 2]) arm(preload, 0.6); }
 if (part == "all") { frame(); translate([0, 50, 0]) arm(); }
 if (part == "fit") { color("#A63A32") frame(); color("#1D1D20") translate([0, wall[1] / 2 - bump_y, axis_z - H / 2]) arm(); } // a look only
+
+// v4 (the maintainer, 2026-12-04, v3 printed: "0.8 doesn't fit at all, the small bumps force it out. 0.4 scrapes a lot, 0.6
+// does have the snap, but it is quite weak"; "The test when in the big holes has no reason to go to the small holes").
+// v3 put the catch on the same brace as the pivot bump, so a catch riding on the wall bent the brace in and pulled the
+// pivot out of its detent: the two fought. v4 moves the catch to the arm's free end, on its own spring, far from the
+// pivot. The braces and their bumps are v2's (preload 0.65) with no catch bump.
+//   arm   - a fork of two fingers off the handle's end. They bend sideways, in the arm's print plane (along the layers).
+//   frame - a tongue off v2's frame, under the fork, with a post. The post's head is a wedge: a 60 degree ramp on top
+//           spreads the fingers as the arm swings shut; they snap in under its 45 degree underside, which holds the arm
+//           shut against the pins' push and lets go to a firm thumb lift.
+// Three frames, heads reaching 0.8, 1.1 and 1.4 mm past the fingers' inner faces ("L0.8" lightest, "L1.4" firmest),
+// one arm. The post meets the fingers 20.5 mm from their root: spreading them 1.4 mm bends them about 0.9%, under
+// PLA's 2.5%. Estimated hold: about 7, 10 and 13 N; the pins push 2.5 to 5 N [E]. Both print with no support: the arm flat, the frame walls up.
+finger = [1.8, 24];          // a finger: width (it bends this way), length off the handle's end
+fork_g = 5.0;                // the gap between the fingers at rest
+post = [fork_g - 0.3, 3];    // the post's neck: across (x), along (y); short and at the tips, so the fingers bend over their length
+l_d = 1.1;                   // part = "v4_frame": the head's overhang past the fingers, each side
+v4 = [0.8, 1.1, 1.4];
+shift = wall[1] / 2 - bump_y;              // the arm's y in the frame's coordinates, shut (as in "fit")
+arm_top = axis_z + H / 2;                  // the arm's top face when shut, in the frame's z
+tip_y = shift - 18 - finger[1];            // the fingers' tips, frame y
+post_y = tip_y + 0.5;                      // the post's near face, frame y
+tongue = [14, base_t];                     // the tongue: width, thickness
+
+module v4_arm() {
+  union() {
+    arm(preload, 0);
+    for (s = [-1, 1]) translate([s < 0 ? -fork_g / 2 - finger[0] : fork_g / 2, -18 - finger[1], 0])
+      hull() { translate([0, 1, 0]) cube([finger[0], finger[1] - 1 + 0.01, H]); translate([finger[0] / 2, 1, 0]) cylinder(d = finger[0], h = H); }
+  }
+}
+
+module v4_head(d) {   // the post's head over the fork, from the neck's top (z = arm_top): a wedge across x
+  lo = post[0] / 2; w0 = fork_g / 2; rise = d * 1.05; ramp = (w0 + d - 0.6) * tan(60);   // the top really at 60 degrees
+  translate([0, post_y + post[1], 0]) rotate([90, 0, 0]) linear_extrude(post[1])
+    polygon([[-lo, arm_top], [lo, arm_top], [w0, arm_top], [w0 + d, arm_top + rise], [0.6, arm_top + rise + ramp],
+             [-0.6, arm_top + rise + ramp], [-w0 - d, arm_top + rise], [-w0, arm_top]]);
+}
+
+module v4_frame(d = l_d) difference() {
+  union() {
+    frame();
+    translate([-tongue[0] / 2, post_y - 3, 0]) cube([tongue[0], -post_y + 3 + 0.01, tongue[1]]);
+    translate([-post[0] / 2, post_y, 0]) cube([post[0], post[1], arm_top + 0.01]);
+    v4_head(d);
+  }
+  translate([0, post_y + post[1] + 4, base_t - 0.6]) linear_extrude(1)
+    text(str("L", d), size = 3.5, halign = "center", font = "Liberation Sans:style=Bold");
+}
+
+if (part == "v4_arm") v4_arm();
+if (part == "v4_frame") v4_frame(l_d);
+if (part == "v4") { for (k = [0:2]) translate([-36 + 36 * k, 0, 0]) v4_frame(v4[k]); translate([0, 62, 0]) v4_arm(); }
+if (part == "fit4") { color("#A63A32") v4_frame(0.8); color("#1D1D20") translate([0, shift, axis_z - H / 2]) v4_arm(); }
