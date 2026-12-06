@@ -1,0 +1,17 @@
+;; SAO ID EEPROM: the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-BUS.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :sao-eeprom
+ :name     "SAO ID EEPROM"
+ :ports    #{:sao}
+ :addr     0x50
+ :alt-addr []
+ :licence  {:hardware {:name "Apache-2.0" :url "https://github.com/ANDnXOR/sao-reference-designs" :note "AND!XOR's 3-byte header"}
+            :firmware {:name "none needed" :note "badge.team LIFE descriptor format: https://badge.team/docs/standards/sao/binary_descriptor/"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :we-model :chip}
+ :kind     :registers
+ :notes    "AT24C32-style: 2-byte address, then data; holds a badge.team LIFE descriptor naming our part ids (sim-parts.md §3). Every SAO we model carries one, so only one SAO at a time"
+ :inputs   []
+ :view     {:card :readout}
+ :tests    []}

@@ -1,0 +1,18 @@
+;; Rotary encoder (seesaw): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-DISP.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :seesaw-encoder
+ :name     "Rotary encoder (seesaw)"
+ :ports    #{:qwiic}
+ :addr     0x36
+ :alt-addr [0x37 0x38 0x39 0x3A 0x3B 0x3C 0x3D]
+ :licence  {:hardware {:name "CC-BY-SA" :product "https://www.adafruit.com/product/4991" :note "Adafruit board files"}
+            :firmware {:name "MIT" :url "https://github.com/adafruit/Adafruit_CircuitPython_seesaw" :note "we model the seesaw protocol"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :verify   "the lane finds the board-file repo and checks its licence (sim-parts.md §8.4)"
+            :we-model :chip}
+ :kind     :rust
+ :notes    "seesaw: module and function byte, then data; ENCODER 0x11, NEOPIXEL 0x0E, GPIO 0x01"
+ :inputs   [:turn :button]
+ :view     {:card :leds}
+ :tests    []}

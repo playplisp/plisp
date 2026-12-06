@@ -22,6 +22,7 @@ pub mod coll;
 pub mod collmore;
 pub mod errors;
 pub mod fns;
+pub mod html;
 pub mod lazy;
 pub mod maps;
 pub mod multi;
@@ -106,6 +107,11 @@ pub const NATIVE_NS: &[NativeNs] = &[
     NativeNs {
         name: "plisp.ray",
         fns: ray::FNS,
+    },
+    // The hiccup renderer of plisp.html, in Rust (plisp-edge/html.clj is the reference).
+    NativeNs {
+        name: "plisp.html.native",
+        fns: html::FNS,
     },
     // Native modules, through the host (CADR-0203; calc_core::native).
     NativeNs {

@@ -1,0 +1,17 @@
+;; OLED 128x64 (SSD1306): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-DISP.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :oled-128x64
+ :name     "OLED 128x64 (SSD1306)"
+ :ports    #{:sao}
+ :addr     0x3C
+ :alt-addr [0x3D]
+ :licence  {:hardware {:name "none" :url "https://github.com/ageppert/SAO_OLED" :note "no licence: we model the generic chip only, never this board"}
+            :firmware {:name "none needed" :note "a plain chip, no firmware"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :we-model :chip}
+ :kind     :rust
+ :notes    "the same model as oled-128x32 at 128x64; moves to 0x3D when a Qwiic OLED holds 0x3C"
+ :inputs   []
+ :view     {:card :mono}
+ :tests    []}

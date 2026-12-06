@@ -1,0 +1,18 @@
+;; Real-time clock (PCF8523): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-BUS.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :pcf8523
+ :name     "Real-time clock (PCF8523)"
+ :ports    #{:qwiic}
+ :addr     0x68
+ :alt-addr []
+ :licence  {:hardware {:name "CC-BY-SA" :product "https://www.adafruit.com/product/5189" :note "Adafruit board files"}
+            :firmware {:name "none needed" :note "a plain chip, no firmware"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :verify   "the lane finds the board-file repo and checks its licence (sim-parts.md §8.4)"
+            :we-model :chip}
+ :kind     :registers
+ :notes    "BCD time registers 0x03..0x09 from the device clock"
+ :inputs   []
+ :view     {:card :readout}
+ :tests    []}

@@ -53,17 +53,25 @@ pub struct Pad {
 }
 
 /// The pads and the bus devices of one simulated calculator.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct SimIo {
     pads: [Pad; 5],
     /// The sensor's last measurement is ready to read.
     measured: bool,
+    /// The add-on parts plugged in (PART1, `crate::sim_parts`). They answer before the pretend
+    /// sensor at 0x44, and stay plugged when an app ends.
+    parts: crate::sim_parts::Bus,
 }
 
 impl SimIo {
     /// The pad on `pin`, if it is one an app may use.
     pub fn pad(&self, pin: u8) -> Option<Pad> {
         slot(pin).ok().map(|i| self.pads[i])
+    }
+
+    /// The add-on parts on the bus (PART1): plug, unplug, feed the world, draw the cards.
+    pub fn parts(&mut self) -> &mut crate::sim_parts::Bus {
+        &mut self.parts
     }
 
     pub fn io(&mut self, op: IoOp<'_>, out: &mut [u8]) -> Result<usize, IoError> {
@@ -120,6 +128,10 @@ impl SimIo {
                 out[..2].copy_from_slice(&v.to_le_bytes());
                 Ok(2)
             }
+            IoOp::I2c { addr, out: sent } if self.parts.at(addr).is_some() => {
+                self.parts.xfer(addr, sent, out)?;
+                Ok(out.len())
+            }
             IoOp::I2c { addr, out: sent } => {
                 if addr != SENSOR_ADDR {
                     return Err(IoError::NoAck);
@@ -151,7 +163,13 @@ impl SimIo {
             // The board has no UART for apps yet (`io_hw`).
             IoOp::Uart { .. } => Err(IoError::Unsupported),
             IoOp::Reset => {
-                *self = SimIo::default();
+                // The app ended: pads and chips to reset, but the parts stay plugged (TB-21-F3).
+                let mut parts = core::mem::take(&mut self.parts);
+                parts.reset();
+                *self = SimIo {
+                    parts,
+                    ..SimIo::default()
+                };
                 Ok(0)
             }
         }
@@ -378,6 +396,28 @@ mod tests {
         io.io(IoOp::Reset, &mut []).unwrap();
         assert_eq!(io.pad(35), Some(Pad::default()));
         assert_eq!(read(&mut io, 35), Err(IoError::BadArg));
+    }
+
+    #[test]
+    fn a_plugged_part_answers_first_and_stays_plugged_when_the_app_ends() {
+        let mut io = SimIo::default();
+        let measure = |io: &mut SimIo| {
+            io.io(
+                IoOp::I2c {
+                    addr: SENSOR_ADDR,
+                    out: &[SENSOR_MEASURE],
+                },
+                &mut [],
+            )
+        };
+        assert_eq!(measure(&mut io), Ok(0), "the pretend sensor");
+        // A part at the same address takes over (a stub until PART1-BUS: it does not acknowledge).
+        assert_eq!(io.parts().plug("sht40", None), Ok(SENSOR_ADDR));
+        assert_eq!(measure(&mut io), Err(IoError::NoAck));
+        assert_eq!(io.io(IoOp::Reset, &mut []), Ok(0));
+        assert!(io.parts().at(SENSOR_ADDR).is_some());
+        assert!(io.parts().unplug(SENSOR_ADDR));
+        assert_eq!(measure(&mut io), Ok(0));
     }
 
     #[test]

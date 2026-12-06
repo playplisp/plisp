@@ -232,6 +232,27 @@ impl SharedServices {
     pub fn io_pad(&self, pin: u8) -> Option<crate::sim_io::Pad> {
         self.1.io.borrow().pad(pin)
     }
+
+    /// Plug add-on part `id` into the bus at `addr` (`None`: its default). Returns the address
+    /// (PART1, `crate::sim_parts`; the tray and the embed call it).
+    pub fn plug_part(&self, id: &str, addr: Option<u8>) -> Result<u8, crate::sim_parts::PlugError> {
+        self.1.io.borrow_mut().parts().plug(id, addr)
+    }
+
+    /// Unplug the part at `addr`. False if none was there.
+    pub fn unplug_part(&self, addr: u8) -> bool {
+        self.1.io.borrow_mut().parts().unplug(addr)
+    }
+
+    /// The world changed (the phone moved, a tray slider): every plugged part hears it.
+    pub fn part_input(&self, ev: &crate::sim_parts::PartInput) {
+        self.1.io.borrow_mut().parts().input(ev);
+    }
+
+    /// The plugged parts: id, address and what each card draws.
+    pub fn part_views(&self) -> Vec<(&'static str, u8, crate::sim_parts::PartView)> {
+        self.1.io.borrow_mut().parts().views()
+    }
 }
 
 impl Services for SharedServices {
@@ -276,8 +297,11 @@ impl Services for SharedServices {
         out: &mut [u8],
     ) -> Result<usize, calc_core::services::IoError> {
         // The pads of the calc board, as its firmware checks them (CADR-0137 decision 4): an app
-        // author tries a pad app here before they solder.
-        self.1.io.borrow_mut().io(op, out)
+        // author tries a pad app here before they solder. The parts see device time first.
+        let now = self.0.borrow_mut().now_ms();
+        let mut io = self.1.io.borrow_mut();
+        io.parts().tick(now);
+        io.io(op, out)
     }
 }
 

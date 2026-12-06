@@ -45,7 +45,7 @@ fixed by regenerating it, never by editing it by hand.
 - The calculator memory functions of `prelude.rs` (`m+`, `m-`, `mc`) are Clojure source, not
   registry rows, and are not listed.
 
-Totals: 69 special forms and macros, 442 functions.
+Totals: 69 special forms and macros, 445 functions.
 
 ## Special forms and macros
 
@@ -546,6 +546,9 @@ Totals: 69 special forms and macros, 442 functions.
 | `stringify-keys` | clojure.walk | 1 | 1 | 0 | 0 | - |
 | `walk` | clojure.walk | 1 | 1 | 0 | 0 | - |
 | `call` | plisp.embed | 0 | 0 | 0 | 0 | - |
+| `escape` | plisp.html.native | 1 | 1 | 0 | 0 | - |
+| `html5` | plisp.html.native | 0 | 0 | 0 | 0 | - |
+| `render` | plisp.html.native | 0 | 0 | 0 | 0 | - |
 | `add` | plisp.multi | 0 | 0 | 0 | 0 | - |
 | `dispatch` | plisp.multi | 0 | 0 | 0 | 0 | - |
 | `new` | plisp.multi | 0 | 0 | 0 | 0 | - |

@@ -1,0 +1,17 @@
+;; Accelerometer (LIS3DH): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-BUS.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :lis3dh
+ :name     "Accelerometer (LIS3DH)"
+ :ports    #{:qwiic :sao}
+ :addr     0x18
+ :alt-addr [0x19]
+ :licence  {:hardware {:name "CC-BY-SA" :url "https://github.com/adafruit/Adafruit-LIS3DH-Breakout-PCB" :note "Adafruit board files"}
+            :firmware {:name "none needed" :note "a plain chip, no firmware"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :we-model :chip}
+ :kind     :registers
+ :notes    "LIS3DH: WHO_AM_I 0x0F = 0x33; OUT_X_L 0x28..0x2D, little-endian, left-justified; bit 7 of the register address auto-increments"
+ :inputs   [:motion]
+ :view     {:card :motion}
+ :tests    []}

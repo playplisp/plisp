@@ -157,6 +157,20 @@ mod wasm {
         drop(gone);
     }
 
+    /// `calc_core::rep`, but the value prints whole: the REPL's 1,024-char cap (`printer::MAX_PRINT_CHARS`) is for
+    /// people reading a screen, and a host reading the value back (an HTTP body, CADR-0313) needs all of it. Falls back
+    /// to the capped print only when the whole text cannot be written (out of memory, an unrealised lazy cell, or
+    /// deeper than `MAX_PRINT_DEPTH`) or would pass `WHOLE_CAP`.
+    /// The most text one value may print whole: 16 MiB, far above any HTTP body, far below wasm's 4 GiB.
+    const WHOLE_CAP: usize = 16 << 20;
+
+    fn eval_print(src: &str, env: &Env) -> Result<String, Error> {
+        calc_core::mem::rearm(); // once per top-level entry, before read (CONTRACTS §18.4), as rep does
+        let form = calc_core::read(src)?;
+        let value = calc_core::eval(&form, env)?;
+        Ok(calc_core::printer::print_code_within(&value, WHOLE_CAP).unwrap_or_else(|| calc_core::print(&value)))
+    }
+
     /// Read and evaluate every form in `src` (`plisp_eval`, then `plisp_print_edn`): a `plisp_status`. The out buffer
     /// holds the last value as EDN, or the error text.
     ///
@@ -182,7 +196,7 @@ mod wasm {
         let wrapped = format!("(do {src}\n)");
         let r = {
             let _in = inst.heap.as_ref().map(|h| h.enter());
-            calc_core::rep(&wrapped, &inst.env)
+            eval_print(&wrapped, &inst.env)
         };
         CURRENT.with(|c| c.set(prev));
         match r {

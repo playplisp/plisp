@@ -18,6 +18,7 @@ pub mod screen;
 pub mod shell_text;
 pub mod sim;
 pub mod sim_io;
+pub mod sim_parts;
 
 pub use board::display_caps;
 pub use encoder::Encoder;

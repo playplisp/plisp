@@ -168,6 +168,9 @@ pub struct ClojureApp {
     link: Option<crate::link::Link>,
     /// `:uses` `:serial`, `:file`, `:tool`, `:sign` (CADR-0215, CONTRACTS §20.12).
     uses_host: HostUses,
+    /// `:parts` in the manifest (CADR-0306, PART1-T0): the add-on part ids the app talks to,
+    /// sorted, so a simulator can offer to plug them in. Only a hint: the app still reads the bus.
+    parts: Vec<String>,
     /// The open serial ports, by the host's name, and the tag of each.
     serial_tags: Vec<(String, Value)>,
     /// The running tools, by job number, and the tag of each.
@@ -372,6 +375,7 @@ impl ClojureApp {
             uses_link: false,
             link: None,
             uses_host: HostUses::default(),
+            parts: Vec::new(),
             serial_tags: Vec::new(),
             tool_jobs: Vec::new(),
             from_host: VecDeque::new(),
@@ -477,6 +481,12 @@ impl ClojureApp {
     #[doc(hidden)]
     pub fn words(&self) -> Vec<(String, bool)> {
         self.st.as_ref().map(|st| crate::vm::words(&st.env)).unwrap_or_default()
+    }
+
+    /// The add-on parts the app's manifest names in `:parts` (CADR-0306), sorted; empty before it
+    /// launches. The simulator's parts tray offers to plug them in (PART1-TRAY).
+    pub fn parts(&self) -> &[String] {
+        &self.parts
     }
 
     /// True once a handler failed (the APP ERROR screen shows).
@@ -696,8 +706,10 @@ impl ClojureApp {
                     uses_host,
                     stretch,
                     keys,
+                    parts,
                 } = p;
                 self.stretch = stretch;
+                self.parts = parts;
                 self.saves = saves;
                 self.uses_eval = uses_eval;
                 self.uses_io = uses_io;
@@ -770,6 +782,7 @@ struct Prepared {
     uses_host: HostUses,
     stretch: bool,
     keys: Option<Rc<DeclaredKeys>>,
+    parts: Vec<String>,
 }
 
 /// The capabilities of a hosted target an app declares (CADR-0215).
@@ -825,8 +838,10 @@ fn prepare(src: &AppSource, app: &Value, named: &Named) -> Result<Prepared, Stri
         Some(_) => return Err(":screen is :stretch, or absent for a 128x64 app".to_string()),
     };
     let keys = DeclaredKeys::read(get("keys").as_ref(), get("tap").as_ref())?.map(Rc::new);
+    let parts = parts_of(get("parts").as_ref())?;
     Ok(Prepared {
         keys,
+        parts,
         stretch,
         uses_eval,
         uses_io,
@@ -844,6 +859,25 @@ fn prepare(src: &AppSource, app: &Value, named: &Named) -> Result<Prepared, Stri
             _ => DEMO_EVERY_MS,
         },
     })
+}
+
+/// `:parts` (CADR-0306): absent, or a set of keywords naming add-on parts (`#{:lis3dh}`). The ids
+/// are not checked against a list: a target that does not know one ignores it.
+fn parts_of(v: Option<&Value>) -> Result<Vec<String>, String> {
+    let bad = || ":parts is a set of part ids, like #{:lis3dh}".to_string();
+    match v {
+        None => Ok(Vec::new()),
+        Some(Value::Set(s)) => {
+            let mut ids = s
+                .items()
+                .iter()
+                .map(|v| kw(v).map(str::to_string).ok_or_else(bad))
+                .collect::<Result<Vec<_>, _>>()?;
+            ids.sort();
+            Ok(ids)
+        }
+        Some(_) => Err(bad()),
+    }
 }
 
 impl ClojureApp {
@@ -4515,6 +4549,24 @@ mod tests {
         launch_past_help(&mut app, &mut svc);
         assert!(!app.failed(), "{}", app.error_text());
         assert_eq!(cmds(&app).len(), 514);
+    }
+
+    #[test]
+    fn parts_in_the_manifest_are_read_and_a_bad_one_is_refused() {
+        let app = |parts: &str| {
+            let src = corner_app(alloc::boxed::Box::leak(format!("(ns test.corner) (def app {{:id :test/corner :name \"Corner\" {parts} :uses #{{:io}} :init (fn [cx] [0 []]) :update (fn [m e cx] [m []]) :view (fn [m s] [])}})").into_boxed_str()));
+            let mut svc = MemoryServices::default();
+            let mut app = ClojureApp::installed(src);
+            launch_past_help(&mut app, &mut svc);
+            app
+        };
+        let a = app(":parts #{:sht40 :lis3dh}");
+        assert!(!a.failed(), "{}", a.error_text());
+        assert_eq!(a.parts(), ["lis3dh", "sht40"]);
+        assert!(app("").parts().is_empty());
+        for bad in [":parts [:lis3dh]", ":parts #{\"lis3dh\"}", ":parts :lis3dh"] {
+            assert!(app(bad).failed(), "{bad}");
+        }
     }
 
     #[test]

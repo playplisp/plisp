@@ -1,0 +1,18 @@
+;; Big button (Qwiic Button): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-BUS.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :qwiic-button
+ :name     "Big button (Qwiic Button)"
+ :ports    #{:qwiic}
+ :addr     0x6F
+ :alt-addr []
+ :licence  {:hardware {:name "CC-BY-SA-4.0" :url "https://github.com/sparkfun/Qwiic_Button" :note "SparkFun board files; code MIT"}
+            :firmware {:name "MIT" :url "https://github.com/sparkfun/Qwiic_Button" :note "we model its register map"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :verify   "the lane finds the board-file repo and checks its licence (sim-parts.md §8.4)"
+            :we-model :chip}
+ :kind     :registers
+ :notes    "register map of SparkFun's firmware: ID 0x00 = 0x5D, BUTTON_STATUS 0x03, LED_BRIGHTNESS 0x19; address change in software later"
+ :inputs   [:button]
+ :view     {:card :readout}
+ :tests    []}

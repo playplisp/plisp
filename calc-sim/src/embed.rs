@@ -39,7 +39,10 @@ pub const EMBED_API: u32 = 1;
 /// 11: `autoplay` (CADR-0105). 12: `config wheelHints`, `ready.wheelHints`, the event
 /// `wheel-learned`.
 /// 16: a lesson step `chord`, two keys at the same time.
-pub const EMBED_MINOR: u32 = 21;
+pub const EMBED_MINOR: u32 = 22;
+/// `sensors`: the largest acceleration (m/s², 100 g) and rotation (°/s) a host may send.
+pub const SENSOR_MAX_ACCEL: f64 = 1000.0;
+pub const SENSOR_MAX_GYRO: f64 = 4000.0;
 /// A `theme` id, in code points (design §3).
 pub const MAX_THEME_CHARS: usize = 32;
 /// `press` / `lesson` gap when the host gives none, in ms.
@@ -489,6 +492,13 @@ pub enum HostMsg {
     /// Stop the running script (§3 "Scripts and overlap").
     Stop,
     Reset,
+    /// From `minor: 22` (PART1-T0, `docs/design/sim-parts.md` §7.3): the host page's motion, for the
+    /// simulated parts. Acceleration in m/s² with gravity, rotation in degrees a second, board axes
+    /// (X right, Y up the screen, Z out of it). A stream: never acked, even with an `id` (TB-21-F1).
+    Sensors {
+        accel: [f64; 3],
+        gyro: Option<[f64; 3]>,
+    },
     /// Reserved for CL-1b: v1 answers `error unsupported` (§7).
     Load {
         hash: String,
@@ -940,6 +950,21 @@ pub fn parse(v: &Val) -> Result<Option<Envelope>, Refusal> {
                 })?),
             },
         },
+        "sensors" => {
+            let m = v
+                .get("motion")
+                .ok_or_else(|| bad(ErrorCode::BadMessage, "sensors: motion missing".into()))?;
+            let num = |k: &str, max: f64, unit: &str| match m.get(k).and_then(Val::as_f64) {
+                Some(x) if x.is_finite() && x.abs() <= max => Ok(x),
+                _ => Err(bad(ErrorCode::BadMessage, format!("motion.{k}: a number in {unit}, at most {max}"))),
+            };
+            let accel = [num("ax", SENSOR_MAX_ACCEL, "m/s²")?, num("ay", SENSOR_MAX_ACCEL, "m/s²")?, num("az", SENSOR_MAX_ACCEL, "m/s²")?];
+            let gyro = match (m.get("gx"), m.get("gy"), m.get("gz")) {
+                (None, None, None) => None,
+                _ => Some([num("gx", SENSOR_MAX_GYRO, "°/s")?, num("gy", SENSOR_MAX_GYRO, "°/s")?, num("gz", SENSOR_MAX_GYRO, "°/s")?]),
+            };
+            HostMsg::Sensors { accel, gyro }
+        }
         "theme" => HostMsg::Theme {
             theme: text("theme", MAX_THEME_CHARS)?,
         },
@@ -1629,6 +1654,15 @@ impl CalcSimApp {
                     self.embed.last_frame = None; // the picture now is the first one
                 }
                 self.embed_ack(seq, id);
+                Vec::new()
+            }
+            HostMsg::Sensors { accel, gyro } => {
+                // No ack (a stream). Each plugged part converts and clips to its own range.
+                let f = |v: [f64; 3]| v.map(|x| x as f32);
+                self.dev.services().part_input(&calc_device::sim_parts::PartInput::Motion {
+                    accel: f(accel),
+                    gyro: gyro.map(f),
+                });
                 Vec::new()
             }
             HostMsg::Theme { theme } => {
@@ -3083,6 +3117,29 @@ mod tests {
                 ("id", Val::Num(n)),
             ]);
             assert_eq!(parse(&v).unwrap_err().code, ErrorCode::BadMessage);
+        }
+    }
+
+    #[test]
+    fn sensors_parse_and_are_bounded() {
+        let ok = |j: &str| parse(&msg(j)).unwrap().unwrap().msg;
+        assert!(matches!(
+            ok(r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":0.5,"ay":-1,"az":9.8}}"#),
+            HostMsg::Sensors { accel: [0.5, -1.0, 9.8], gyro: None }
+        ));
+        assert!(matches!(
+            ok(r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":0,"ay":0,"az":9.8,"gx":1,"gy":-2,"gz":3}}"#),
+            HostMsg::Sensors { gyro: Some([1.0, -2.0, 3.0]), .. }
+        ));
+        for bad in [
+            r#"{"plisp":"embed","v":1,"type":"sensors"}"#,
+            r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":0,"ay":0}}"#,
+            r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":"1","ay":0,"az":0}}"#,
+            r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":1e9,"ay":0,"az":0}}"#,
+            r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":0,"ay":0,"az":0,"gx":1}}"#,
+            r#"{"plisp":"embed","v":1,"type":"sensors","motion":{"ax":0,"ay":0,"az":0,"gx":1,"gy":1,"gz":1e6}}"#,
+        ] {
+            assert_eq!(parse(&msg(bad)).unwrap_err().code, ErrorCode::BadMessage, "{bad}");
         }
     }
 

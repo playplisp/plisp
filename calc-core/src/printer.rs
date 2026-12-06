@@ -671,6 +671,12 @@ pub fn print_bare(value: &Value) -> String {
 /// the text could not be written whole (out of memory, an unrealised lazy cell, or deeper than
 /// [`MAX_PRINT_DEPTH`]).
 pub fn print_code(value: &Value) -> Option<String> {
+    print_code_within(value, usize::MAX)
+}
+
+/// [`print_code`] that gives up (`None`) once the text would pass `cap` bytes, so a host that wants a value whole
+/// (`plisp-wasm`, CADR-0314) cannot be made to print a shared structure until memory runs out.
+pub fn print_code_within(value: &Value, cap: usize) -> Option<String> {
     let mut out = Out {
         s: String::new(),
         oom: false,
@@ -678,11 +684,11 @@ pub fn print_code(value: &Value) -> Option<String> {
         stop: false,
         bare: false,
         length: usize::MAX,
-        cap: usize::MAX,
+        cap,
         ns_maps: false,
     };
     write_value(&mut out, value, 0);
-    let whole = !(out.oom || out.cut || out.stop);
+    let whole = !(out.oom || out.cut || out.stop) && out.s.len() <= cap;
     whole.then_some(out.s)
 }
 
@@ -750,6 +756,17 @@ mod tests {
     }
     fn st(s: &str) -> Value {
         Value::string(s)
+    }
+
+    #[test]
+    fn print_code_within_is_whole_or_nothing() {
+        let long = "a".repeat(2000);
+        // Past the REPL cap, print_code still gives it whole (plisp-wasm, CADR-0314).
+        assert_eq!(print_code_within(&st(&long), 4096).map(|t| t.len()), Some(2002));
+        assert_eq!(print_code_within(&st(&long), 2002).map(|t| t.len()), Some(2002));
+        // Over its own cap: nothing, never a cut text.
+        assert_eq!(print_code_within(&st(&long), 2001), None);
+        assert_eq!(print_code(&st(&long)).map(|t| t.len()), Some(2002));
     }
 
     #[test]

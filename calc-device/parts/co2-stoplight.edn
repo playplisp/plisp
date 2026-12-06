@@ -1,0 +1,17 @@
+;; CO2 stoplight (SCD40): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-DISP.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :co2-stoplight
+ :name     "CO2 stoplight (SCD40)"
+ :ports    #{:sao}
+ :addr     0x62
+ :alt-addr []
+ :licence  {:hardware {:name "MIT" :url "https://github.com/disquisitioner/Supercon-SAO" :note "David Bryant, Supercon 2024; redraw with credit"}
+            :firmware {:name "MIT" :url "https://github.com/disquisitioner/Supercon-SAO"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :we-model :board}
+ :kind     :rust
+ :notes    "SCD40: start_periodic 0x21B1, read 0xEC05 (9 bytes with CRCs); our variant wires the LEDs to SAO GPIO1 and GPIO2"
+ :inputs   [:room]
+ :view     {:card :leds}
+ :tests    []}

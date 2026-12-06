@@ -1176,8 +1176,9 @@ fn name_part(p: &str, keyword: bool) -> bool {
     let number_like = first.is_ascii_digit()
         || (matches!(first, b'+' | b'-' | b'.') && digit_at(1))
         || (matches!(first, b'+' | b'-') && b.get(1) == Some(&b'.') && digit_at(2));
-    // A symbol may hold `#` after its first character: `x#` is an auto-gensym (CADR-0171).
-    let ok = |(i, c): (usize, char)| c != '/' && (is_symbol_char(c) || (c == '#' && i > 0 && !keyword));
+    // A name may hold `#` after its first character, as in Clojure: `x#` is an auto-gensym
+    // (CADR-0171), and `:div#main.wide` is an ordinary keyword (hiccup tags).
+    let ok = |(i, c): (usize, char)| c != '/' && (is_symbol_char(c) || (c == '#' && i > 0));
     p.chars().enumerate().all(ok) && first != b'\'' && (keyword || !number_like)
 }
 
@@ -1520,7 +1521,11 @@ mod tests {
         assert_eq!(ok(":1.5"), kw("1.5"));
         assert_eq!(ok(":1/a"), kw("1/a"));
         // `:'a` is a keyword in Clojure; §17.2 keeps `'` out of first place (DIVERGENCES.md).
-        for bad in [":", "::a/b", ":a/", ":/a", ":/", ":a/b/c", ":'a", ":a#"] {
+        // `#` after the first character, as in Clojure (hiccup tags such as `:div#main.wide`).
+        assert_eq!(ok(":a#"), kw("a#"));
+        assert_eq!(ok(":div#main.wide"), kw("div#main.wide"));
+        assert_eq!(ok(":ns/a#b"), kw("ns/a#b"));
+        for bad in [":", "::a/b", ":a/", ":/a", ":/", ":a/b/c", ":'a", ":#a", ":ns/#a"] {
             err(bad);
         }
     }

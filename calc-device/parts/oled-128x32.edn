@@ -1,0 +1,18 @@
+;; OLED 128x32 (SSD1306): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-DISP.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :oled-128x32
+ :name     "OLED 128x32 (SSD1306)"
+ :ports    #{:qwiic}
+ :addr     0x3C
+ :alt-addr []
+ :licence  {:hardware {:name "CC-BY-SA" :product "https://www.adafruit.com/product/4440" :note "Adafruit board files"}
+            :firmware {:name "none needed" :note "a plain chip, no firmware"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :verify   "the lane finds the board-file repo and checks its licence (sim-parts.md §8.4)"
+            :we-model :chip}
+ :kind     :rust
+ :notes    "SSD1306: control byte 0x00 commands, 0x40 data; the dozen commands apps use (sim-parts.md §5.1)"
+ :inputs   []
+ :view     {:card :mono}
+ :tests    []}

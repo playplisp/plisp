@@ -1,0 +1,18 @@
+;; NeoPixel driver (seesaw): the simulator's part spec (docs/design/sim-parts.md §8.2). Lane PART1-DISP.
+;; PART1-T0 stub: the lane fills :regs (or the Rust model for :kind :rust) and :tests. :notes are leads,
+;; not yet checked against the datasheet.
+{:id       :neodriver
+ :name     "NeoPixel driver (seesaw)"
+ :ports    #{:qwiic}
+ :addr     0x60
+ :alt-addr [0x61 0x62 0x63 0x64 0x65 0x66 0x67]
+ :licence  {:hardware {:name "CC-BY-SA" :product "https://www.adafruit.com/products/5766" :note "Adafruit board files"}
+            :firmware {:name "MIT" :url "https://github.com/adafruit/Adafruit_CircuitPython_seesaw" :note "we model the seesaw protocol"}
+            :art      {:name "ours" :note "drawn from the datasheet and published size; no logo"}
+            :verify   "the lane finds the board-file repo and checks its licence (sim-parts.md §8.4)"
+            :we-model :chip}
+ :kind     :rust
+ :notes    "the seesaw model's NEOPIXEL module; the tray draws a ring"
+ :inputs   []
+ :view     {:card :leds}
+ :tests    []}
