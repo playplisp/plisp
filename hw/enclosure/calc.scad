@@ -29,10 +29,23 @@ grow = 4.1;   // the Sharp module is 42.82 high (revision 1's panel: 36) and sta
 board_w = 80; board_h = 105.2 + grow; board_t = 1.2; board_r = 4;
 clr = 0.5; wall = 2.0;
 U = 85 / 504;                       // mm per simulator point
-body_h_flat = 676 * U + grow; arc = 14 * U; corner_r = 36 * U; back_r = 3; front_r = 1;   // outer edge fillets (the maintainer, 2026-11-24)
+// screw: "M3" (the maintainer, 2026-12-06, CADR-0292: "far more popular"), or "M2", the case until then (M2 x 10, head_d below).
+screw = "M3"; m3 = screw == "M3";
+// M3 heads, two cases (the maintainer, 2026-12-06: "support both", CADR-0296): "flat", a countersunk M3 x 12 (90 degrees, 6.0 across at
+// most), its top sink under the back's face; "cap", his hex-socket head (5.29 across, 3.89 high, measured), M3 x 8, in a recess.
+// head_h is where the screw's length starts: the head's top (flat) or its underside (cap, M2). Each tip ends at 12.3, past the nut.
+head = "flat"; sink = 0.3;
+assert(head == "flat" || head == "cap", "head");
+flat = m3 && head == "flat";
+screw_l = !m3 ? 10 : flat ? 12 : 8;
+// M3 (his card, 2026-12-06: "M3 everywhere, taller case"): an M3 nut's post is 1.5 wider, so the lower posts go drop lower, and the
+// board and the shells grow drop at the bottom with them. Everything that the bottom edge carries (J11, J12, the dock, the cradle) moves down drop.
+drop = m3 ? 0.75 : 0;
+body_h_flat = 676 * U + grow + drop; arc = 14 * U; corner_r = 36 * U; back_r = 3; front_r = 1;   // outer edge fillets (the maintainer, 2026-11-24)
 floor_t = 1.6; back_cavity = 5.6; plate = 1.4;
 ledge_w = 1.5;
-posts = [[18, -2.6], [62, -2.6]]; post_hole = 2.4; head_d = 4.3; head_h = 1.6;   // M2 pan head: 3.7 to 4.0 across, 1.46 to 1.72 high (a shop's page, 2026-11-25)
+assert(screw == "M2" || screw == "M3", "screw");
+posts = [[18, -2.6 - drop], [62, -2.6 - drop]]; post_hole = m3 ? 3.2 : 2.4; head_d = !m3 ? 4.3 : flat ? 6.0 : 5.7; head_h = !m3 ? 1.6 : flat ? sink : 4.3;   // M2 pan head: 3.7 to 4.0 across, 1.46 to 1.72 high (a shop's page, 2026-11-25)
 
 // Keys: the simulator's grid (6 + 4 x 5 wide flat keys), on 2.5 mm tactile switches
 // (XKB TS-1187A-C-E-B, 5.1 x 5.1 x 2.5; body height and travel ASSUMED)
@@ -131,15 +144,30 @@ key_post_d = 2.4;
 // Where four keys meet, 7 8 4 5 and ( ) x /, a plain post on each side holds the board (the maintainer, 2026-11-25; it was a screw). The flange of
 // every large key is cut back at all four corners (the caps are not), so there are still only two key shapes and none has a place.
 // Pins for owners (ASK-0105). KiCad's board takes these places from here (board-params.json), sync.py compares them.
-row_pin1 = [31.11, 67.3]; row_n = 8;                          // the row: pin 1 (GND) at the left, 2.54 apart
+// Rev 3 (the board lane, 2026-11-30): the row is J6, 7 pins (GND, 3V3, TX, RX, 35, 42, 43) up the left edge, pin 1 at the
+// top (KiCad y 28.0), then down the board 2.54 apart.
+row_pin1 = [4.0, 81.3]; row_n = 7; row_step = [0, -2.54];
 sao_pin1 = [75.0, 94.5 + grow];                                      // the SAO port: pin 1, then 2 to its right, rows upward
 // Qwiic: JST SM04B-SRSS-TB on the back, its plug side to the board's edge. Body 6.0 wide, 2.575 from its centre to its
-// face (KiCad's footprint); 2.95 high ASSUMED. A slot in the shell at both (the right one was missing until 2026-11-29).
+// face (KiCad's footprint); 2.95 high (JST's SH sheet, page 3: 2.9 and 0.05 above the lands). A slot in the shell at both (the right one was missing until 2026-11-29).
 qwiic_in = 3.1; qwiic_y = 46; qwiic_w = 6.0; qwiic_h = 2.95; qwiic_face = 2.575; qwiic_slot_w = 10.0;   // a Qwiic plug (6.0 x 3.0) with 2 mm a side for a fingernail (the maintainer, 2026-11-29: "very small, will it be tight?")
 qwiic = [[qwiic_in, qwiic_y], [board_w - qwiic_in, qwiic_y]];
 ring_at = [4.6, board_h - 2.8]; ring_hole = 3.6; ring_d = 5.1;   // the keyring hole, plated, and its ring on both faces
-top_hole = [75.2, board_h - 2.55, 2.4];   // the hole for the shells' top right screw; the top left one is in the keyring hole (2026-11-25)
+top_hole = [75.2, board_h - 2.55, post_hole];   // the hole for the shells' top right screw; the top left one is in the keyring hole (2026-11-25)
 corners = [ring_at, top_hole];
+// Rev 3: the screen's FPC goes through a routed slot to J2 on the back (the board lane, 2026-11-30, KiCad x 35-45, y 43.6-45.6).
+// J2 (Hirose FH34SRJ) sits on the back at (40, 70.7), its mouth down toward the slot; nothing else on the back in j2_keepout.
+fpc_slot = [35, 63.7, 45, 65.7]; fpc_slot_r = 0.5;   // (x0, y0, x1, y1), corner radius
+j2_at = [40, 70.7]; j2_keepout = [34.6, 63.3, 45.4, 68.2];
+// Rev 3: four 2.2 holes for a cover over the cell on a bare board (ASK-0160 item 5), 2.4 clear round each. The upper two sit
+// above the top key row's switch pads, outboard of J2's keep-out and inboard of J10, 3.2 from the key posts at y 65.5; the
+// lower two sit between key rows 2 and 3, 3.2 out from the key posts at y 27.6 (they were on those posts until 2026-11-30).
+cover_holes = [[24.8, 65.6], [55.2, 65.6], [12.6, 27.6], [67.4, 27.6]]; cover_hole = 2.2; cover_clear = 2.4;
+for (h = cover_holes) {
+    for (q = key_posts) assert(norm(h - q) >= (cover_clear + key_post_d) / 2 + 0.5, "a cover hole meets a key post");
+    for (f = feet_at) assert(norm(h - f) >= (cover_clear + foot_d[0]) / 2 + 0.5, "a cover hole meets a foot");
+    assert(h[0] + cover_clear / 2 < j2_keepout[0] || h[0] - cover_clear / 2 > j2_keepout[2] || h[1] + cover_clear / 2 < j2_keepout[1], "a cover hole is in J2's keep-out");
+}
 // The shells' screws, M2 x 10 from the back. How a post of the front takes one is the one difference between the shells
 // (the maintainer, 2026-11-25): "insert", brass, put in by the factory; "nut", a plain M2 nut slid in by hand; "tap", a screw
 // that cuts its own thread. Where four keys meet there is no room for either.
@@ -212,7 +240,8 @@ assert(min([for (q = concat(key_posts, mids_back)) max(abs(q[0] - qwiic_in) - 3.
 // the wall left at the cavity's back corner, and a screw head's recess inside the flat of the back
 assert(back_r - norm([back_r - wall, back_r - floor_t]) >= 1.2, "the back corner is thin");
 assert(posts[0][1] - post_hole / 2 - (y_flat + wall + clr - arc * 4 * post_t * (1 - post_t)) >= 1.0, "the board is thin below a post hole");
-assert(posts[0][1] - head_d / 2 - (y_flat - arc * 4 * post_t * (1 - post_t) + back_r) >= 0.05, "a screw recess breaks the back fillet");
+// M3: the recess reaches 0.8 into the back's round edge, as the top screws' recesses do (0.95, calc.md): the rim is sharp there.
+assert(posts[0][1] - head_d / 2 - (y_flat - arc * 4 * post_t * (1 - post_t) + back_r) >= (m3 ? -0.95 : 0.05), "a screw recess breaks the back fillet");
 assert(2 * sqrt((rim_out + scoop) * (dial_d - rim_out - scoop)) / (PI * dial_d / 15) >= swipe_min, "a swipe turns too few detents");
 // The port is on the board: if the front is thicker (front_grow), it is front_grow / 2 behind the middle, as the wheels.
 // The rev 3 port (HC-TYPE-C-16P-CB0.8) sits 0.8 into the board, not 1.0, so it is 0.2 behind the middle until the rev 3 shell
@@ -255,7 +284,7 @@ spk_plug = [61.5, 8.5, 90]; spk_wire = [[59, 8.5], [56.5, 8.5], [55, 10]];
 // The sockets and their plugs, for leads.py (the maintainer, 2026-11-29: "ensure that the back shell features that frame the battery and speaker
 // won't interfere with the plugs and wires"). Socket: across, centre to mouth, centre to back, height off the board (the mouth is local +y,
 // turned by the plug's turn). From the KiCad footprints' B.Fab outlines; the heights are JST's (GH SM02B-GHS-TB 4.25, SH SM02B-SRSS-TB 2.95).
-gh_socket = [5.75, 2.45, 1.6, 4.25]; sh_socket = [4.0, 2.575, 1.675, 2.95];
+gh_socket = [5.75, 2.45, 1.6, 4.35]; sh_socket = [4.0, 2.575, 1.675, 2.95];
 // Plug, outside the mouth: across, out of it, through. ASSUMED from JST's catalogue sizes (GHR-02V-S, SHR-02V-S; no drawing in hw/datasheets).
 gh_plug = [4.25, 3.0, 3.4]; sh_plug = [3.0, 2.5, 2.5];
 // The vendor-crimped leads (factory-test.md §16): 30 +/- 3 mm, two wires of lead_d. Their slack folds flat in a bay beside the plug
@@ -273,6 +302,8 @@ module board_2d() difference() {
     for (q = posts) translate(q) circle(d = post_hole);   // the shell's screw posts go through
     translate(ring_at) circle(d = ring_hole);
     translate([top_hole[0], top_hole[1]]) circle(d = top_hole[2]);
+    for (q = cover_holes) translate(q) circle(d = cover_hole);
+    translate([fpc_slot[0], fpc_slot[1]]) offset(r = fpc_slot_r) offset(delta = -fpc_slot_r) square([fpc_slot[2] - fpc_slot[0], fpc_slot[3] - fpc_slot[1]]);
     for (s = [1, -1], q = [-3, 3]) translate([dial_cx(s) - s * 4.5, wheel_y + q]) circle(d = 1.6);   // the part's two pegs
 }
 // The wheel as it looks: the part's own, 18 ridges, their shape ASSUMED.
@@ -463,7 +494,9 @@ module label_back() intersection() { board_2d(); ink_back(); }
 // the speaker, J10, J3, their plugs, leads and lead bays (the maintainer, 2026-11-29: SJ5303 for the 7 mm cones). Five of the six moved for it:
 // (74, 6) to (74, 18.5) off TP15 and U4; (6, 66) to (6, 61.75) off R21; (74, 66) to (74, 55.5) off R47 and Q12; (14, 99) to (13, 98.5)
 // off Y2; (66, 99) to (72.5, 89) off Q7. No other place on the right half takes an 11 mm foot.
-feet_at = [[6, 6], [74, 18.5], [6, 61.75], [74, 55.5], [13, 98.5], [72.5, 89]];
+// Rev 3: (6, 61.75) to (6, 55.9) off J6's pins 6 and 7, with leads.py's 2.5 mm round a row of holes (58.8, the first rev 3
+// place, was 2.06 short of it), and (72.5, 89) to (71.8, 89.3) off R122, a new part of rev 3 (the board lane, 2026-12-05).
+feet_at = [[6, 6], [74, 18.5], [6, 55.9], [74, 55.5], [13, 98.5], [71.8, 89.3]];
 foot_d = [11.18, 9.0]; foot_h = 5.08;   // across at the board, across at its end; tall
 module foot(grow = 0) cylinder(d1 = foot_d[1], d2 = foot_d[0], h = foot_h + grow);
 foot_y = y_flat + wall + clr;   // the board's bottom at its sides
@@ -508,29 +541,29 @@ function box(x, y, w, h) = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
 if (part == "params") {
     assert(cs, "the CS board");
     echo(PARAMS = [
-        ["row", [["pins", [for (k = [0:row_n - 1]) [row_pin1[0] + k * 2.54, row_pin1[1]]]]]],
+        ["row", [["pins", [for (k = [0:row_n - 1]) row_pin1 + k * row_step]]]],
         ["sao", [["pins", [for (k = [0:5]) [sao_pin1[0] + (k % 2) * 2.54, sao_pin1[1] + floor(k / 2) * 2.54]]]]],
         ["qwiic", [["at", qwiic]]],
         ["usb_cut_w", usb_cut_w],
         ["keepouts", concat([["cell", box(cell_x, cell_y, cell_l + 2 * (cell_clr + rib_t), cell_w + 2 * (cell_clr + rib_t))],
                              ["speaker", box(spk_x, spk_y, spk_l + 2 * (spk_clr + rib_t), spk_w + 2 * (spk_clr + rib_t))],
-                             ["cradle pads", box(40, -2.2, 17, 5.2)]],
+                             ["cradle pads", box(40, -2.2 - drop, 17, 5.2)]],
                             [for (k = [0:len(key_posts) - 1]) [str("key post ", k + 1), box(key_posts[k][0], key_posts[k][1], key_post_d, key_post_d)]],
                             [for (k = [0:len(mids_back) - 1]) [str("middle post ", k + 1), box(mids_back[k][0], mids_back[k][1], mid_post_d, mid_post_d)]],
-                            [["top screw", box(top_hole[0], top_hole[1], 4.2, 4.2)]],
+                            [["top screw", box(top_hole[0], top_hole[1], m_post_d, m_post_d)]],
                             // the moulded shell's ribs stand at the board's back edge (plastics lane)
                             [for (y = m_edge_y, x = [0.75, board_w - 0.75]) [str("rib ", x, " ", y), box(x, y, 1.5, 0.8)]],
                             [for (x = m_edge_top) [str("rib top ", x), box(x, board_h - 0.75, 0.8, 1.5)]],
-                            [for (x = m_edge_foot) [str("rib foot ", x), box(x, -5.5, 0.8, 3)]],
+                            [for (x = m_edge_foot) [str("rib foot ", x), box(x, -5.5 - drop, 0.8, 3)]],
                             [for (p = posts) [str("post rib x ", p[0]), box(p[0], p[1], 8, 0.8)]], [for (p = posts) [str("post rib y ", p[0]), box(p[0], p[1], 0.8, 9)]],
-                            [for (p = posts) [str("post ", p[0]), box(p[0], p[1], mid_post_d, mid_post_d)]],
+                            [for (p = posts) [str("post ", p[0]), box(p[0], p[1], m_post_d, m_post_d)]],
                             [for (p = corners) [str("corner rib x ", p[0]), box(p[0] + (p[0] < 40 ? -3 : 3), p[1], 6, 0.8)]], [for (p = corners) [str("corner rib y ", p[0]), box(p[0], p[1] + 3, 0.8, 6)]])]]);
 }
 touch_wheel = [28, 42];   // the area beside a wheel that a thumb on the site's picture may use (WEB-HOME, WS-HW-2)
 if (part == "board3d") {
     assert(cs, "the site shows the CS board");
     echo(BOARD3D = [
-        ["board", [["ring", concat(ring_at, ring_d)], ["w", board_w], ["h", board_h], ["t", board_t], ["r", board_r], ["foot_y", foot_y], ["foot_arc", arc], ["foot_r", corner_r - wall - clr], ["holes", concat([concat(ring_at, ring_hole), top_hole], [for (q = posts) [q[0], q[1], post_hole]])]]],
+        ["board", [["ring", concat(ring_at, ring_d)], ["w", board_w], ["h", board_h], ["t", board_t], ["r", board_r], ["foot_y", foot_y], ["foot_arc", arc], ["foot_r", corner_r - wall - clr], ["holes", concat([concat(ring_at, ring_hole), top_hole], [for (q = posts) [q[0], q[1], post_hole]], [for (q = cover_holes) [q[0], q[1], cover_hole]])], ["slot", concat(fpc_slot, fpc_slot_r)]]],
         ["keys", [for (r = [0:4], c = [0:rows[r] - 1]) [["cap", legends[r][c]], ["shift", shifts[r][c]], ["x", kx(r, c)], ["y", ky(r)], ["w", kw(r)], ["h", kh(r)]]]],
         ["key_r", cap_r],
         ["switch", [["size", 5.1], ["body", sw_body], ["total", sw_total], ["plunger_d", 3.1], ["metal", true]]],   // metal: the button is brass (the BOM's TS-1187A-B-A-B; XKB's drawing of the family, "TS-1187A-X-X-X": "Button, Brass, Yellow"; WS-HW-9)
@@ -574,4 +607,6 @@ else if (part == "clash_keys") intersection() { union() { top_shell(); cable_box
 else if (part == "shells") { bottom(); translate([0, 0, 0.5]) top_shell(); }   // shells.py
 else if (part == "zone") m_post_zone();
 else if (part == "nut_test") nut_test();
+else if (part == "trap_test") trap_test();
+else if (part == "seat_test") seat_test();
 else if (part != "none") assert(false, "unknown part");   // "none": a file that includes this one draws its own

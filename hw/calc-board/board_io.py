@@ -42,7 +42,7 @@ def make() -> str:
         return None
 
     def label(net, n):
-        fixed = {"GND": "GND", "V3_IO": "3.3 V", "IO_TX": "TX", "IO_RX": "RX", "IO_SDA": "SDA", "IO_SCL": "SCL"}
+        fixed = {"GND": "GND", "V3_IO": "3.3 V", "V3_QWIIC": "3.3 V", "IO_TX": "TX", "IO_RX": "RX", "IO_SDA": "SDA", "IO_SCL": "SCL"}
         if net in fixed:
             return fixed[net]
         if n is None:
@@ -56,7 +56,7 @@ def make() -> str:
         out = []
         for k in range(1, 1 + sum(r == ref and p.isdigit() for r, p in where)):
             net = where[(ref, str(k))]
-            n = None if net in ("GND", "V3_IO") else gpio(net)
+            n = None if net in ("GND", "V3_IO", "V3_QWIIC") else gpio(net)
             x, y = place(par, name, k)
             out.append({"label": label(net, n), **({} if n is None else {"gpio": n}), "x": x, "y": y})
         connectors.append({"id": name, "name": title, "fitted": fitted, "pins": out})

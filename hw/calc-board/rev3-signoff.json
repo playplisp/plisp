@@ -1,0 +1,44 @@
+{
+ "what": "calc board revision 3: the checker's score and the gate before an order (release_gate.py items 8 and 9). A line's state is open, done or waived; only the maintainer's words waive a line or close lines 3 and 6.",
+ "checker": {
+  "overall": 85.8,
+  "soft": 85.8,
+  "connected_pct": 100,
+  "hard_failed": 0,
+  "rubric": "layout checker, class C2, JLC rules",
+  "scored": "2026-12-05",
+  "board_sha256": "ca2347120ff205d792eb0f05bdaf203bcbe2085dd794147f3bd46855e77fc984"
+ },
+ "before_order": [
+  {
+   "what": "The bench prototype on store-bought boards proves the circuit and the firmware",
+   "state": "open",
+   "evidence": ""
+  },
+  {
+   "what": "A schematic review against Raspberry Pi's RP2350 hardware design guide and minimal design, line by line, by a reviewer that did not design the board",
+   "state": "done",
+   "evidence": "hw/calc-board/REVIEW-rp2350-rev3.md (2026-12-05): no fault, every U1 pin has the right net; 6 findings answered, 2 open points carried to RELEASE-rev3.md"
+  },
+  {
+   "what": "A paper print of the board at 1:1 with the real parts laid on it (the maintainer's hands)",
+   "state": "open",
+   "evidence": ""
+  },
+  {
+   "what": "The fit audit (hw/mech/audit.py) passes on the revision 3 board with no undecided rule",
+   "state": "open",
+   "evidence": ""
+  },
+  {
+   "what": "Design for rescue: test pads, SWD pads, and a 0 ohm link or a solder jumper in each risky net",
+   "state": "done",
+   "evidence": "hw/calc-board/RESCUE-rev3.md (2026-12-05): power, clock, flash, boot and USB, each with its pad and its link; no board change needed"
+  },
+  {
+   "what": "An outside review at r/PrintedCircuitBoard, posted by the maintainer, its findings answered in the repository",
+   "state": "open",
+   "evidence": ""
+  }
+ ]
+}

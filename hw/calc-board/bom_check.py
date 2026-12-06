@@ -43,12 +43,13 @@ PACKAGE = [
     ("R_0402", r"^0402$"), ("C_0402", r"^0402$"), ("C_0805", r"^0805$"), ("C_1206", r"^1206$"),
     ("SOT-23-5", r"^SOT-23-5$"), ("SOT-23-6", r"^SOT-23-6$"), ("SOT-563", r"^SOT-563$"), ("SOT-23", r"^SOT-23(-3)?$"),
     ("SOT-363", r"SOT-363"), ("VSSOP-8_2.3x2", r"^VSSOP-8$"), ("L_0805", r"^0805$"), ("FH34SRJ-10S", r"^SMD,P=0\.5mm"),
-    ("D_SOD-323", r"^SOD-323$"), ("D_SOD-123", r"^SOD-123$"), ("MSOP-10", r"^MSOP-10$"), ("MSOP-8", r"^MSOP-8$"),
+    ("D_SOD-323", r"^SOD-323$"), ("D_SOD-123", r"^SOD-123$"), ("D_SMF_SOD-123FL", r"^SOD-123FL$"), ("D_SOD-523", r"^SOD-523$"),
+    ("R_0805", r"^0805$"), ("MSOP-10", r"^MSOP-10$"), ("MSOP-8", r"^MSOP-8$"),
     ("QFN-80", r"^QFN-80"), ("VQFN-16", r"QFN-16.*3x3"), ("TQFN-16", r"QFN-16.*3x3"), ("WSON-6", r"^WSON-6.*2x2"),
     ("Texas_X2QFN-12", r"X2-?QFN-12"), ("Crystal_SMD_3215", r"3215"), ("Crystal_SMD_3225", r"3225"),
     ("SOIC-8_5.3x5.3", r"^SOIC-8-208mil$"), ("SOIC-8_3.9x4.9", r"^SOP-8$"), ("L_1008_2520", r"^1008$"), ("Fuse_0805", r"^0805$"),
-    ("USB4505_GCT", r"^SMD$"),                       # the catalog gives no package for the port: MADE_FOR is its check
-    ("L_Abracon_AOTA-B201610S", r"^0806$"),          # 2.0 x 1.6 mm is "0806" in inches
+    ("USB_C_16P_MidMount", r"^SMD$"),                       # the catalog gives no package for the port: MADE_FOR is its check
+    ("L_AOTA-B201610S", r"^0806$"),          # 2.0 x 1.6 mm is "0806" in inches
     ("SW_Push_1P1T_XKB_TS-1187A", r"5\.1x5\.1"), ("SW_SPST_B3U-1000P", r"3x2\.5"),
     ("SIQ-02FVS3", r"^SMD$"),                        # the catalog gives no package for the wheel: MADE_FOR is its check
 ]
@@ -56,8 +57,8 @@ PACKAGE = [
 BY_NAME = [("JST_SH_SM04B-SRSS-TB", "SM04B-SRSS-TB"), ("JST_SH_SM02B-SRSS-TB", "SM02B-SRSS-TB"), ("JST_GH_SM02B-GHS-TB", "SM02B-GHS-TB")]
 # a footprint that is drawn for one maker's part: the catalog's maker part number must start with this, whatever the
 # value says ("speaker", "BOOTSEL", a key's legend)
-MADE_FOR = BY_NAME + [("SW_Push_1P1T_XKB_TS-1187A", "TS-1187A"), ("SW_SPST_B3U-1000P", "B3U-1000P"), ("L_Abracon_AOTA-B201610S", "AOTA-B201610S"),
-                      ("USB4505_GCT", "USB4505"), ("FH34SRJ-10S", "FH34SRJ-10S-0.5SH"), ("SIQ-02FVS3", "SIQ-02FVS3")]
+MADE_FOR = BY_NAME + [("SW_Push_1P1T_XKB_TS-1187A", "TS-1187A"), ("SW_SPST_B3U-1000P", "B3U-1000P"), ("L_AOTA-B201610S", "AOTA-B201610S"),
+                      ("USB_C_16P_MidMount", "HC-TYPE-C-16P"), ("FH34SRJ-10S", "FH34SRJ-10S-0.5SH"), ("SIQ-02FVS3", "SIQ-02FVS3")]
 
 
 def identity_faults(ref, value, fp, row):

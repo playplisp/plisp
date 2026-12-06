@@ -47,12 +47,13 @@ COLS = ["ref", "kind", "x", "y", "w", "l", "h", "turn"]
 KIND = {"R": "r", "C": "c", "L": "l", "D": "d", "Q": "q", "U": "u", "Y": "y", "J": "j", "SW": "sw", "TP": "pad", "JP": "pad", "FID": "pad"}
 # board3d.json has these, from calc.scad: the site draws them already.
 ELSEWHERE = re.compile(r"^(SW(?!27$)\d+|ENC\d+|J1|J3|J10|H\d+)$")
-# The body's height by the start of the footprint's name (mm). Estimates by package: no datasheet was read for them.
+# The body's height by the start of the footprint's name (mm). Estimates by package: no datasheet was read for them, but for the B3U key and the JST GH and SH
+# sockets (hw/mech/parts.toml has their sheets).
 HEIGHT = [("R_0402", 0.35), ("C_0402", 0.5), ("R_0603", 0.45), ("C_0603", 0.8), ("C_0805", 1.25), ("R_0805", 0.5),
           ("C_1206", 1.6), ("Fuse_0805", 0.6), ("L_0805", 0.9), ("L_1008", 1.2), ("L_", 1.2), ("D_SOD-323", 1.0),
           ("LED_", 0.6), ("SOT-23", 1.1), ("SOT-363", 1.0), ("SOT-5", 0.6), ("QFN", 0.9), ("VQFN", 0.9), ("WQFN", 0.75),
           ("TQFN", 0.75), ("DFN", 0.75), ("WSON", 0.75), ("X2QFN", 0.4), ("SOIC", 1.75), ("MSOP", 1.1), ("VSSOP", 0.9),
-          ("TSSOP", 1.1), ("Crystal", 0.8), ("SW_", 1.5), ("JST_", 2.9), ("FH34", 1.0), ("USB", 3.2)]
+          ("TSSOP", 1.1), ("Crystal", 0.8), ("SW_SPST_B3U", 1.6), ("SW_", 1.5), ("JST_GH", 4.35), ("JST_SH", 2.95), ("JST_", 2.9), ("FH34", 1.0), ("USB", 3.2)]
 DEFAULT_H = 0.8
 
 

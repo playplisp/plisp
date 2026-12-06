@@ -11,6 +11,9 @@ decisions are the CADRs and gates it cites. The second wheel is CADR-0106 (the m
 | `place.py` | The seed of the board file: parts placed, no tracks. Run one time; `sync.py` also uses it when there is no board file |
 | `calc-board.kicad_pcb`, `.kicad_pro` | **Revision 2** (CADR-0193): the parts placed by `place.py` on the taller outline, **not routed**, a draft. The sync, parity and BOM checks read it; it has no `[[pcb]]` row until it is routed |
 | `rev1/calc-board-rev1.kicad_pcb`, `.kicad_pro` | **Revision 1**, routed, a draft (2026-11-26), kept as it was: in the gate as a `[[pcb]]` row only. Its outline, netlist and BOM are no longer compared with anything. Do not order from it without a new check |
+| `rev2/calc-board-rev2.kicad_pcb`, `.kicad_pro` | **Revision 2** as it was signed (2026-11-30), kept as it was: in the gate as a `[[pcb]]` row only. Do not order from it |
+| `REVISIONS.md` | What changed from revision 1 to 2 to 3, with the numbers of each board |
+| `sch/` | The drawn schematic of revision 3: one layout file for each sheet, `book.py` draws and checks the set against the netlist, `calc-board.pdf` is the result |
 | `routing/` | How revision 1's tracks were made, step by step, and what is weak in them: `routing/README.md` |
 | `sync.py` | Gate check: KiCad's board and calc.scad agree |
 | `parity.py` | Gate check: the board has the netlist's parts, footprints and pin-to-net joins |

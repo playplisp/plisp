@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "filename": "calc-board.kicad_pro",
+    "version": 3
+  },
+  "erc": {
+    "rule_severities": {
+      "lib_symbol_issues": "ignore",
+      "lib_symbol_mismatch": "ignore",
+      "footprint_link_issues": "ignore"
+    }
+  },
+  "sheets": [
+    [
+      "81b4259d-7287-57bf-bb2d-bdee468487bc",
+      "Root"
+    ],
+    [
+      "c888e7cf-9824-564f-b22a-f94b07dc65e9",
+      "USB"
+    ],
+    [
+      "e2b74cf6-3fa2-53de-ab83-201a9416d088",
+      "Power"
+    ],
+    [
+      "91dc191e-2999-59ef-9de3-f4d48debd511",
+      "Processor"
+    ],
+    [
+      "495d1ab7-a292-532f-8b70-221d5f4f1a35",
+      "Screen"
+    ],
+    [
+      "466b70a2-e1cc-51b7-8bc6-6453c36de9df",
+      "Keys and wheels"
+    ],
+    [
+      "f8763f00-88e7-5015-b44f-7ddcb3ab7667",
+      "Sound and clock"
+    ],
+    [
+      "d8823048-2430-5097-9a89-48c608549471",
+      "Add-on ports"
+    ]
+  ]
+}

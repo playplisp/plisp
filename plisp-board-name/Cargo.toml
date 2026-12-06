@@ -1,0 +1,10 @@
+[package]
+name = "plisp-board-name"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "A board's friendly default name (brave-otter) from its unique id, the same on the board and the computer (CADR-0293, WS-FW-16)"
+
+# no_std: every p'lisp firmware and the plisp command use this one crate, so they name a board the same way.
+[dependencies]
+sha2 = { version = "0.10", default-features = false }

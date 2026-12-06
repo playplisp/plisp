@@ -6,7 +6,7 @@ The numbers are calc.scad's: board3d.json and board-params.json (board3d.py --ch
 The board is calc-board.kicad_pcb when the layout has started; until then it is the seed that place.py makes
 now. This file reads the board as text, with none of place.py's code, so a wrong place in either shows.
 
-It fails when one of these differs by more than 0.01 mm: the outline, a hole, a key, a wheel, the USB-C, the row, the
+It fails when one of these differs by more than 0.01 mm: the outline, the slot, a hole, a key, a wheel, the USB-C, the row, the
 SAO port, a Qwiic port, the thickness, the count of copper layers; or when a place is on the wrong side. On a real
 layout it also fails when a part on the back (its centre or a pad, not its body) is over the cell, the speaker, a post or the cradle's pads.
 """
@@ -125,6 +125,16 @@ def main() -> int:
     for s in children(pcb, "gr_line"):
         if child(s, "layer")[1] == "Edge.Cuts":
             edges += [nums(child(s, "start")), nums(child(s, "end"))]
+    slot = board.get("slot")   # revision 3: the routed slot for the screen's tail, (x0, y0, x1, y1, corner radius) in calc.scad's frame
+    if slot:
+        x0, x1, y0, y1 = slot[0], slot[2], up(slot[3]), up(slot[1])
+        inside = [q for q in edges if x0 - TOL <= q[0] <= x1 + TOL and y0 - TOL <= q[1] <= y1 + TOL]
+        edges = [q for q in edges if q not in inside]
+        if not inside:
+            problems.append("the slot for the screen's tail is not on the board")
+        else:
+            same("the slot", (min(q[0] for q in inside), min(q[1] for q in inside), max(q[0] for q in inside), max(q[1] for q in inside)),
+                 (x0, y0, x1, y1))
     for s in children(pcb, "gr_circle"):
         if child(s, "layer")[1] == "Edge.Cuts":
             c = nums(child(s, "center"))

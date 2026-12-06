@@ -64,13 +64,21 @@ p'lisp also runs inside other programs. If you came for one of these, it lives i
 
 `calc-fw-rp2350/` is the calculator's firmware for the RP2350. It builds and its host tests pass,
 but **no board exists yet**: none of it has run on silicon, so expect it to change once it does.
-The board's KiCad files go public once revision 2 is signed again (the mended cell-safety circuit).
+The board it is written for is in [`hw/calc-board/`](hw/calc-board): see [The board](#the-board).
 
     rustup target add thumbv8m.main-none-eabihf
     cargo install flip-link            # and a C cross-compiler: arm-none-eabi-gcc, with libclang
     cargo build --release -p calc-fw-rp2350 --target thumbv8m.main-none-eabihf \
       --no-default-features --features rp235xb
     cargo test -p calc-fw-rp2350 --lib # the target-free parts, on your computer
+
+## The board
+
+`hw/calc-board/` holds the calculator's board, revision 3: KiCad 10 files (board, schematic, project),
+the netlist, the bill of materials and the fabrication files. RP2350B, 4 layers, 80 x 116 mm. It is
+under review before its first order, so no revision 3 board has been made yet. The board files are
+under the [CERN Open Hardware Licence v2, Permissive](hw/calc-board/LICENSE) (CERN-OHL-P-2.0); the
+software in this repository stays MIT OR Apache-2.0.
 
 ## Factory rigs and test kit
 
@@ -83,7 +91,7 @@ Every unit is tested on rigs that run p'lisp too:
 - `hw/factory/pack/` is the source of the factory's assembly and inspection guide, and
   `hw/factory/rigs/rig-parts.json` lists what a rig set is built from.
 
-The board's own KiCad files follow once revision 2 is signed again.
+The calculator's own board is in [`hw/calc-board/`](hw/calc-board) ([The board](#the-board)).
 
 ## What works
 

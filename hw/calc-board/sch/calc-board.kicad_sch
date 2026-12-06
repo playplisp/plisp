@@ -1,0 +1,435 @@
+(kicad_sch
+	(version 20231120)
+	(generator "eeschema")
+	(generator_version "8.0")
+	(uuid "81b4259d-7287-57bf-bb2d-bdee468487bc")
+	(paper "A3")
+	(title_block
+		(title "p'lisp calc board, revision 3")
+		(date "2026-12-05")
+		(rev "3")
+		(company "p'lisp calc")
+		(comment 1 "status: draft")
+	)
+	(lib_symbols)
+	(text
+		"p'lisp calc board, revision 3"
+		(exclude_from_sim no)
+		(at 25.4 25.4 0)
+		(effects (font (size 3 3) (bold yes)) (justify left bottom))
+		(uuid "1401d676-2798-5d04-864a-dcb983632284")
+	)
+	(text
+		"Signals between sheets are global labels. Supply rails are power symbols."
+		(exclude_from_sim no)
+		(at 25.4 33.02 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "8690ac07-98a1-5dd2-a36b-ae7304593b5d")
+	)
+	(text
+		"The netlist comes from calc_board.py (SKiDL). These sheets are its drawing, checked pin by pin against it."
+		(exclude_from_sim no)
+		(at 25.4 38.1 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "1383665e-abed-54a9-9f02-d32d8dcce0b0")
+	)
+	(polyline
+		(pts (xy 111.76 76.2) (xy 134.62 76.2) (xy 134.62 106.68) (xy 157.48 106.68))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "a4734579-0cbd-5ae8-81dc-f45c614d497b")
+	)
+	(polyline
+		(pts (xy 111.76 147.32) (xy 134.62 147.32) (xy 134.62 116.84) (xy 157.48 116.84))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "2815caf5-23cd-523c-a7ad-06c647e27c80")
+	)
+	(polyline
+		(pts (xy 243.84 111.76) (xy 266.7 111.76))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "81c0dddb-4482-5b9d-945e-59ff6be62c8e")
+	)
+	(polyline
+		(pts (xy 266.7 55.88) (xy 266.7 208.28))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "36df0a76-18c3-54c1-b592-1ec9dc47bd51")
+	)
+	(polyline
+		(pts (xy 266.7 55.88) (xy 289.56 55.88))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "38c70f76-d84c-5659-a782-9eba650d1325")
+	)
+	(polyline
+		(pts (xy 266.7 106.68) (xy 289.56 106.68))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "6f617594-c988-5059-92bd-9ee5edf83850")
+	)
+	(polyline
+		(pts (xy 266.7 157.48) (xy 289.56 157.48))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "f2b491c8-a945-58f6-b1b1-b06f3b4c3f9f")
+	)
+	(polyline
+		(pts (xy 266.7 208.28) (xy 289.56 208.28))
+		(stroke (width 0.3) (type solid))
+		(fill (type none))
+		(uuid "04d55da8-dc06-5dd8-8fe0-d77fc42c3415")
+	)
+	(text
+		"USB data, CC alert"
+		(exclude_from_sim no)
+		(at 114.3 74.422 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "f346e45d-6449-56f9-906b-298faa7d7d40")
+	)
+	(text
+		"rails, on/off, cell voltage"
+		(exclude_from_sim no)
+		(at 114.3 153.162 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "72f78dc5-4ed6-511c-8a1d-51c234d7ad87")
+	)
+	(text
+		"SPI, on/off"
+		(exclude_from_sim no)
+		(at 269.24 54.102 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "7cb4ad37-2830-5e75-b81f-22a698d8e790")
+	)
+	(text
+		"rows, columns"
+		(exclude_from_sim no)
+		(at 269.24 104.902 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "acb37a27-8b02-5129-a04a-39d91f7f711a")
+	)
+	(text
+		"I2S, I2C"
+		(exclude_from_sim no)
+		(at 269.24 155.702 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "fe381605-8702-5018-a227-67b748c734d3")
+	)
+	(text
+		"I2C1, UART"
+		(exclude_from_sim no)
+		(at 269.24 206.502 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "3ce53a88-b3b8-50c2-b81c-2ec530d12bd4")
+	)
+	(text
+		"Supply rails"
+		(exclude_from_sim no)
+		(at 25.4 193.04 0)
+		(effects (font (size 1.27 1.27) (bold yes)) (justify left bottom))
+		(uuid "7777774f-1bd2-5ab4-93f8-a9e8a572502a")
+	)
+	(text
+		"VBUS: 5 V at the USB port (sheet 4)"
+		(exclude_from_sim no)
+		(at 25.4 198.12 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "4241e5d8-624a-5140-8228-17b45b1f6de5")
+	)
+	(text
+		"VSYS: the charger's output, from USB or from the cell (sheet 3)"
+		(exclude_from_sim no)
+		(at 25.4 203.2 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "d2d18527-2c04-5d27-8bf8-bd9bc2d06dcf")
+	)
+	(text
+		"VBAT: the cell (sheet 3). The clock chip and the screen stay on it with the calc off"
+		(exclude_from_sim no)
+		(at 25.4 208.28 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "de606388-fd8b-53cd-aaa7-cb4e9dd2ff0e")
+	)
+	(text
+		"+3V3: buck converter from VSYS, off with the calc (sheet 3)"
+		(exclude_from_sim no)
+		(at 25.4 213.36 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "e5cb306a-5905-5c69-8809-e76f63d8c786")
+	)
+	(text
+		"+1V1: the RP2350's own core regulator (sheet 2)"
+		(exclude_from_sim no)
+		(at 25.4 218.44 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "7744d4c2-012f-5c8b-8c37-03048bcd4809")
+	)
+	(text
+		"PANEL_5V: the screen's 5 V, from the cell (sheet 5)"
+		(exclude_from_sim no)
+		(at 25.4 223.52 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "7530ccda-5e0a-53a7-9663-e38ad19bee32")
+	)
+	(text
+		"V3_IO: fused 3.3 V for the add-on ports (sheet 8)"
+		(exclude_from_sim no)
+		(at 25.4 228.6 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "4b9f8a91-dfee-5154-b454-55ee2cdc79aa")
+	)
+	(text
+		"Revision 3, 2026-12-05: static protection on the open ports, one 100 nF at each supply pin of the processor, M3 holes."
+		(exclude_from_sim no)
+		(at 25.4 243.84 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "b484633e-bacd-51b4-b85b-b1c76aa82e4f")
+	)
+	(sheet
+		(at 25.4 60.96)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "c888e7cf-9824-564f-b22a-f94b07dc65e9")
+		(property
+			"Sheetname"
+			"USB"
+			(at 25.4 60.26 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"usb.kicad_sch"
+			(at 25.4 92.04 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "4"))))
+	)
+	(text
+		"Sheet 4"
+		(exclude_from_sim no)
+		(at 27.94 68.58 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "7a3f6e2a-3df7-55b7-8b4a-a328dc66dd4b")
+	)
+	(text
+		"port, CC chip, 5 V out as a host, cradle contacts"
+		(exclude_from_sim no)
+		(at 27.94 74.93 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "9e6e2dfc-c7e1-5ce9-a95b-b3c83c45dfa5")
+	)
+	(sheet
+		(at 25.4 132.08)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "e2b74cf6-3fa2-53de-ab83-201a9416d088")
+		(property
+			"Sheetname"
+			"Power"
+			(at 25.4 131.38 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"power.kicad_sch"
+			(at 25.4 163.16 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "3"))))
+	)
+	(text
+		"Sheet 3"
+		(exclude_from_sim no)
+		(at 27.94 139.7 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "3b2887bb-8d2a-5131-a501-c098960f6214")
+	)
+	(text
+		"5 V in, charger, cell, 3.3 V, on/off circuit"
+		(exclude_from_sim no)
+		(at 27.94 146.05 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "d0be70fd-8887-5aa5-98eb-bf110fd15e15")
+	)
+	(sheet
+		(at 157.48 96.52)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "91dc191e-2999-59ef-9de3-f4d48debd511")
+		(property
+			"Sheetname"
+			"Processor"
+			(at 157.48 95.82 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"mcu.kicad_sch"
+			(at 157.48 127.6 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "2"))))
+	)
+	(text
+		"Sheet 2"
+		(exclude_from_sim no)
+		(at 160.02 104.14 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "2274c848-a2d8-558b-b59f-612844aeaa82")
+	)
+	(text
+		"RP2350B, flash, RAM, crystal, debug pads"
+		(exclude_from_sim no)
+		(at 160.02 110.49 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "12a09ab2-c418-50d3-bffd-36f0f672282b")
+	)
+	(sheet
+		(at 289.56 40.64)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "495d1ab7-a292-532f-8b70-221d5f4f1a35")
+		(property
+			"Sheetname"
+			"Screen"
+			(at 289.56 39.94 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"screen.kicad_sch"
+			(at 289.56 71.72 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "5"))))
+	)
+	(text
+		"Sheet 5"
+		(exclude_from_sim no)
+		(at 292.1 48.26 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "b86e4915-5c25-5f22-9338-6d0b3025a6e0")
+	)
+	(text
+		"on/off bit, 5 V supply, connector"
+		(exclude_from_sim no)
+		(at 292.1 54.61 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "71cc5c58-7d17-5140-8236-682e08e67c61")
+	)
+	(sheet
+		(at 289.56 91.44)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "466b70a2-e1cc-51b7-8bc6-6453c36de9df")
+		(property
+			"Sheetname"
+			"Keys and wheels"
+			(at 289.56 90.74 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"keys.kicad_sch"
+			(at 289.56 122.52 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "6"))))
+	)
+	(text
+		"Sheet 6"
+		(exclude_from_sim no)
+		(at 292.1 99.06 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "85a59d2c-29ac-5f1d-b03e-b5251482a789")
+	)
+	(text
+		"key matrix, power key, two encoders"
+		(exclude_from_sim no)
+		(at 292.1 105.41 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "7787a75e-d792-5230-98ca-796eba5ffbcb")
+	)
+	(sheet
+		(at 289.56 142.24)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "f8763f00-88e7-5015-b44f-7ddcb3ab7667")
+		(property
+			"Sheetname"
+			"Sound and clock"
+			(at 289.56 141.54 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"sound.kicad_sch"
+			(at 289.56 173.32 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "7"))))
+	)
+	(text
+		"Sheet 7"
+		(exclude_from_sim no)
+		(at 292.1 149.86 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "f7821673-f495-56d2-b81d-e1eb9f27f06a")
+	)
+	(text
+		"speaker amplifier, clock chip"
+		(exclude_from_sim no)
+		(at 292.1 156.21 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "2f9a7fac-bd2b-5c11-a892-c24a21e221c5")
+	)
+	(sheet
+		(at 289.56 193.04)
+		(size 86.36 30.48)
+		(fields_autoplaced yes)
+		(stroke (width 0.1524) (type solid))
+		(fill (color 0 0 0 0))
+		(uuid "d8823048-2430-5097-9a89-48c608549471")
+		(property
+			"Sheetname"
+			"Add-on ports"
+			(at 289.56 192.34 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property
+			"Sheetfile"
+			"ports.kicad_sch"
+			(at 289.56 224.12 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances (project "calc-board" (path "/81b4259d-7287-57bf-bb2d-bdee468487bc" (page "8"))))
+	)
+	(text
+		"Sheet 8"
+		(exclude_from_sim no)
+		(at 292.1 200.66 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "3cfde11b-a81f-5d5a-b358-8c2e596f359d")
+	)
+	(text
+		"Qwiic, SAO, pin row"
+		(exclude_from_sim no)
+		(at 292.1 207.01 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "0d44575e-03d1-5e89-88f6-5d8ae1cbd337")
+	)
+	(sheet_instances (path "/" (page "1")))
+)

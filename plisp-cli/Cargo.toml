@@ -23,3 +23,9 @@ ctrlc = "3.5"
 # Installed apps are packages in JSON, named by their SHA-256 (CADR-0089, CADR-0013).
 serde_json = "1"
 sha2 = "0.10"
+# `plisp devices` (CADR-0293): boards on USB serial, boards on the network over mDNS, and the nREPL to each.
+# No libudev: on Linux serialport reads USB ids from sysfs, so the build needs no system library.
+serialport = { version = "4.10", default-features = false }
+mdns-sd = { version = "0.22", default-features = false }
+plisp-nrepl = { path = "../plisp-nrepl" }
+plisp-board-name = { path = "../plisp-board-name" }

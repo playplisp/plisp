@@ -20,14 +20,34 @@ about = "The front and the one-piece keypad: the key fit test."
 parts = ["shell/front.stl", "keypad/keypad.stl"]
 
 [[job]]
+name = "front"
+about = "The case's front alone (M3 nut traps)."
+parts = ["shell/front.stl"]
+
+[[job]]
 name = "keypad"
 about = "The one-piece keypad alone."
 parts = ["keypad/keypad.stl"]
 
 [[job]]
 name = "calc-shell-and-keypad"
-about = "The whole case: back, front and keypad."
+about = "The whole case: the countersunk back (M3 x 12), front and keypad."
 parts = ["shell/back.stl", "shell/front.stl", "keypad/keypad.stl"]
+
+[[job]]
+name = "back-countersunk"
+about = "The case's back for four M3 x 12 countersunk screws (CADR-0296)."
+parts = ["shell/back.stl"]
+
+[[job]]
+name = "back-hex"
+about = "The case's back for four M3 x 8 hex-socket screws (CADR-0296)."
+parts = ["shell/back-cap.stl"]
+
+[[job]]
+name = "board-stand-in"
+about = "The bare board at its real size, solid, to fit inside the case."
+parts = ["founder-feel/board.stl"]
 
 [[job]]
 name = "fit-coupon"
@@ -46,3 +66,15 @@ name = "key-jig-tamp"
 about = "The keypad press's tamp: it pushes every key home at once."
 print = "0.20mm QUALITY @MK3"
 parts = ["key-jig/tamp.stl"]
+
+[[job]]
+name = "trap-test"
+about = "The nut trap test: M3 and M2 side-slot traps, no supports (2026-12-06)."
+print = "0.20mm QUALITY @MK3"
+parts = ["trap-test/test.stl"]
+
+[[job]]
+name = "seat-test"
+about = "The M3 screw seat test: a countersunk seat (M3 x 12) and a hex-socket recess (M3 x 8), each into a nut trap at the case's heights (2026-12-06)."
+print = "0.20mm QUALITY @MK3"
+parts = ["seat-test/test.stl"]

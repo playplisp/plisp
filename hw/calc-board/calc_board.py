@@ -70,7 +70,10 @@ for p in (10, 32, 51, 65):  # DVDD x3, VREG_FB
     v11 += u1[p]
 gnd += u1[62], u1[81]
 # Core regulator [parts CS-20]. VREG_AVDD is filtered from +3V3 by 33R and 4.7uF.
-l1 = part("Device", "L", "L1", "Inductor_SMD:L_Abracon_AOTA-B201610S",
+# Revision 3: the coil's own footprint, with the polarity dot at pad 2 (the 1.1 V end). RP2350 datasheet 6.3.8: "The
+# inductor must be marked for polarity ... and placed on the layout as indicated in Figure 23": the dot is at the
+# output capacitor's end, not at VREG_LX. KiCad's footprint has no mark, so revision 2 did not say which way round.
+l1 = part("Device", "L", "L1", "plisp:L_AOTA-B201610S_dot",
           "3.3uH AOTA-B201610S3R3-101-T")
 Net("VREG_LX").connect(u1[63], l1[1])
 v11 += l1[2]
@@ -82,6 +85,12 @@ two("R", "33", v3, avdd)
 v11.drive = avdd.drive = POWER
 for net in (v3, v11, avdd):
     two("C", "4.7uF", net, gnd)
+# Revision 3: a second 4.7 uF on the 1.1 V net, at the far side of the chip (RP2350 datasheet 6.3.8.1: "for best
+# performance we recommend a second 4.7 uF capacitor is used on the VOUT net ... Don't place this near LX/COUT").
+# Its own reference: the counter's next number would move every later capacitor's number.
+_c = part("Device", "C", "C101", C0402, "4.7uF")
+v11 += _c[1]
+gnd += _c[2]
 # Decoupling [parts CS-21]: 3 on +1V1 and 9 on +3V3 (pins 68 and 69 share one). CS-21 does not
 # say which capacitor serves ADC_AVDD (pin 59), so this draft adds a tenth. To check.
 for _ in range(3):
@@ -89,6 +98,14 @@ for _ in range(3):
 for _ in range(10):
     two("C", "100nF", v3, gnd)
 two("C", "10uF", v3, gnd, C0805)
+# Revision 3: one 100 nF for each supply pin of U1, each within 3 mm of its pin (the layout checker's rule NEW-g4-07,
+# and the Raspberry Pi minimal design's habit). Before: 13 small capacitors for 17 pins. Two more on 3.3 V (so pins 68
+# and 69 no longer share), one more on 1.1 V (at VREG_FB's pin, on the output side of the regulator's capacitor), and one
+# on VREG_AVDD after its 33 ohm (beside the 4.7 uF that the datasheet asks for). Their own references, as C101.
+for _ref, _net in (("C103", v3), ("C104", v3), ("C105", v11), ("C106", avdd)):
+    _c = part("Device", "C", _ref, C0402, "100nF")
+    _net += _c[1]
+    gnd += _c[2]
 
 # --- Crystal [parts CS-04] ----------------------------------------------------------
 y1 = part("Device", "Crystal_GND24", "Y1", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
@@ -126,9 +143,24 @@ gnd += boot[2]
 two("R", "1k", qss, bsel)
 
 # --- USB-C [parts CS-16], device and host [ASK-0123] -----------------------------------
+# Revision 3: the port is HCTL HC-TYPE-C-16P-CB0.8 (LCSC C2894900: 1285 in stock on 2026-11-30; GCT's USB4505: 10).
+# Its drawing (HC-TYPE-C-16P-CB0.8 rev A, sheets 1 and 2) has the same shell (8.94 x 3.16 x 6.5), lands, slots and
+# cutout as GCT's; the one difference is that its shell sits 0.8 mm into the board, not 1.0.
 j1 = part("Connector", "USB_C_Receptacle_USB2.0_16P", "J1",
-          "plisp:USB4505_GCT_MidMount_1.0mm", "USB4505-03-0-A")
-vbus += j1["A4"], j1["A9"], j1["B4"], j1["B9"]
+          "plisp:USB_C_16P_MidMount_CB0.8", "HC-TYPE-C-16P-CB0.8")
+# Revision 3: the port's 5 V pins have their own net. Between it and VBUS is a place for a ferrite (the research lane's
+# rule E4, docs/design/certification-checklist.md): 0 ohm in 0805 now (Uniroyal's sheet V.3, section 7: a 0805 jumper
+# carries 2 A; the port takes or gives 0.5 A). At the port, a surge diode with a 24 V stand-off (SMF24A): a 5 V part,
+# as rule U5 first asked, would conduct and burn on a faulty charger's 20 V, which the switch Q1 is made to stand. It
+# clamps at 38.9 V at its rated pulse, over the 30 V of Q1 and Q2: it takes the edge off a surge, it is no guarantee.
+vbus_j = Net("VBUS_J")
+vbus_j += j1["A4"], j1["A9"], j1["B4"], j1["B9"]
+_r = part("Device", "R", "R132", "Resistor_SMD:R_0805_2012Metric", "0R 0805")
+vbus_j += _r[1]
+vbus += _r[2]
+_d = part("Device", "D_TVS", "D32", "plisp:D_SMF_SOD-123FL", "SMF24A")
+vbus_j += _d[1]
+gnd += _d[2]
 gnd += j1["A1"], j1["A12"], j1["B1"], j1["B12"], j1["SH"]
 dp, dm, dpm, dmm = Net("USB_DP"), Net("USB_DM"), Net("USB_DP_MCU"), Net("USB_DM_MCU")
 dp += j1["A6"], j1["B6"]
@@ -170,7 +202,8 @@ def fet(kind, ref, g, d, s, value):
     d += q[3]
 
 
-def schottky(ref, a, k, value="BAT54WS", fp="Diode_SMD:D_SOD-323"):
+# Revision 3: the SOD-323 diodes are on the maker's lands (0.7 x 0.7; the footprint audit of 2026-11-29).
+def schottky(ref, a, k, value="BAT54WS", fp="plisp:D_SOD-323_0.7x0.7"):
     d = part("Device", "D_Schottky", ref, fp, value)
     a += d["A"]
     k += d["K"]
@@ -178,7 +211,7 @@ def schottky(ref, a, k, value="BAT54WS", fp="Diode_SMD:D_SOD-323"):
 
 # 5 V in: the port through a switch that is off while the port gives 5 V itself, or the cradle; a diode each, so neither feeds the
 # other (CADR-0116). The switch's gate is at half of VBUS, so it stands 20 V. A faulty charger that gives 20 V
-# still kills U8 and U9 (7 V and 6 V parts): that is accepted. The diodes cost about 0.3 V.
+# still kills U8 (a 7 V part): that is accepted. (Revision 3: U9's clamp pin is on 3.3 V, so U9 no longer sees it.) The diodes cost about 0.3 V.
 vsw, v5in, vcr = Net("VBUS_SW"), Net("V5IN"), Net("CRADLE_5V")
 vgate, hoff = Net("VBUS_G"), Net("HOST_OFF_N")
 hact, hhold = Net("HOST_ACT"), Net("HOST_HOLD")
@@ -255,6 +288,12 @@ gnd += j10[2], j10["MP"]
 # charger's current, a few millijoules), and a static spark at the plug.
 q4g, q15g, q16s = Net("BAT_GATE"), Net("BAT_SENSE"), Net("BAT_REV")
 fet("P", "Q4", q4g, batp, vbat, "AO3401A")
+# Revision 3, for rescue: an open solder jumper across Q4. A drop of solder joins the cell straight to VBAT if the
+# switch block has a fault on a made board (the block passed its simulation, 2026-12-02; no bench test yet). Bridged,
+# the board has no protection against a reversed cell.
+jp2 = part("Jumper", "SolderJumper_2_Open", "JP2", "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", "CELL SWITCH BYPASS")
+batp += jp2[1]
+vbat += jp2[2]
 fet("N", "Q15", q15g, q4g, gnd, "BSS138")
 fet("N", "Q16", gnd, q15g, q16s, "BSS138")
 # Their own references (R101 to R103), not the counter's: the board is routed, and a new part in the middle of the
@@ -297,7 +336,7 @@ two("R", "100k", vbat, pwr_key)
 # same wait. 1k limits the charging current.
 hold, hold_a, latch = wire("PWR_HOLD", 3), Net("HOLD_A"), Net("PWR_LATCH")
 two("R", "1k", hold, hold_a)
-d2 = part("Device", "D_Schottky", "D2", "Diode_SMD:D_SOD-323", "BAT54WS")
+d2 = part("Device", "D_Schottky", "D2", "plisp:D_SOD-323_0.7x0.7", "BAT54WS")
 hold_a += d2["A"]
 latch += d2["K"]
 two("R", "100k", latch, gnd)
@@ -324,11 +363,16 @@ rrc += u11[2]
 gnd += u11[3]
 rny += u11[4]
 vbat += u11[5]
+# Revision 3: the gate's own 100 nF at its supply pin (TI's rule for each logic part; the layout rubric of 2026-12-02
+# found none). Its own reference, as C101.
+_c = part("Device", "C", "C102", C0402, "100nF")
+vbat += _c[1]
+gnd += _c[2]
 run = Net("RUN")
 schottky("D12", run, rny)
 # C's own pin: the diode lets C pull it low and keeps the cell's pull-up out of an unpowered chip. Firmware turns on
 # the pin's own pull-up; before that the pin may read as pressed (its state after reset is not checked). The diode's drop against the input-low limit is not checked (stage 4).
-d1 = part("Device", "D_Schottky", "D1", "Diode_SMD:D_SOD-323", "BAT54WS")
+d1 = part("Device", "D_Schottky", "D1", "plisp:D_SOD-323_0.7x0.7", "BAT54WS")
 wire("KEY_C", 31, d1["A"])
 pwr_key += d1["K"]
 vsense = wire("VBAT_SENSE", 41)
@@ -349,7 +393,7 @@ two("C", "100nF", vsense, gnd)
 rtc_vdd = Net("RTC_VDD")
 rtc_vdd.drive = POWER
 for ref, src in (("D4", vbat), ("D5", v3)):
-    d = part("Device", "D_Schottky", ref, "Diode_SMD:D_SOD-323", "BAS70WS")
+    d = part("Device", "D_Schottky", ref, "plisp:D_SOD-323_0.7x0.7", "BAS70WS")
     src += d["A"]
     rtc_vdd += d["K"]
 u5 = part("Timer_RTC", "PCF8563T", "U5", "Package_SO:MSOP-8_3x3mm_P0.65mm", "BM8563EMA")
@@ -372,7 +416,7 @@ two("R", "4.7k", v3, scl)
 alarm = Net("RTC_INT")
 alarm += u5["~{INT}"]
 two("R", "1M", rtc_vdd, alarm)  # 4 uA while INT is low: firmware clears it before a power cut
-d3 = part("Device", "D_Schottky", "D3", "Diode_SMD:D_SOD-323", "BAT54WS")
+d3 = part("Device", "D_Schottky", "D3", "plisp:D_SOD-323_0.7x0.7", "BAT54WS")
 wire("RTC_WAKE", 47, d3["A"])
 alarm += d3["K"]
 link = Net("ALARM")
@@ -380,7 +424,7 @@ two("R", "0R", alarm, link)
 two("C", "100nF", link, pwr_key)  # a pulse, as a tap of C
 
 # --- USB host [ASK-0123]: the port gives 5 V to what is plugged in. Read: TI SLLSEN9F (TUSB320), SLVSF14B (TPS61023),
-# SLVS841G (TPS2552). Not read: the TUSB320LI's own sheet (the stocked one). Two locks: firmware starts the boost
+# SLVS841G (TPS2552). Read 2026-12-03 for the I2C address only: the TUSB320LI's own sheet, SLLSEP2D (the stocked part; the parts thread reports that its pins match). Two locks: firmware starts the boost
 # (USB_5V_EN, off at reset), and the CC chip alone turns the switch on, only while it is attached as a source. So a
 # firmware fault cannot drive 5 V into a charger; a CC chip fault cannot start the boost. HOST_N low with 3.3 V dead turns the switch on, but then the boost has no enable. Switch: about 575 mA (524 to 638 by the sheet's equations), blocks reverse current.
 # The CC chip starts as a sink (PORT low), as the two 5.1k did: unpowered it still pulls CC down, so a dead cell charges.
@@ -394,7 +438,7 @@ u6 = part("Interface_USB", "TUSB320", "U6", "Package_DFN_QFN:Texas_X2QFN-12_1.6x
 cc1 += u6[1]
 cc2 += u6[2]
 v3 += u6[12]
-gnd += u6[10], u6[11], u6[3], u6[5]  # enabled; sink at start; I2C, address 0x60
+gnd += u6[10], u6[11], u6[3], u6[5]  # enabled; sink at start; I2C, address 0x47 (ADDR low; SLLSEP2D, pin table and table 5: the LI part. The plain TUSB320 is at 0x60)
 two("C", "100nF", v3, gnd)
 vdet = Net("VBUS_DET")
 vdet += u6[4]
@@ -446,7 +490,8 @@ two("C", "4.7uF 25V", vbus, gnd, C0805)  # a sink may have 10 uF at most on VBUS
 u9 = part("Power_Protection", "USBLC6-2SC6", "U9", "Package_TO_SOT_SMD:SOT-23-6", "USBLC6-2SC6")
 dp += u9[1], u9[6]
 dm += u9[3], u9[4]
-vbus += u9[5]
+v3 += u9[5]   # revision 3 (rule U5): the clamp pin on 3.3 V, not on VBUS: D+ and D- clamp nearer their own level, and a
+#               faulty charger's 20 V does not reach this 6 V part. While 3.3 V is off, the host holds D+ and D- low.
 gnd += u9[2]
 
 # --- The cradle's five contacts [0116]: pads on the back, D+ GND 5V GND D-.
@@ -498,14 +543,20 @@ two("R", "150k", cdet, gnd)
 # boost's input about 4 uA, flip-flop under 1 uA (10 at most), undervoltage part 0.15 uA, the two 4.7 M about 1 uA:
 # about 27 uA. Firmware: SCLK, SI and SCS low while the panel is off; read PANEL_SENSE_N, because a dip of the cell
 # under 3.08 V turns the panel off and it stays off.
+# Revision 3 (the maintainer, 2026-11-30: "like if the connector was in the back and there was a routed hole?"): the connector
+# is on the board's BACK. The cable leaves the module's lower edge, goes down through a slot in the board and back up
+# under it; the module lies flat on the front. Seen from the front, each of the cable's lines is where it was (the bend
+# is along x), but a connector on the back is the mirror of one on the front: the panel's terminal t is now the
+# connector's contact 11 - t. The cable's contacts (on the module's back face, Sharp's figure 8-1, "Back side up") then
+# look at the board: the FH34SRJ takes contacts on both faces (Hirose's catalog page, 2017.5: "Top & Bottom contact").
 ffc = template("FH34SRJ-10S", "J", [(n, name, f) for n, name, f in (
-    (1, "SCLK", T.INPUT), (2, "SI", T.INPUT), (3, "SCS", T.INPUT), (4, "EXTCOMIN", T.INPUT), (5, "DISP", T.INPUT),
-    (6, "VDDA", T.PWRIN), (7, "VDD", T.PWRIN), (8, "EXTMODE", T.INPUT), (9, "VSS", T.PWRIN), (10, "VSSA", T.PWRIN),
+    (10, "SCLK", T.INPUT), (9, "SI", T.INPUT), (8, "SCS", T.INPUT), (7, "EXTCOMIN", T.INPUT), (6, "DISP", T.INPUT),
+    (5, "VDDA", T.PWRIN), (4, "VDD", T.PWRIN), (3, "EXTMODE", T.INPUT), (2, "VSS", T.PWRIN), (1, "VSSA", T.PWRIN),
     ("MP", "MP", T.PASSIVE))])
 j2 = ffc(ref="J2", tag="J2", value="FH34SRJ-10S-0.5SH(50)", footprint="plisp:FH34SRJ-10S-0.5SH")
-for name, gpio, pin in (("PANEL_SCLK", 22, 1), ("PANEL_SI", 23, 2), ("PANEL_SCS", 21, 3)):   # SPI0: SCK 22, TX 23
-    two("R", "100k", wire(name, gpio, j2[pin]), gnd)   # low while the RP2350 has no power (Sharp, Remark 6-2)
-gnd += j2[9], j2[10], j2["MP"]
+for name, gpio, pin in (("PANEL_SCLK", 22, 1), ("PANEL_SI", 23, 2), ("PANEL_SCS", 21, 3)):   # SPI0: SCK 22, TX 23; pin: the panel's terminal
+    two("R", "100k", wire(name, gpio, j2[11 - pin]), gnd)   # low while the RP2350 has no power (Sharp, Remark 6-2)
+gnd += j2[11 - 9], j2[11 - 10], j2["MP"]
 p_on, p_onb, p_disp, p5, p_vin = Net("PANEL_ON"), Net("PANEL_ON_N"), Net("PANEL_DISP"), Net("PANEL_5V"), Net("PANEL_VIN")
 p_pre, p_clr, p_uv, p_g = Net("PANEL_CLK"), Net("PANEL_CLR_N"), Net("PANEL_UV_N"), Net("PANEL_GATE")
 uvp = template("TPS3839", "U", [(1, "GND", T.PWRIN), (2, "RESET", T.OUTPUT), (3, "VDD", T.PWRIN)])
@@ -550,14 +601,14 @@ l4 = part("Device", "L", "L4", "Inductor_SMD:L_0805_2012Metric", "4.7uH LQM21PN4
 p_vin += l4[1]
 Net("PANEL_LX").connect(l4[2], u16[5])
 two("C", "10uF", p5, gnd, C0805)
-p5 += j2[6], j2[7], j2[8]   # VDDA, VDD, and EXTMODE high: VCOM from the EXTCOMIN pin
+p5 += j2[11 - 6], j2[11 - 7], j2[11 - 8]   # VDDA, VDD, and EXTMODE high: VCOM from the EXTCOMIN pin
 two("C", "100nF", p5, gnd)  # VDDA to VSS (Sharp, Figure 9-1)
 two("C", "1uF", p5, gnd)    # VDD to VSS
 two("R", "100k", p_on, p_disp)
-p_disp += j2[5]
+p_disp += j2[11 - 5]
 two("C", "100nF", p_disp, gnd)   # DISP to VSS (Sharp, Figure 9-1)
 extcom = Net("PANEL_EXTCOMIN")
-extcom += j2[4], u5["CLKO"]   # the clock chip's 1 Hz, with the RP2350 off too (CADR-0200)
+extcom += j2[11 - 4], u5["CLKO"]   # the clock chip's 1 Hz, with the RP2350 off too (CADR-0200)
 two("R", "4.7M", p_disp, extcom)   # CLKOUT is open drain. A slow edge (about 0.2 ms): no edge limit of EXTCOMIN was read
 
 # --- Keys: the MCU scans the matrix, 5 x 6, no diodes (as the perfboard unit), but for C [0112] ---------
@@ -566,6 +617,40 @@ KEYMAP = [["SHIFT", "AC", "DEL", "MR", "M+", "SQRT"], ["7", "8", "9", "(", ")"],
 # Revision 2: each line is on the pin that looks at its keys (route2/pins_rev2.py), so the numbers are not in a row.
 rows = [wire(f"ROW{r}", g) for r, g in enumerate((20, 25, 19, 24, 26))]
 cols = [wire(f"COL{c}", g) for c, g in enumerate((30, 18, 27, 17, 16, 15))]
+
+
+# Static protection for a board that is held in the hand with no shell (item 4 of ASK-0160; the maintainer, 2026-11-30: "Sign,
+# then start item 4 after", and, on the open question whether the key's brass button touches a contact: "can you just do
+# it optimistically?"). A finger on a key, a wheel or a Qwiic pin must not reach a processor pin directly:
+#   each key line and each wheel line has 1 k between the part and the processor (the line's name stays at the
+#   processor, so the pin map does not change; the part's side has the name with _K);
+#   each key line, and the power key's line, has a place for a 3.3 V ESD diode to ground on the part's side. It is NOT
+#   FITTED by default: fit it (one BOM line) if a meter shows the brass button on a contact, or an ESD test asks for it;
+#   each Qwiic port has a four-line ESD array, fitted: its pins are open to fingers and cables.
+# Own references (R110 on, D20 on, U20, U21), not the counters': the board is routed.
+def guarded(line, n, diode=True):
+    """The part's side of a processor line: through 1 k, with a diode's place to ground."""
+    k = Net(line.name + "_K")
+    r = part("Device", "R", f"R{110 + n}", R0402, "1k")
+    line += r[1]
+    k += r[2]
+    if diode:
+        esd_place(k, n)
+    return k
+
+
+def esd_place(net, n, value="ESD H3V3LD5B, NOT FITTED"):
+    d = part("Device", "D_TVS", f"D{20 + n}", "Diode_SMD:D_SOD-523", value)
+    net.connect(d[1])
+    gnd.connect(d[2])
+
+
+rows_k = [guarded(line, i) for i, line in enumerate(rows)]
+cols_k = [guarded(line, 5 + i) for i, line in enumerate(cols)]
+# The C key's line goes to the power latch, not to a processor pin: a diode's place only. Its value names no 3.3 V
+# part: PWR_KEY rises to the cell's 4.2 V, and a 3.3 V diode there can hold the board on (rubric check of 2026-12-02).
+# If a diode is ever fitted there, it is a part with a stand-off of 5 V or more.
+esd_place(pwr_key, 11, "ESD 5V OR MORE, NOT FITTED")
 n = 0
 for r, legends in enumerate(KEYMAP):
     for c, legend in enumerate(legends):
@@ -576,17 +661,17 @@ for r, legends in enumerate(KEYMAP):
             pwr_key += sw[1]
             gnd += sw[2]
             continue
-        rows[r] += sw[1]
-        cols[c] += sw[2]
+        rows_k[r] += sw[1]
+        cols_k[c] += sw[2]
 
 # --- Wheels. ENC1 = right (pins unchanged); ENC2 = left [0106]. -------------
 # The raw turn of the two is opposite; firmware corrects it, so the wiring is the same.
 for ref, side, base in (("ENC1", "R", 5), ("ENC2", "L", 44)):
     e = part("Device", "RotaryEncoder_Switch", ref, "plisp:SIQ-02FVS3",   # the footprint's S2 pads are the frame's lands
              f"SIQ-02FVS3 {side}")
-    wire(f"ENC{side}_A", base, e["A"])
-    wire(f"ENC{side}_B", base + 1, e["B"])
-    wire(f"ENC{side}_SW", base + 2, e["S1"])
+    # 1 k in each line (the wheel's metal frame is on ground already: no diode's place)
+    for k_, (pin_, name_) in enumerate((("A", "A"), ("B", "B"), ("S1", "SW"))):
+        guarded(wire(f"ENC{side}_{name_}", base + k_), 12 + (0 if side == "R" else 3) + k_, diode=False).connect(e[pin_])
     gnd += e["C"], e["S2"]
 
 # --- Sound [parts CS-10 to CS-12]: MAX98357A, speaker; no slider (the maintainer, 2026-11-25) --------------
@@ -622,12 +707,14 @@ for name, gpio in (("IO_35", 35), ("IO_42", 42), ("IO_43", 43), ("IO_36", 36), (
 sda1, scl1 = wire("IO_SDA", 38), wire("IO_SCL", 39)
 two("R", "4.7k", v3io, sda1)  # the factory fits both Qwiic connectors, so the pull-ups too (the maintainer, 2026-11-25)
 two("R", "4.7k", v3io, scl1)
-row = part("Connector_Generic", "Conn_01x08", "J6", "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical", "IO ROW, NOT FITTED")
+# Revision 3: the row stands at the board's left edge, beside the screen (the maintainer, 2026-11-30: "edge is actually better
+# ergonomically for a hacker"): with the screen flat on the board, a row under its edge cannot be soldered. Between the
+# left wheel and the first key there is room for seven pins at 2.54 mm, so the second ground pin is gone.
+row = part("Connector_Generic", "Conn_01x07", "J6", "Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Vertical", "IO ROW, NOT FITTED")
 gnd += row[1]
 v3io += row[2]
 for n, name in enumerate(("IO_TX", "IO_RX", "IO_35", "IO_42", "IO_43"), 3):
     io[name] += row[n]
-gnd += row[8]
 # SAO: 3.3 V, GND, SDA, SCL, two GPIO. The order is SAO v1.69bis.
 sao = part("Connector_Generic", "Conn_02x03_Odd_Even", "J7", "Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical", "SAO, NOT FITTED")
 v3io += sao[1]
@@ -636,12 +723,37 @@ sda1 += sao[3]
 scl1 += sao[4]
 io["IO_36"] += sao[5]
 io["IO_37"] += sao[6]
-for ref in ("J8", "J9"):  # Qwiic: GND, 3.3 V, SDA, SCL
+# Revision 3 (the maintainer, 2026-11-30: static protection "on exposed user-touchable interfaces (like the thumbwheels,
+# Qwiic/SAO headers, and dock pads)" before the run of bare boards): the IO row's and the SAO port's bare pads are open
+# to fingers too. A 3.3 V ESD diode to ground at each signal pad, FITTED (H3V3LD5B: bi-directional, 12.5 pF typical,
+# 0.2 uA at 3.3 V at most; sheet rev 2.0). The pads' 3.3 V pin is on V3_IO, which the Qwiic arrays' supply pin clamps.
+# The dock's contacts (J11, J12) have U15 on both data lines and its clamp pin on their 5 V. The wheels have a
+# grounded metal frame and 1 k in each line.
+for _n, _net in enumerate((io["IO_TX"], io["IO_RX"], io["IO_35"], io["IO_42"], io["IO_43"], io["IO_36"], io["IO_37"], sda1, scl1)):
+    _d = part("Device", "D_TVS", f"D{33 + _n}", "Diode_SMD:D_SOD-523", "ESD H3V3LD5B")
+    _net += _d[1]
+    gnd += _d[2]
+# Revision 3: a place for a ferrite in the Qwiic ports' 3.3 V (the research lane's rule E4,
+# docs/design/certification-checklist.md): 0 ohm now; a ferrite bead of the same size if a lab's scan asks for it.
+v3q = Net("V3_QWIIC")
+_r = part("Device", "R", "R131", R0402, "0R")
+v3io += _r[1]
+v3q += _r[2]
+for ref, esd in (("J8", "U20"), ("J9", "U21")):  # Qwiic: GND, 3.3 V, SDA, SCL
     q = part("Connector_Generic_MountingPin", "Conn_01x04_MountingPin", ref, "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", "SM04B-SRSS-TB")
     gnd += q[1], q["MP"]
-    v3io += q[2]
+    v3q += q[2]
     sda1 += q[3]
     scl1 += q[4]
+    # The port's ESD array (item 4, above). Tech Public SRV05-4 sheet, "Circuit and pin schematic": pins 1, 3, 4, 6 are
+    # the four lines, 2 is ground, 5 is the supply's clamp. Two lines are used; the other two stay open.
+    a = part("Power_Protection", "SRV05-4", esd, "Package_TO_SOT_SMD:SOT-23-6", "SRV05-4")
+    sda1 += a[1]
+    gnd += a[2]
+    scl1 += a[3]
+    a[4] += NC  # noqa: F821
+    v3q += a[5]
+    a[6] += NC  # noqa: F821
 
 # --- The keyring hole: plated, with a ring on both faces so that a metal ring does not wear it (the maintainer, 2026-11-25: "Yes
 # the ring for real both sides"). On GND, so that a spark from a key goes there. No part is fitted.
@@ -710,14 +822,18 @@ BOM = {
     ("AO3401A", "SOT-23"): ("jlc", "C15127", "AO3401A"), ("SI2302", "SOT-23"): ("jlc", "C2891732", "SI2302"),
     ("BSS138", "SOT-23"): ("jlc", "C78284", "BSS138"),
     ("BAT54WS", "D_SOD-323"): ("jlc", "C7502694", "BAT54WS"), ("B5819W", "D_SOD-123"): ("jlc", "C2943878", "B5819W"),
-    ("USBLC6-2SC6", "SOT-23-6"): ("jlc", "C2827654", "USBLC6-2SC6"), ("FSUSB42MUX", "MSOP-10"): ("jlc", "C11355", "FSUSB42MUX"),
+    ("USBLC6-2SC6", "SOT-23-6"): ("jlc", "C2827654", "USBLC6-2SC6"),
+    # the Qwiic ports' ESD arrays: 362536 in stock on 2026-11-19
+    ("SRV05-4", "SOT-23-6"): ("jlc", "C558418", "SRV05-4"),
+    ("ESD H3V3LD5B", "D_SOD-523"): ("jlc", "C20615817", "H3V3LD5B"),   # the IO row's and the SAO port's diodes: 4121647 in stock on 2026-11-19
+    ("FSUSB42MUX", "MSOP-10"): ("jlc", "C11355", "FSUSB42MUX"),
     ("SN74LVC1G14DBVR", "SOT-23-5"): ("jlc", "C7835", "SN74LVC1G14DBVR"), ("TLV62569DBVR", "SOT-23-5"): ("jlc", "C141836", "TLV62569DBVR"),
     ("TPS2552DRVR", "WSON-6"): ("jlc", "C473916", "TPS2552DRVR"), ("TPS61023DRLR", "SOT-563"): ("jlc", "C919459", "TPS61023DRLR"),
     ("TUSB320LIRWBR", "Texas_X2QFN-12"): ("jlc", "C2836598", "TUSB320LIRWBR"), ("BQ24075RGTR", "VQFN-16"): ("jlc", "C15464", "BQ24075RGTR"),
     ("BM8563EMA", "MSOP-8"): ("jlc", "C269878", "BM8563EMA"), ("MAX98357A", "TQFN-16"): ("jlc", "C910544", "MAX98357AETE+T"),
     ("32.768kHz 12.5pF", "Crystal_SMD_3215"): ("jlc", "C32346", "Q13FC13500004"),
     ("12MHz ABM8-272-T3", "Crystal_SMD_3225"): ("jlc", "C20625731", "ABM8-272-T3"),
-    ("3.3uH AOTA-B201610S3R3-101-T", "L_Abracon"): ("jlc", "C42411119", "AOTA-B201610S3R3-101-T"),   # 119 in stock on 2026-11-19
+    ("3.3uH AOTA-B201610S3R3-101-T", "L_AOTA"): ("jlc", "C42411119", "AOTA-B201610S3R3-101-T"),   # 119 in stock on 2026-11-19
     # chosen 2026-11-27 from the catalog (the maintainer: "Why do I need to provide input?": the picks are ours to make)
     ("W25Q128JVSIQ", "SOIC-8_5.3x5.3"): ("jlc", "C97521", "W25Q128JVSIQ"),          # 16 MB flash; basic
     ("BAS70WS", "D_SOD-323"): ("jlc", "C7502716", "BAS70WS"),                       # at the clock chip: 100 nA back at most
@@ -727,7 +843,9 @@ BOM = {
     # The port: the part the footprint is drawn for. 47 in stock on 2026-11-19: enough for the first boards only. Its
     # drawing asks for a 0.8 mm board; ours is 1.2 mm. Revision 2 changes to HCTL HC-TYPE-C-16P-CB0.8 (C2894900), which
     # needs its own footprint and a port opening 0.2 mm lower in the case.
-    ("USB4505-03-0-A", "USB4505_GCT"): ("jlc", "C6582300", "USB4505-03-0-A", "47 in stock on 2026-11-19; revision 2 changes to HCTL HC-TYPE-C-16P-CB0.8, LCSC C2894900 (new footprint)"),
+    ("HC-TYPE-C-16P-CB0.8", "USB_C_16P_MidMount"): ("jlc", "C2894900", "HC-TYPE-C-16P-CB0.8", "1285 in stock on 2026-11-30 (LCSC's page)"),
+    ("0R 0805", "R_0805"): ("jlc", "C17477", "0805W8F0000T5E"),   # the ferrite's place on the port's 5 V; basic
+    ("SMF24A", "D_SMF_SOD-123FL"): ("jlc", "C169430", "SMF24A"),       # 106522 in stock in the catalog of 2026-11-19
     # the Sharp panel's circuit (CADR-0197, CADR-0200), from the catalog of 2026-11-19
     ("TPS61222DCKR", "SOT-363"): ("jlc", "C116461", "TPS61222DCKR"), ("TPS3839G33DBZR", "SOT-23"): ("jlc", "C485802", "TPS3839G33DBZR"),
     ("SN74LVC1G74DCUR", "VSSOP-8"): ("jlc", "C70285", "SN74LVC1G74DCUR"),
@@ -750,9 +868,9 @@ BOM = {
     ("SIQ-02FVS3 L", "SIQ-02FVS3"): ("jlc", "C2925423", "SIQ-02FVS3"), ("SIQ-02FVS3 R", "SIQ-02FVS3"): ("jlc", "C2925423", "SIQ-02FVS3"),
     # copper only: no part is bought or fitted
     ("FIDUCIAL", "Fiducial"): ("board", "", ""),
-    ("", "TestPoint_Pad"): ("board", "", ""), ("3V3 link", "SolderJumper"): ("board", "", ""), ("KEYRING", "KEYRING"): ("board", "", ""), ("CRADLE PADS", "CRADLE_PADS"): ("board", "", ""), ("DOCK EDGE", "DOCK_EDGE"): ("board", "", ""),
+    ("", "TestPoint_Pad"): ("board", "", ""), ("3V3 link", "SolderJumper"): ("board", "", ""), ("CELL SWITCH BYPASS", "SolderJumper"): ("board", "", ""), ("KEYRING", "KEYRING"): ("board", "", ""), ("CRADLE PADS", "CRADLE_PADS"): ("board", "", ""), ("DOCK EDGE", "DOCK_EDGE"): ("board", "", ""),
 }
-DNP = {"0R DNP", "IO ROW, NOT FITTED", "SAO, NOT FITTED"}   # a footprint with no part on it
+DNP = {"0R DNP", "IO ROW, NOT FITTED", "SAO, NOT FITTED", "ESD H3V3LD5B, NOT FITTED", "ESD 5V OR MORE, NOT FITTED"}   # a footprint with no part on it
 # Not decided, so bom_check.py stays red for them (the reason; what is known):
 OPEN_LINES = {}
 import builtins as _b  # noqa: E402

@@ -257,7 +257,8 @@ module loc_slot(d, h) hull() for (sx = [-1, 1]) {
     translate([sx * loc_adj[0], loc_bolt_u + loc_adj[1] + d / 2 * sqrt(2), loc_z0 - 1]) cylinder(d = 0.01, h = h);
 }
 loc_head_d = (sb - loc_z0) + spine_t - loc_bolt_l + 0.6;   // the pocket's depth: the bolt's tip stops 0.6 under the spine's front
-module loc_nut() translate([0, loc_bolt_u, zb - fit - 2.6]) { rotate([0, 0, 30]) cylinder(d = 5.8 / cos(30), h = 2.61, $fn = 6); translate([0, 0, -spine_t]) cylinder(d = 3.4, h = spine_t + 0.1); }
+m3_nut_af = 5.7;   // M3 nut pocket across flats: drops in, keyed, the bolt pulls it onto the floor (case trap test 2026-12-05, nuts 5.38 AF; CADR-0289)
+module loc_nut() translate([0, loc_bolt_u, zb - fit - 2.6]) { rotate([0, 0, 30]) cylinder(d = m3_nut_af / cos(30), h = 2.61, $fn = 6); translate([0, 0, -spine_t]) cylinder(d = 3.4, h = spine_t + 0.1); }
 module arm_closed(bought = true) {   // bought = false: the printed parts alone
     upper_arm(); forearm(); head();
     if (bought) color("#111") translate([-pblock[0] / 2, head_u, contact_z - pblock[2] / 2]) cube(pblock);

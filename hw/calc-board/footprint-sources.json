@@ -181,6 +181,11 @@
    "drawing": "no part: copper jumper, KiCad library",
    "checked": "2026-11-29"
   },
+  "SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm": {
+   "library": "Jumper",
+   "drawing": "no part: copper jumper, open, KiCad library (JP2, the cell switch's bypass)",
+   "checked": "2026-12-05"
+  },
   "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm": {
    "library": "Package_DFN_QFN",
    "drawing": "Maxim package outline 21-0136 rev O (in the MAX98357A sheet, p. 36 and 37), code T1633-4: body 3.0, lead 0.20 to 0.30 wide and 0.30 to 0.50 long at 0.50 pitch, middle pad 0.95 to 1.25 square (1.10 nominal). Ours 0.25 x 0.825 from 1.026 to 1.85, middle land 1.23 square. Maxim's land pattern 90-0031 was not read (analog.com did not answer)",
@@ -215,6 +220,36 @@
    "library": "Package_SON",
    "drawing": "TI package drawing, 'Example board layout' DRV0006D (4225563/A), in the TPS255xx sheet: lands 0.45 x 0.3 at 0.65 pitch, 1.95 between rows, middle land 1.0 x 1.6. Ours 0.375 x 0.4, 1.774 between rows (outer edge 1.075 against 1.2: 0.075 mm past the body's edge), middle land 1.0 x 1.6",
    "checked": "2026-11-29"
+  },
+  "L_AOTA-B201610S_dot": {
+   "library": "plisp",
+   "drawing": "Abracon AOTA-B201610S3R3-101-T sheet rev A (2024-09-13), 'Recommended land pattern': two lands 1.00 x 1.60, 1.00 between. Ours 0.8 x 1.6, 0.7 between (from 0.35 to 1.15 from the middle; the maker's from 0.5 to 1.5): 0.15 mm longer inward, 0.35 mm shorter outward; the part's 0.6 mm ends (0.4 to 1.0) are on them, with 0.15 mm of land past the end. Revision 3: the same lands, plus the polarity dot at pad 2 (the 1.1 V end): RP2350 datasheet 6.3.8, figure 23 (the dot is at the output capacitor's end) and figure 25",
+   "checked": "2026-11-30"
+  },
+  "USB_C_16P_MidMount_CB0.8": {
+   "library": "plisp",
+   "drawing": "HCTL drawing HC-TYPE-C-16P-CB0.8 rev A, sheet 2, recommended PCB layout: lands, slots and cutout (the same pattern as GCT USB4505 rev A2); sheet 1: shell 8.94 x 3.16 x 6.5, 0.80 into the board, leads 0.70 past the shell",
+   "checked": "2026-11-30"
+  },
+  "D_SOD-323_0.7x0.7": {
+   "library": "plisp",
+   "drawing": "Hongjiacheng BAT54WS (rev 2.1) and BAS70WS (rev 1.0) sheets, 'Suggested pad layout': X 0.65 to 0.75, Y 0.65 to 0.75, Z 2.10 to 2.20. Ours 0.7 x 0.7 at 1.075 from the middle (Z 2.15): the maker's lands; part 2.3 to 2.8 over the leads, so the longest lead ends 0.025 mm inside the land",
+   "checked": "2026-11-30"
+  },
+  "D_SMF_SOD-123FL": {
+   "library": "plisp",
+   "drawing": "Jingdao SMF series sheet (2020.10), page 4, 'The recommended mounting pad size': lands 1.2 x 1.2, 2.0 between. Ours the same (at 1.6 from the middle); part 3.5 to 3.8 over the leads, lead 0.7 to 0.9 long. Pin 1 = cathode (page 1, pinning)",
+   "checked": "2026-11-30"
+  },
+  "D_SOD-523": {
+   "library": "Diode_SMD",
+   "drawing": "Hongjiacheng H3V3LD5B sheet rev 2.0, page 3, 'Suggested pad layout': X 0.55 to 0.65, Y 0.65 to 0.75, Z 1.37 to 1.47. Ours 0.6 x 0.7 at 0.7 from the middle (Z 1.4): the maker's lands; part 1.50 to 1.70 over the leads. The part is bi-directional: no polarity",
+   "checked": "2026-11-30"
+  },
+  "PinHeader_1x07_P2.54mm_Vertical": {
+   "library": "Connector_PinHeader_2.54mm",
+   "drawing": "no part fitted: a row of holes at 2.54 mm. Revision 3: seven pins of the same pattern (KiCad PinHeader_1x07_P2.54mm_Vertical)",
+   "checked": "2026-11-30"
   }
  }
 }

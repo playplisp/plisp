@@ -158,6 +158,17 @@
    "preferred": false,
    "price": "1-999:0.0011,1000-2999:0.0009,3000-9999:0.0008,10000-49999:0.0007,50000-50199:0.0006,50200-:0.0006"
   },
+  "C17477": {
+   "mpn": "0805W8F0000T5E",
+   "maker": "UNI ROYAL Uniroyal Elec",
+   "package": "0805",
+   "category": "Resistors / Chip Resistor - Surface Mount",
+   "description": "-55℃~+155℃ 0Ω 125mW 150V Thick Film Resistor ±1% ±800ppm/℃ 0805 Chip Resistor - Surface Mount ROHS",
+   "stock": 6171305,
+   "library": "basic",
+   "preferred": false,
+   "price": "1-999:0.0044,1000-4999:0.0036,5000-9999:0.003,10000-49999:0.0027,50000-99999:0.0026,100000-:0.0025"
+  },
   "C23733": {
    "mpn": "CL05A475MP5NRNC",
    "maker": "Samsung Electro Mechanics",
@@ -444,6 +455,17 @@
    "preferred": false,
    "price": "1-49:0.2151,50-149:0.174,150-499:0.154,500-2999:0.1361,3000-5999:0.1276,6000-:0.1246"
   },
+  "C169430": {
+   "mpn": "SMF24A",
+   "maker": "Shandong Jingdao Microelectronics",
+   "package": "SOD-123FL",
+   "category": "Circuit Protection / ESD And Surge Protection (TVS/ESD)",
+   "description": "-55℃~+150℃ 1uA 200W@10/1000us 24V 29.5V 38.9V 5.1A@10/1000us TVS Unidirectional SOD-123FL ESD and Surge Protection (TVS/ESD) ROHS",
+   "stock": 106522,
+   "library": "extended",
+   "preferred": false,
+   "price": "1-199:0.0228,200-599:0.0179,600-2999:0.0152,3000-8999:0.0136,9000-20999:0.0122,21000-:0.0114"
+  },
   "C189893": {
    "mpn": "SM02B-GHS-TB(LF)(SN)",
    "maker": "JST",
@@ -576,6 +598,17 @@
    "preferred": false,
    "price": "1-199:0.0312,200-599:0.0269,600-3499:0.0251,3500-10499:0.0207,10500-20999:0.02,21000-:0.0197"
   },
+  "C558418": {
+   "mpn": "SRV05-4",
+   "maker": "TECH PUBLIC",
+   "package": "SOT-23-6",
+   "category": "Circuit Protection / ESD And Surge Protection (TVS/ESD)",
+   "description": "-55℃~+125℃ 0.3pF、0.8pF 20V 3A 500nA 5V 60W 6V ESD Four channels IEC 61000-4-2、IEC 61000-4-5、IEC 61000-4-4 Unidirectional SOT-23-6 ESD and Surge Protection (TVS/ESD) ROHS",
+   "stock": 362536,
+   "library": "extended",
+   "preferred": false,
+   "price": "1-199:0.0268,200-599:0.0202,600-2999:0.0173,3000-8999:0.015,9000-20999:0.0141,21000-:0.0135"
+  },
   "C910544": {
    "mpn": "MAX98357AETE+T",
    "maker": "Analog Devices Inc Maxim Integrated",
@@ -653,6 +686,17 @@
    "preferred": false,
    "price": "1-499:0.0141,500-2999:0.0116,3000-5999:0.008,6000-23999:0.0072,24000-50999:0.0068,51000-:0.0066"
   },
+  "C2894900": {
+   "mpn": "HC-TYPE-C-16P-CB0.8",
+   "maker": "HCTL",
+   "package": "SMD",
+   "category": "Connectors / USB Connectors",
+   "description": "-25℃~+85℃ 1 10000 times 16P 3A 5V 6.5mm Female Recessed Type-C SMD USB Connectors ROHS",
+   "stock": 1317,
+   "library": "extended",
+   "preferred": false,
+   "price": "1-9:0.5754,10-29:0.4557,30-99:0.4033,100-499:0.3393,500-1499:0.3098,1500-:0.2934"
+  },
   "C2925423": {
    "mpn": "SIQ-02FVS3",
    "maker": "Mitsumi Electric",
@@ -675,17 +719,6 @@
    "preferred": false,
    "price": "1-499:0.0179,500-2999:0.0143,3000-5999:0.0113,6000-29999:0.0101,30000-44999:0.0091,45000-:0.0085"
   },
-  "C6582300": {
-   "mpn": "USB4505-03-0-A",
-   "maker": "Global Connector Technology",
-   "package": "SMD",
-   "category": "Connectors / USB Connectors",
-   "description": "",
-   "stock": 47,
-   "library": "extended",
-   "preferred": false,
-   "price": "1-9:1.282,10-29:1.0656,30-99:0.9453,100-499:0.8119,500-1399:0.7517,1400-:0.724"
-  },
   "C7502694": {
    "mpn": "BAT54WS",
    "maker": "hongjiacheng",
@@ -707,6 +740,17 @@
    "library": "extended",
    "preferred": true,
    "price": "1-499:0.0169,500-2999:0.0139,3000-5999:0.0116,6000-23999:0.0106,24000-50999:0.0098,51000-:0.0093"
+  },
+  "C20615817": {
+   "mpn": "H3V3LD5B",
+   "maker": "hongjiacheng",
+   "package": "SOD-523",
+   "category": "Circuit Protection / ESD And Surge Protection (TVS/ESD)",
+   "description": "-55℃~+125℃ 100W@8/20us 12.5pF 12V 200nA 3.3V 6.5V 8A@8/20us Bidirectional ESD IEC 61000-4-2、IEC 61000-4-5 SOD-523 ESD and Surge Protection (TVS/ESD) ROHS",
+   "stock": 4121647,
+   "library": "extended",
+   "preferred": true,
+   "price": "1-499:0.0192,500-1499:0.015,1500-7999:0.0131,8000-23999:0.0108,24000-47999:0.0102,48000-:0.0098"
   },
   "C20625731": {
    "mpn": "ABM8-272-T3",

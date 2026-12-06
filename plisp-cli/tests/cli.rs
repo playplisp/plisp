@@ -393,3 +393,67 @@ fn install_list_and_uninstall_an_app() {
         o.stderr
     );
 }
+
+/// `plisp devices` is `plisp device list` (CADR-0293): the simulator is always listed, boards when they answer.
+#[test]
+fn devices_lists_the_simulator_and_says_how_to_reach_boards() {
+    let d = dir("devices", &[]);
+    let home = d.join("home");
+    let o = device(&d, &home, &["list"]);
+    assert_eq!(o.code, 0, "{}", o.stderr);
+    let mut lines = o.stdout.lines();
+    assert!(lines.next().unwrap().starts_with("NAME"), "{}", o.stdout);
+    assert!(
+        o.stdout.contains("this computer") && o.stdout.contains("simulator"),
+        "{}",
+        o.stdout
+    );
+    let all = Command::new(env!("CARGO_BIN_EXE_plisp"))
+        .arg("devices")
+        .env("PLISP_HOME", &home)
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&all.stdout).contains("simulator"));
+    let o = device(&d, &home, &["name", "Not OK"]);
+    assert_eq!(o.code, 2);
+    let o = device(&d, &home, &["name", "Kitchen"]);
+    assert!(
+        o.code == 2 && o.stderr.contains("can't be a board name"),
+        "{}",
+        o.stderr
+    );
+    let o = device(&d, &home, &["-s", "sim", "repl"]);
+    assert!(
+        o.code == 2 && o.stderr.contains("plisp with no arguments"),
+        "{}",
+        o.stderr
+    );
+}
+
+/// `plisp device startup` refuses a file named main.clj before it looks for a board (CADR-0311 item 2).
+#[test]
+fn startup_refuses_main_clj_and_bad_names() {
+    let d = dir(
+        "startup",
+        &[("main.clj", "(def x 1)"), ("Rainbow.clj", "(def y 2)")],
+    );
+    let home = d.join("home");
+    let o = device(&d, &home, &["startup", "main.clj"]);
+    assert!(
+        o.code == 2 && o.stderr.contains("its own name keeps it safe"),
+        "{}",
+        o.stderr
+    );
+    let o = device(&d, &home, &["startup", "Rainbow.clj"]);
+    assert!(
+        o.code == 2 && o.stderr.contains("can't be a file on the board"),
+        "{}",
+        o.stderr
+    );
+    let o = device(&d, &home, &["startup", "--none", "a.clj"]);
+    assert!(
+        o.code == 2 && o.stderr.contains("files or --none"),
+        "{}",
+        o.stderr
+    );
+}

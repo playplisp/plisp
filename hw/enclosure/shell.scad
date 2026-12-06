@@ -13,16 +13,20 @@ m_rib_t = 0.75; m_radius = 1.0;        // a rib's free edge; the radius in the f
 // the common 0.25 to 0.5 x the wall, at the low end so the root does not grow into a thick spot that sinks. mould.py checks every root.
 m_fillet = 0.45;
 m_lip_h = 1.5; m_lip_t = 0.95; m_lip_in = 0.2; m_lip_gap = 0.2; m_lip_deg = 3;   // the lip hangs from the top, inside the bottom's rim
-m_post_d = 4.2; m_hole0 = 2.45; m_collar_d = 6.7; m_collar_h = 3.0; head_step = 0.2; m_pilot0 = 1.72; corner_d = 4.0;
+seat_z = flat ? sink + (head_d - 3.45) / 2 : head_h;   // the top of a head's seat: a countersink's cone ends at the hole (m_hole0)
+m_post_d = m3 ? 5.2 : 4.2; m_hole0 = m3 ? 3.45 : 2.45; m_collar_d = head_d + 2.4; m_collar_h = seat_z + 1.4; head_step = 0.2; m_pilot0 = 1.72; corner_d = 4.0;
 m_foot = [[15.82, 13.6], [64.18, 13.6]];        // the top's posts that hold the board's lower part down, over key_posts
 m_edge_y = [4, 20, 34, 56, 66]; m_edge_top = [22, 30, 50, 58]; m_edge_foot = [27, 53];   // ribs under the board's edge
 m_slot = 6.0; m_usb = 8.2; m_qw = 6.0;          // half widths: the wheel's slot, and the gaps in the lip
 // Brass insert, M2: SPIROL Series 14 short, tapered (its Inserts for Plastics design guide): 2.92 long, 3.58 over the knurl, the hole 3.12 at
 // the mouth and 3.00 at 2.92; 0.8 deeper than the insert is asked (2 pitches). Boss 5.0 is the least (Albany County's chart); SPIROL's best is 2 x 3.58.
-ins_hole = 3.14; ins_end = 3.02; ins_l = 2.92; ins_boss = 5.0; ins_deep = 3.5;
-// M2 nut, DIN 934: 4.0 across the flats, 1.6 thick. The front prints face down, so the pocket is open upward, with no roof: the nut is
-// tapped in and six sides grip it (the maintainer, 2026-11-25). nut_w is the pocket across the flats: from the test fixture (part "nut_test"), NOT MEASURED YET.
-nut_w = 4.0; nut_deep = 2.0; nut_wall = 0.9; nut_lead = 0.3; m_flat_y = -0.15;   // m_flat_y: where the lower insert and self-tapping posts stop, beside the keys
+ins_hole = m3 ? 4.0 : 3.14; ins_end = m3 ? 3.85 : 3.02; ins_l = m3 ? 3.0 : 2.92; ins_boss = m3 ? 7.0 : 5.0; ins_deep = m3 ? 3.7 : 3.5;
+// M3: a short tapered insert, 3.0 long, 4.6 over the knurl, the hole 4.0 at the mouth (ASSUMED: no M3 insert chosen yet). It takes a
+// screw 2 shorter than the nut does (ins_screw_l): M3 x 10 flat, M3 x 6 cap.
+ins_screw_l = !m3 ? screw_l : flat ? 10 : 6;
+// M2 nut, DIN 934: 4.0 across the flats, 1.6 thick. It slides into a side slot in the front's post (nut_trap, 2026-12-06); until then
+// the pocket was open at the seam and six sides gripped it (the maintainer, 2026-11-25). nut_w is the pocket across the flats: from the test fixture (part "nut_test"), NOT MEASURED YET.
+nut_w = m3 ? 5.5 : 4.0; nut_deep = m3 ? 2.8 : 2.0; nut_wall = 0.9; nut_lead = 0.3; m_flat_y = -0.15;   // m_flat_y: where the lower insert and self-tapping posts stop, beside the keys
 nut_test_w = [for (k = [0:8]) 4.20 - 0.05 * k];
 m_lo = dial_z - dial_t / 2 - slot_clr; m_hi = dial_z + dial_t / 2 + slot_clr;
 
@@ -36,7 +40,7 @@ assert(m_lo >= back_r - 0.15 && m_hi < z_split, "the wheel slot");
 assert(min([for (y = m_edge_y) abs(y - qwiic_y)]) > 4.2 + 1, "an edge rib meets a Qwiic connector");
 assert(max(m_edge_y) + 1 < wheel_y - dial_d / 2 - 2, "an edge rib meets a wheel");
 assert(nut_deep >= 1.6, "a nut stands out of its pocket");
-assert(head_h + 10 <= z_bt + 0.05 + ins_deep, "a screw reaches the end of its hole");
+assert(post_type != "insert" || head_h + ins_screw_l <= z_bt + 0.05 + ins_deep, "a screw reaches the end of its hole");
 assert(z_bt + 0.05 + ins_deep <= z_top - 1.0, "the front is thin over an insert");
 assert(min([for (x = m_edge_foot) abs(x - 40)]) > 17 / 2 + 1, "an edge rib meets the cradle's pads");
 
@@ -175,7 +179,13 @@ module m_bottom() difference() {
         m_ring(z_split - m_lip_h - 0.15, -wall - m_lip_in + m_lip_t + m_lip_gap, -wall - 0.6, tan(m_lip_deg), mr);
         m_lip_gaps(0);
     }
-    for (p = screws) translate([p[0], p[1], 0]) {
+    // a countersunk head: its top sink under the face, a 90 degree cone that prints with no bridge, face down
+    if (flat) for (p = screws) translate([p[0], p[1], 0]) {
+        translate([0, 0, -eps]) cylinder(d1 = head_d + 2 * mr * sink, d2 = head_d, h = sink + 2 * eps);
+        translate([0, 0, sink]) cylinder(d1 = head_d, d2 = m_hole0, h = (head_d - m_hole0) / 2);
+        translate([0, 0, sink + (head_d - m_hole0) / 2 - eps]) cylinder(d1 = m_hole0, d2 = m_hole0 - 2 * mr * 8, h = 8);
+    }
+    else for (p = screws) translate([p[0], p[1], 0]) {
         translate([0, 0, -eps]) cylinder(d1 = head_d + 2 * mr * head_h, d2 = head_d, h = head_h);
         // the recess' roof prints as two bridges, one layer each: first across, then square, then the hole is round
         intersection() { cylinder(d1 = head_d, d2 = head_d - 2 * mr * (head_h + head_step), h = head_h + head_step); m_block(0, 0, m_hole0, 10, head_h - 2 * eps, head_h + head_step, f = 0); }
@@ -231,7 +241,12 @@ module m_top_post(p) {
 module m_top_hole(p) translate([p[0], p[1], z_bt + 0.05]) {
     if (post_type == "insert") translate([0, 0, -eps]) cylinder(d1 = ins_hole, d2 = ins_hole - (ins_hole - ins_end) * ins_deep / ins_l, h = ins_deep);
     if (post_type == "tap") translate([-p[0], -p[1], -z_bt - 0.05]) m_pilot(p);
-    if (post_type == "nut") nut_pocket(nut_w, z_in - z_bt - 0.05, m_lower(p) ? 0 : 30);
+    // M3: a flat toward the wall at the top corners too (a corner would reach 0.3 into the wall), and no lead-in past the wall's inside
+    if (post_type == "nut" && fdm_fit == 0) intersection() {
+        nut_pocket(nut_w, nut_hole_end - z_bt - 0.05, m_lower(p) || m3 ? 0 : 30);
+        translate([-p[0], -p[1], -z_bt - 0.05]) m_body(z_bt - 1, z_in + 1, -wall - m_lip_in - 0.05);   // inside the lip
+    }
+    if (post_type == "nut" && fdm_fit > 0) nut_trap(nut_hole_end - z_bt - 0.05, m_lower(p) ? 90 : p[0] < 40 ? 0 : 180);
 }
 // The lower posts are cut straight through beside the keys, so the pocket is open there and grips five sides (the maintainer, 2026-11-25: four are plenty).
 module nut_open(w = nut_w) translate([-10, w / 2 - 0.05, -1]) cube([20, 10, 40]);
@@ -241,10 +256,81 @@ module nut_post(p, z0, z1) translate([p[0], p[1], 0]) { translate([0, 0, z0]) cy
 module nut_pocket(w, deep, turn = 30) {     // turn 30: flats to the sides, a corner up; 0: a flat up, for the open posts
     translate([0, 0, -eps]) rotate(turn) cylinder(d = w / cos(30), h = nut_deep + eps, $fn = 6);
     translate([0, 0, -eps]) rotate(turn) cylinder(d1 = (w + 2 * nut_lead) / cos(30), d2 = w / cos(30), h = nut_lead, $fn = 6);
-    cylinder(d = 2.3, h = deep);
+    cylinder(d = m3 ? m_hole0 : 2.3, h = deep);   // M3: on into the plate, past the tip (deep: nut_hole_end)
+}
+// The trap, printed fronts only (the maintainer, 2026-12-06: "the inside has to hold the nut strongly enough that the screw pulls the shell
+// together"): until then the pocket opened at the seam, toward the screw's head, and tightening pulled the nut back out of it. Now
+// the nut slides in from the side, dir (the lower posts: toward the keys, where the post is open; the top corners: toward the middle),
+// and sits on nut_floor of plastic, which the screw pulls it against. Its flats lie along the slot, so it cannot turn.
+// It prints with no support (his: a support in the slot leaves residue that stops the nut): the front prints face down, so the floor
+// is a bridge of nut_w + nut_slot_room over the slot, held on three sides. The screw's hole stops one layer (nut_skin) short of the
+// slot, so that bridge is whole; the screw pokes through it. The slot's mouth has a lead-in of nut_mouth a side (trap_slot), so a
+// string there does not stop the nut. Put the nuts in before the keypad: it covers the lower posts' slots. The moulded front keeps the pocket (a side slot is a side action in the mould).
+nut_floor = 1.0; nut_slot_h = nut_deep - 0.25; nut_slot_room = 0.2; nut_skin = 0.2; nut_mouth = 0.3;
+// M3: the nut is 2.4 thick, so the slot goes 0.2 into the plate (1.2 of it stays) and the tip's hole goes on into the plate, past z_in.
+nut_t = m3 ? 2.4 : 1.6; nut_hole_end = max(z_in, head_h + screw_l + 0.2);
+assert(head_h + screw_l >= z_bt + 0.05 + nut_floor + nut_t + 0.3, "the screw does not reach through the nut");
+assert(nut_hole_end <= z_top - 0.6, "the screw's hole is near the front's face");
+assert(!m3 || post_type != "tap", "no M3 self-tapping post yet: m_pilot is M2's");
+assert(z_bt + 0.05 + nut_floor + nut_slot_h <= (m3 ? z_top - 1.2 : z_in - 0.4), "the slot is too near the plate");
+module nut_trap(deep, dir, w = nut_w + nut_slot_room, skin = nut_skin) {
+    translate([0, 0, -eps]) cylinder(d = m_hole0, h = nut_floor - skin + eps);   // the screw's way into the floor
+    translate([0, 0, nut_floor + nut_slot_h - eps]) cylinder(d = m_hole0, h = deep - nut_floor - nut_slot_h);   // and on past the nut, for its tip
+    translate([0, 0, nut_floor]) rotate(dir) trap_slot(w, nut_slot_h, nut_post_d() / 2);
+}
+// The slot: the nut's hexagon, flats along x, and a straight slot w wide out of the post (radius r), 0.6 past its face, through
+// whatever rib meets the post there; its mouth widens by nut_mouth a side, from nut_mouth inside the face to nut_mouth outside it.
+module trap_slot(w, h, r) {
+    cylinder(d = w / cos(30), h = h, $fn = 6);
+    translate([0, -w / 2, 0]) cube([r + 0.6, w, h]);
+    hull() { translate([r - nut_mouth, -w / 2, 0]) cube([eps, w, h]); translate([r + nut_mouth, -w / 2 - nut_mouth, 0]) cube([0.6 - nut_mouth, w + 2 * nut_mouth, h]); }
+}
+// A 45 degree roof in place of the bridge does not fit: at nut_w wide it is 2.1 deep, and the post is 3.35 tall.
+// The trap test (2026-12-06), printed as it lies: the plate on the bed, each post up, its slot's bridge near the top. Each cell is
+// [label, nut across the flats, nut thick, screw hole, skin, slot across the flats]. The M3 row is for the nuts on hand; the M2 row is
+// the case's own (shell.scad nut_trap), for when M2 nuts come. Each has the case's 1.0 floor over the slot and 0.6 under it, its
+// mouth's lead-in, and a hole on to the bed, so any screw length goes through.
+trap_cells = [
+    [["M3 56", 5.5, 2.4, 3.4, 0.2, 5.6], ["M3 57", 5.5, 2.4, 3.4, 0.2, 5.7], ["M3 58", 5.5, 2.4, 3.4, 0.2, 5.8], ["M3 57o", 5.5, 2.4, 3.4, 0, 5.7]],
+    [["M2 41", 4.0, 1.6, m_hole0, 0.2, 4.1], ["M2 42", 4.0, 1.6, m_hole0, 0.2, 4.2], ["M2 43", 4.0, 1.6, m_hole0, 0.2, 4.3], ["M2 42o", 4.0, 1.6, m_hole0, 0, 4.2]]];
+module trap_test() {
+    pitch = 13; base = plate;
+    for (r = [0, 1], k = [0:3]) let (c = trap_cells[r][k], w = c[5], h = c[2] + 0.15, d = w / cos(30) + 2 * nut_wall, top = base + 0.6 + h + nut_floor)
+        translate([k * pitch, -16 * r, 0]) {
+            difference() {
+                union() {
+                    translate([-pitch / 2, -8, 0]) cube([pitch, 16, base]);
+                    cylinder(d = d, h = top);
+                }
+                translate([0, 0, -eps]) cylinder(d = c[3], h = base + 0.6 + h + eps);   // under the slot, on to the bed
+                translate([0, 0, base + 0.6 + h + c[4]]) cylinder(d = c[3], h = 10);   // the floor's hole, c[4] short of the slot
+                translate([0, 0, base + 0.6]) rotate(-90) trap_slot(w, h, d / 2);
+            }
+            translate([0, 6, base - eps]) linear_extrude(0.6) text(c[0], size = 2.4, font = FONT, halign = "center", valign = "center");
+        }
 }
 // The test fixture: the same post and pocket, the same way up as the front prints, from the widest to the tightest.
 // Upper row: whole posts. Lower row: open on one side, as the lower posts are.
+// The screw seat test (CADR-0296), two columns as the case stacks them, printed as the front prints: its face on the bed, so
+// the nut's floor is the same bridge as the case's, whole under a skin (nut_skin). Left: the countersunk seat (M3 x 12, its top
+// 0.3 under the back's face); right: the hex-socket head's recess (M3 x 8, head 5.29 x 3.89). Each screw goes through the
+// board's place into an M3 nut in a 5.7 side slot on a 1.0 floor; its tip's hole stops 0.6 under the front's face. Solid
+// between: it tests the seat, the length and the nut, not the shells' walls. The first print (2026-12-06) printed back face
+// down: the slot's roof was a bridge with the tip's hole through it, and it sagged and came off.
+module seat_test() {
+    hole = 3.45; w = 5.7; d = 11;
+    for (k = [0, 1]) translate([k * 14, 0, z_top]) mirror([0, 0, 1]) difference() {   // case z, mirrored on to the bed
+        cylinder(d = d, h = z_top, $fn = 64);
+        if (k == 0) {
+            translate([0, 0, -eps]) cylinder(d = 6.0, h = sink + eps);
+            translate([0, 0, sink - eps]) cylinder(d1 = 6.0, d2 = hole, h = (6.0 - hole) / 2 + eps);
+        } else translate([0, 0, -eps]) cylinder(d = 5.7, h = 4.3 + eps);
+        translate([0, 0, -eps]) cylinder(d = hole, h = z_bt + 0.05 + nut_floor - nut_skin + eps);   // up to the floor's skin
+        translate([0, 0, z_bt + 0.05 + nut_floor]) rotate(90) trap_slot(w, 2.55, d / 2);
+        translate([0, 0, z_bt + 0.05 + nut_floor + 2.55 - eps]) cylinder(d = hole, h = z_top - 0.6 - (z_bt + 0.05 + nut_floor + 2.55));   // the tip's
+        translate([0, -4.3, -eps]) linear_extrude(0.4 + eps) text(k == 0 ? "C" : "H", size = 1.8, font = FONT, halign = "center", valign = "center");
+    }
+}
 module nut_test() {
     n = len(nut_test_w); pitch = 9; base = plate; h = z_in - z_bt - 0.05;
     difference() {
@@ -265,7 +351,7 @@ module m_pilot(p) translate([p[0], p[1], z_split - eps]) {
 }
 module m_post_zone() for (p = concat(corners, posts)) translate([p[0] - 9, p[1] - 9, z_bt]) cube([18, m_lower(p) ? 9 + 5.6 : 18, m_zone_top - z_bt + 0.5 + eps]);   // 0.5: the front is drawn that much higher for shells.py
 // Up to the front plate, or to the insert's hole where it goes into a thin front (front_grow 0: 0.14 mm into it).
-m_zone_top = max(z_in, z_bt + 0.05 + ins_deep);
+m_zone_top = max(z_in, z_bt + 0.05 + ins_deep, nut_hole_end);   // M3: the nut pocket's hole goes on past z_in
 // The wheel sits below the split, so the back has a slot open to the split, and this flap of the front comes down into it and
 // closes it over the dial: the two halves meet round the wheel (the maintainer, 2026-11-25).
 // A study (the maintainer, 2026-11-26: a desk cradle and the class case meet five pads centred on the bottom end): a window in the back's bottom

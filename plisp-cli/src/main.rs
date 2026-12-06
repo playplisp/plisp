@@ -9,6 +9,8 @@ macro_rules! errln {
 pub(crate) use errln;
 
 mod args;
+mod board_cmd;
+mod boards;
 mod check;
 mod device;
 mod names;
@@ -16,6 +18,7 @@ mod repl;
 mod run;
 mod sim;
 mod source;
+mod startup;
 
 use args::{Cmd, Flags};
 use calc_core::mem::{self, Metered};
@@ -34,7 +37,7 @@ const STACK: usize = 256 << 20;
 static HEAP: Metered<std::alloc::System> = Metered::new(std::alloc::System);
 
 /// A REPL is at work: Ctrl-C stops the form. Otherwise it ends the program.
-static IN_REPL: AtomicBool = AtomicBool::new(false);
+pub(crate) static IN_REPL: AtomicBool = AtomicBool::new(false);
 
 /// What the evaluator thread asks the main thread to do next (a window needs the main thread).
 enum Next {

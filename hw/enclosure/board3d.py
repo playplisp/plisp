@@ -25,7 +25,7 @@ from gate import find_tool  # noqa: E402
 SCHEMA = 2
 FIELDS = """
 bezel.h bezel.r bezel.w bezel.x bezel.y
-board.foot_arc board.foot_r board.foot_y board.h board.holes board.r board.ring board.t board.w cell.end cell.l cell.pouch_l
+board.foot_arc board.foot_r board.foot_y board.h board.holes board.r board.ring board.slot board.t board.w cell.end cell.l cell.pouch_l
 cell.r cell.seal cell.t cell.w cell.x cell.y colors.actuator colors.board colors.tan colors.wheel colors.white feet.at feet.d feet.h key_r
 keys[].cap keys[].h keys[].shift keys[].w keys[].x keys[].y panel.gap panel.h panel.t panel.w
 panel.win_dx panel.win_dy panel.win_h panel.win_w panel.x panel.y plugs.cell.at plugs.cell.wire plugs.speaker.at plugs.speaker.wire schema shell.arc shell.h shell.r shell.w shell.x shell.y silk source speaker.body_t speaker.cover_d speaker.l speaker.lug_r speaker.part speaker.t speaker.w

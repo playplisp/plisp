@@ -123,6 +123,16 @@
      "low": 60,
      "high": 90,
      "src": "[E]"
+    },
+    {
+     "name": "Station unit insert and screw set",
+     "zh": "测试台主体热熔螺母与螺丝套件",
+     "spec": "10 × M3 × 5.7 brass heat-set inserts (4.0–4.2 mm hole) with 10 × M3 × 8 socket screws (DIN 912), and 12 × M2.5 × 4 inserts (3.6 mm hole) with 12 × M2.5 × 6 socket screws; sizes checked on the nut-fit coupon (CADR-0286)",
+     "zh_spec": "10 个 M3 × 5.7 黄铜热熔螺母（孔径 4.0–4.2 mm）配 10 颗 M3 × 8 内六角螺丝（DIN 912）；12 个 M2.5 × 4 热熔螺母（孔径 3.6 mm）配 12 颗 M2.5 × 6 内六角螺丝；尺寸以螺母配合试片为准（CADR-0286）",
+     "qty": 1,
+     "low": 2,
+     "high": 4,
+     "src": "[E]"
     }
    ]
   },
@@ -238,6 +248,26 @@
      "qty": 1,
      "low": 4,
      "high": 6,
+     "src": "[E]"
+    },
+    {
+     "name": "Station unit insert and screw set",
+     "zh": "测试台主体热熔螺母与螺丝套件",
+     "spec": "10 × M3 × 5.7 brass heat-set inserts (4.0–4.2 mm hole) with 10 × M3 × 8 socket screws (DIN 912), and 12 × M2.5 × 4 inserts (3.6 mm hole) with 12 × M2.5 × 6 socket screws; sizes checked on the nut-fit coupon (CADR-0286)",
+     "zh_spec": "10 个 M3 × 5.7 黄铜热熔螺母（孔径 4.0–4.2 mm）配 10 颗 M3 × 8 内六角螺丝（DIN 912）；12 个 M2.5 × 4 热熔螺母（孔径 3.6 mm）配 12 颗 M2.5 × 6 内六角螺丝；尺寸以螺母配合试片为准（CADR-0286）",
+     "qty": 1,
+     "low": 2,
+     "high": 4,
+     "src": "[E]"
+    },
+    {
+     "name": "Cradle insert and screw set",
+     "zh": "治具底座热熔螺母与螺丝套件",
+     "spec": "4 × M3 × 5.7 brass heat-set inserts in the fins with 4 × M3 × 10 countersunk screws (DIN 7991), base to spine; 2 × M4 × 20 wood screws, cradle to bench (CADR-0286)",
+     "zh_spec": "鳍板中 4 个 M3 × 5.7 黄铜热熔螺母配 4 颗 M3 × 10 沉头螺丝（DIN 7991），连接底座与靠背板；2 颗 M4 × 20 木螺丝，把治具固定在工作台上（CADR-0286）",
+     "qty": 1,
+     "low": 1,
+     "high": 2,
      "src": "[E]"
     }
    ]

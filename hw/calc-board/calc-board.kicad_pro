@@ -273,7 +273,7 @@
   "net_settings": {
     "classes": [
       {
-        "clearance": 0.127,
+        "clearance": 0.1,
         "diff_pair_gap": 0.15,
         "diff_pair_width": 0.25,
         "name": "Default",
@@ -286,7 +286,7 @@
         "via_drill": 0.3
       },
       {
-        "clearance": 0.127,
+        "clearance": 0.1,
         "diff_pair_gap": 0.15,
         "diff_pair_width": 0.25,
         "name": "Core",
@@ -299,7 +299,7 @@
         "via_drill": 0.3
       },
       {
-        "clearance": 0.127,
+        "clearance": 0.1,
         "diff_pair_gap": 0.15,
         "diff_pair_width": 0.25,
         "name": "Power",
@@ -312,7 +312,7 @@
         "via_drill": 0.3
       },
       {
-        "clearance": 0.127,
+        "clearance": 0.1,
         "diff_pair_gap": 0.15,
         "diff_pair_width": 0.25,
         "name": "USB",
@@ -450,6 +450,14 @@
       {
         "netclass": "USB",
         "pattern": "CRADLE_DM"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "VBUS_J"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "V3_QWIIC"
       }
     ]
   },

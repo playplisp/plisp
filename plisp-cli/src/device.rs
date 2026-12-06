@@ -18,6 +18,10 @@ pub const SIM: &str = "sim";
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verb {
     List,
+    Repl,
+    Name(Option<String>),
+    Pair,
+    Startup(Vec<String>, bool),
     Apps,
     Install(String),
     Uninstall(String),
@@ -25,6 +29,8 @@ pub enum Verb {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Device {
+    /// `--all`: `list` also asks generic USB serial adapters (CADR-0293).
+    pub all: bool,
     /// `-s SERIAL`, or `PLISP_DEVICE`.
     pub serial: Option<String>,
     /// `--yes`: the answer to every question.
@@ -400,24 +406,25 @@ pub fn run(d: &Device) -> i32 {
         .serial
         .clone()
         .or_else(|| std::env::var("PLISP_DEVICE").ok().filter(|s| !s.is_empty()));
-    if d.verb != Verb::List
-        && let Some(s) = serial.as_deref()
+    match &d.verb {
+        Verb::List => return crate::board_cmd::list(d.all),
+        Verb::Repl => return crate::board_cmd::repl(serial.as_deref()),
+        Verb::Name(n) => return crate::board_cmd::name(serial.as_deref(), n.as_deref()),
+        Verb::Pair => return crate::board_cmd::pair(serial.as_deref()),
+        Verb::Startup(files, none) => {
+            return crate::board_cmd::startup(serial.as_deref(), files, *none);
+        }
+        _ => {}
+    }
+    if let Some(s) = serial.as_deref()
         && s != SIM
     {
         crate::errln!("plisp: no device {s}. plisp device list shows the ones it can reach.");
         return 1;
     }
     match &d.verb {
-        Verb::List => {
-            out("SERIAL  MODEL      FIRMWARE  STATE\n");
-            out(&format!(
-                "sim     simulator  {:<8}  ready\n",
-                env!("CARGO_PKG_VERSION")
-            ));
-            crate::errln!(
-                "This version reaches the simulator only. Calculators over USB come in a later one."
-            );
-            0
+        Verb::List | Verb::Repl | Verb::Name(_) | Verb::Pair | Verb::Startup(..) => {
+            unreachable!("handled above")
         }
         Verb::Apps => {
             let apps = installed();

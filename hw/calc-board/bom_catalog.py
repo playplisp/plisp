@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DB = Path(os.environ.get("JLCPARTS_DB", r"%LOCALAPPDATA%\plisp-tools\jlcparts\db\cache.sqlite3"))
+DB = Path(os.environ.get("JLCPARTS_DB", Path.home() / "AppData/Local/plisp-tools/jlcparts/db/cache.sqlite3"))
 OUT = HERE / "bom-catalog.json"
 
 

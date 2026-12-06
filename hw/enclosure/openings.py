@@ -37,7 +37,8 @@ PLUGS = {
     "J12": ("dock guide boss", 14.6, 3.7, "(z_bb + z_bt) / 2", "-y", 0.1),
 }
 # Near an edge, no opening on purpose, each with its reason (printed every run, so a waiver is never silent).
-WAIVED = {"J7": "the SAO header, on the back, not fitted: no opening in the back until the maintainer asks (2026-11-29)"}
+WAIVED = {"J7": "the SAO header, on the back, not fitted: no opening in the back until the maintainer asks (2026-11-29)",
+          "J6": "the IO row (revision 3: up the left edge), not fitted: holes only, no opening, as for J7 (board lane, 2026-12-05)"}
 
 
 def footprints():

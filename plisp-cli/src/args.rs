@@ -23,16 +23,24 @@ pub enum Cmd {
     Version,
 }
 
-pub const COMMANDS: &[&str] = &["check", "device", "help", "sim", "version"];
+pub const COMMANDS: &[&str] = &["check", "device", "devices", "help", "sim", "version"];
 /// Commands the design has and this build does not.
 const PLANNED: &[&str] = &["doc", "nrepl-server"];
 /// `plisp device` verbs (docs/design/plisp-command.md §13), built and planned.
-pub const DEVICE_VERBS: &[&str] = &["apps", "install", "list", "uninstall"];
+pub const DEVICE_VERBS: &[&str] = &[
+    "apps",
+    "install",
+    "list",
+    "name",
+    "pair",
+    "repl",
+    "startup",
+    "uninstall",
+];
 const DEVICE_PLANNED: &[&str] = &[
     "info",
     "run",
     "log",
-    "repl",
     "push",
     "pull",
     "screenshot",
@@ -138,6 +146,15 @@ pub fn parse(argv: &[String]) -> Result<(Flags, Cmd), String> {
             (f, Cmd::Sim(file))
         }
         "device" => return device(f, &tail),
+        // CADR-0293: `plisp devices` is `plisp device list`, as `adb devices` is.
+        "devices" => {
+            if let Some(x) = tail.iter().find(|x| !matches!(x.as_str(), "--all" | "-a")) {
+                return Err(format!("devices takes only --all, not {x}."));
+            }
+            let mut t = tail.clone();
+            t.push("list".into());
+            return device(f, &t);
+        }
         w if PLANNED.contains(&w) && !std::path::Path::new(w).exists() => {
             return Err(format!("{w} is planned and not in this version."));
         }
@@ -147,7 +164,8 @@ pub fn parse(argv: &[String]) -> Result<(Flags, Cmd), String> {
 
 fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
     use crate::device::{Device, Verb};
-    let (mut serial, mut yes, mut words) = (None, false, Vec::new());
+    let (mut serial, mut yes, mut all, mut words) = (None, false, false, Vec::new());
+    let mut none_flag = false;
     let mut i = 0;
     while i < tail.len() {
         match tail[i].as_str() {
@@ -159,6 +177,8 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
                 i += 1;
             }
             "-y" | "--yes" => yes = true,
+            "-a" | "--all" => all = true,
+            "--none" => none_flag = true,
             "-h" | "--help" => return Ok((f, Cmd::Help(Some("device".into())))),
             "--" => {
                 words.extend(tail[i + 1..].iter().cloned());
@@ -191,6 +211,36 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
     };
     let verb = match verb.as_str() {
         "list" => none().map(|()| Verb::List)?,
+        // `repl kitchen` is `-s kitchen repl`.
+        "repl" | "pair" => {
+            match &words[1..] {
+                [] => {}
+                [d] if serial.is_none() => serial = Some(d.clone()),
+                _ => return Err(format!("{verb} takes one device, or -s DEVICE.")),
+            }
+            if verb == "repl" {
+                Verb::Repl
+            } else {
+                Verb::Pair
+            }
+        }
+        // CADR-0311, WS-RT-23.
+        "startup" => {
+            let files = words[1..].to_vec();
+            if none_flag && !files.is_empty() {
+                return Err("startup takes files or --none, not both.".into());
+            }
+            Verb::Startup(files, none_flag)
+        }
+        "name" => match &words[1..] {
+            [] => Verb::Name(None),
+            [n] => Verb::Name(Some(n.clone())),
+            _ => {
+                return Err(
+                    "name takes one new name, for example plisp device name kitchen".into(),
+                );
+            }
+        },
         "apps" => none().map(|()| Verb::Apps)?,
         "install" => Verb::Install(arg("a file", "snake.clj")?),
         "uninstall" => Verb::Uninstall(arg("an app", "me/snake")?),
@@ -210,7 +260,21 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
             return Err(m);
         }
     };
-    Ok((f, Cmd::Device(Device { serial, yes, verb })))
+    if none_flag && !matches!(verb, Verb::Startup(..)) {
+        return Err("--none goes with startup (plisp device startup --none).".into());
+    }
+    if all && verb != Verb::List {
+        return Err("--all goes with list (plisp devices --all).".into());
+    }
+    Ok((
+        f,
+        Cmd::Device(Device {
+            serial,
+            yes,
+            all,
+            verb,
+        }),
+    ))
 }
 
 /// The closest name, at most two edits away (one for short names), or None.
@@ -265,7 +329,8 @@ Options:
 Commands:
   sim [FILE]           open the simulator
   check FILE           list what p'lisp does not support
-  device VERB          install, uninstall and list apps (plisp help device)
+  devices              list the boards on USB and on the network
+  device VERB          a REPL on a board, names, apps (plisp help device)
 
 https://playplisp.com
 ";
@@ -289,21 +354,43 @@ With --headless, loads the app and prints its first screen, with no window.
 "
         .into(),
         Some("device") => "\
-Usage: plisp device [-s DEVICE] [--yes] VERB [ARG]
+Usage: plisp device [-s DEVICE] [--yes] [--all] VERB [ARG...]
 
-Works with a p'lisp: the simulator now, a calculator over USB later.
+Works with a p'lisp: a board on USB or on the network, or the simulator.
 
-  list             list the devices plisp can reach
+  list             list the devices plisp can reach (also: plisp devices)
+  repl [DEVICE]    a REPL on a board, over USB or Wi-Fi
+  name [NEW]       show a board's name, or give it a new one
+  startup [FILE...]
+                   show what a board runs at power-on, or save FILEs on it
+                   and start them (a slim main.clj loads them); --none
+                   stops it, and the files stay
+  pair             over USB, copy a board's Wi-Fi key so its REPL works over
+                   Wi-Fi
   apps             list the installed apps, with their size
   install FILE     install the app that FILE defines, with the files it
                    requires beside it; it stays in the simulator's menu
   uninstall APP    remove an app, by its id or its name, after a question
 
-  -s DEVICE        pick a device (or set PLISP_DEVICE); sim is the simulator
+  -a, --all        list also asks generic USB serial adapters (CH340), which
+                   can restart the device behind them
+  -s DEVICE        pick a device by name, id, port or address (or set
+                   PLISP_DEVICE); sim is the simulator. With one board, none
+                   is needed
   -y, --yes        answer yes to every question
 
 Installed apps live in PLISP_HOME (your data folder by default).
 Guide: https://playplisp.com/docs/sideload
+"
+        .into(),
+        Some("devices") => "\
+Usage: plisp devices [--all]
+
+Lists the boards on USB and on the network, and the simulator: name, how it is
+connected, chip, board, firmware and whether its nREPL answers. The same as
+plisp device list. Generic USB serial adapters (CH340, used by the ESP32-CAM
+and by Arduinos and printers) are shown but not opened, since opening one can
+restart the device behind it: --all opens them too, as does -s with their port.
 "
         .into(),
         Some("help") => "Usage: plisp help [COMMAND]\n".into(),
@@ -377,6 +464,7 @@ mod tests {
             Device {
                 serial: Some("sim".into()),
                 yes: true,
+                all: false,
                 verb: Verb::Install("a.clj".into())
             }
         );
@@ -387,6 +475,27 @@ mod tests {
         );
         assert!(p("device install").unwrap_err().contains("needs a file"));
         assert!(p("device run x.clj").unwrap_err().contains("planned"));
+        assert_eq!(p("devices").unwrap().1, p("device list").unwrap().1);
+        assert!(d("devices --all").all);
+        assert!(p("devices x").unwrap_err().contains("only --all"));
+        assert!(p("device --all apps").is_err());
+        assert_eq!(d("device repl kitchen").serial.as_deref(), Some("kitchen"));
+        assert_eq!(d("device -s a repl").verb, Verb::Repl);
+        assert!(p("device -s a repl b").is_err());
+        assert_eq!(
+            d("device name kitchen").verb,
+            Verb::Name(Some("kitchen".into()))
+        );
+        assert_eq!(d("device name").verb, Verb::Name(None));
+        assert_eq!(d("device pair").verb, Verb::Pair);
+        assert_eq!(d("device startup").verb, Verb::Startup(vec![], false));
+        assert_eq!(d("device startup --none").verb, Verb::Startup(vec![], true));
+        assert_eq!(
+            d("device -s kitchen startup a.clj b.clj").verb,
+            Verb::Startup(vec!["a.clj".into(), "b.clj".into()], false)
+        );
+        assert!(p("device startup --none a.clj").is_err());
+        assert!(p("device repl --none").is_err());
         assert!(
             p("device snake.clj")
                 .unwrap_err()
