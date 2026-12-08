@@ -103,7 +103,13 @@ module web_2d() offset(r = 0.15) offset(r = -0.15) difference() {
     for (m = rings) translate(m) circle(d = post_ring_hole);
 }
 module bumps() for (r = [0:3], c = [0:3]) let (p = [(kx(1, c) + kx(1, c + 1)) / 2, gy[r]]) if (r != 1 && !(r == 3 && (c == 0 || c == 3))) translate([p[0], p[1], w0]) cylinder(d = bump_d, h = z_in - bump_gap - w0);   // from the web's underside: a bump past a bar's edge would hang
-module web() { each_key() pcap($r, $c); translate([0, 0, w0]) linear_extrude(web_t) web_2d(); bumps(); }
+// The plunger's socket is cut after the web joins the keys: until 2026-12-07 the web's slab (web_2d holds each neck) filled it, so
+// every key stood socket_h high on its plunger and the bumps had 0.2 under the plate, not bump_gap; a print ate that, and the plate
+// pressed the keypad onto the switches (the maintainer's fit of front, keypad, back and the board print: the middle bulged)
+module web() difference() {
+    union() { each_key() pcap($r, $c); translate([0, 0, w0]) linear_extrude(web_t) web_2d(); bumps(); }
+    each_key() translate([0, 0, w0 - eps]) cylinder(d = socket_d, h = socket_h + eps);
+}
 assert(min([for (r = [0:4]) kw(r)]) > 0, "sizes from calc.scad");
 // The accepted printed fit (CADR-0279, the maintainer's v5 print, 2026-12-03: "fit together perfectly and easily, and the web is
 // strong"). Change one of these only with a new print and a CADR that supersedes 0279. fdm_fit stays free: the Library prints at

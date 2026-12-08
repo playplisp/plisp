@@ -14,7 +14,7 @@ use crate::{Form, Result, Slice, Text};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
-use core::sync::atomic::{AtomicU32, Ordering};
+use portable_atomic::{AtomicU32, Ordering};
 
 /// The forms Clojure itself does not qualify (its `Compiler.specials`).
 const SPECIALS: [&str; 22] = [

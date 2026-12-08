@@ -1185,6 +1185,14 @@ impl CalcSimApp {
             if self.embed_next_due().is_some_and(|at| at <= cur) {
                 self.embed_run_script(now);
             }
+            // A step of a lesson's `show` ran: this frame must draw it. The rest of a long frame
+            // is dropped, as a stalled tab's is, so the text then stands for its whole time. Else
+            // a frame that came seconds late (a busy runner, a stalled tab) ran the whole show
+            // inside this loop and drew only the real result (issue 1091).
+            if std::mem::take(&mut self.embed.show_changed) {
+                self.clock_frac_ms = 0.0;
+                break;
+            }
             if left == 0 {
                 break;
             }

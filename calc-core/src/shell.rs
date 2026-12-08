@@ -4319,7 +4319,7 @@ mod tests {
         assert_eq!(sh.current_id(), AppId::CALCULATOR);
     }
 
-    use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    use portable_atomic::{AtomicU32, Ordering::Relaxed};
     static SUSPENDS: AtomicU32 = AtomicU32::new(0); // this test alone uses it
     struct Counts;
     impl App for Counts {

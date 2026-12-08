@@ -22,7 +22,7 @@ MAX_LEAN, EDGE, MAX_AREA = 45.5, 1.0, 0.2   # degrees, mm, mm2 (specks)
 # The countersunk seat (head="flat") is a 45 degree cone: no bridge.
 BRIDGE_Z, BRIDGE_AREA, BRIDGE_R = (4.3, 4.5, 4.7), 17.0, 3.2
 # a nut trap's bridge, the front face down: z_top - (z_bt + 0.05 + nut_floor) = 13.2 - 9.45; its mm2 at most, a post (2026-12-06)
-TRAP_Z, TRAP_AREA, TRAP_R = 3.75, 36.0, 6.5   # M3: 29.5 a lower post, 35.0 a top corner
+TRAP_Z, TRAP_AREA, TRAP_R = 3.75, 40.0, 11.5   # M3: 29.5 a lower post, 35.0 a top corner; R reaches the top posts' groove, a nut long past the post (12-07)
 
 
 def main() -> int:

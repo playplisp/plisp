@@ -2368,6 +2368,7 @@ impl CalcSimApp {
     /// ended, so the person's next input is `user-after-lesson`.
     fn embed_stop(&mut self, script: Script, remember: bool) {
         self.embed.show = None;
+        self.embed.show_changed = false; // nothing left to draw: the next frame keeps its time
         match script.held {
             Some(Held::Key) => mem::scoped(|| self.dev.key_up()),
             Some(Held::Wheel(side)) => {
@@ -2518,6 +2519,7 @@ impl CalcSimApp {
             }
             Act::Show { which, len } => {
                 self.embed.show = sc.shows.get(which).map(|s| s.chars().take(len).collect());
+                self.embed.show_changed = true;
             }
             Act::ShowEnd => self.embed.show = None,
         }
@@ -2846,6 +2848,9 @@ pub(crate) struct EmbedState {
     /// What the Calculator's result reads while a `show` step runs (pixels only: the device's value,
     /// `ans` and the `screen` messages are the real ones).
     pub(crate) show: Option<String>,
+    /// A `show` step changed the text since the last frame's clock: `CalcSimApp::sync_clock` stops
+    /// the clock there, so each step of a show is drawn however late a frame is (issue 1091).
+    pub(crate) show_changed: bool,
     /// Arrival number of the last message.
     seq: u64,
     /// A lesson ended and no input from the person has followed yet.
@@ -3877,6 +3882,41 @@ mod tests {
         assert_eq!(real, picture(&mut plain));
         let names = shape(&got);
         assert!(names.contains(&"event:lesson-done".to_string()) && names.contains(&"ack".to_string()), "{names:?}");
+    }
+
+    #[test]
+    fn each_step_of_a_show_is_drawn_even_when_frames_stall() {
+        // Issue 1091: on a busy runner one browser frame can come seconds late. The device clock
+        // follows the wall clock, so a late frame ran the whole show (3 s, then the letters)
+        // inside one `sync_clock`, and its `redraw` drew only the real result. The clock now
+        // stops at each step of a show, so every frame that ends one draws it.
+        let (mut app, mut t) = attached_app();
+        send(
+            &mut app,
+            t,
+            r#"{"plisp":"embed","v":1,"type":"lesson","lesson":"fish","gap_ms":120,"steps":[{"type":"(+ 2 2)"},{"keys":["Eq"]},{"show":"Fish","ms":3000}]}"#,
+        );
+        frames(&mut app, &mut t, 0.5); // half typed
+        let mut drawn = Vec::new();
+        let mut got = Vec::new();
+        for _ in 0..8 {
+            t += 6.0; // every frame stalls past the whole show
+            app.sync_clock(t);
+            drawn.push((app.embed.show.clone(), picture(&mut app)));
+            got.extend(app.embed_poll(t));
+        }
+        let shows: Vec<_> = drawn.iter().map(|(s, _)| s.clone()).collect();
+        let want: Vec<Option<String>> = ["Fish", "Fis", "Fi", "F", ""]
+            .iter()
+            .map(|s| Some(s.to_string()))
+            .chain([None, None, None])
+            .collect();
+        assert_eq!(shows, want, "one stalled frame for each step, each drawn");
+        let real = &drawn[7].1;
+        assert!(drawn[..5].iter().all(|(_, p)| p != real), "each step looks unlike the result");
+        assert_eq!(&drawn[5].1, real, "the real result stands at the end");
+        let names = shape(&got);
+        assert!(names.contains(&"event:lesson-done".to_string()), "{names:?}");
     }
 
     #[test]

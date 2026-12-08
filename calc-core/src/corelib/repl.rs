@@ -16,8 +16,25 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// The docs of the built-ins: `name|arglists|doc`, one a line.
-pub const DOCS: &str = include_str!("docs.txt");
+/// The docs of the built-ins: `name|arglists|doc`, one a line. Without the `docs` feature each
+/// line keeps its name and arglists and its doc is empty (`build.rs`, docs/design/runtime-size.md §4).
+pub const DOCS: &str = include_str!(concat!(env!("OUT_DIR"), "/docs.txt"));
+
+/// Whether this build carries the built-ins' doc text (the `docs` feature).
+pub const DOCS_IN_BUILD: bool = cfg!(feature = "docs");
+
+/// What `doc` shows in place of a built-in's doc text in a build without it. It never goes silent.
+pub const NO_DOC_TEXT: &str =
+    "(This build leaves out doc text to save flash. A full build, such as the plisp command, shows it.)";
+
+/// A built-in's doc text as `doc` shows it: the text, or the note that this build left it out.
+fn shown_doc(d: &'static str) -> &'static str {
+    if DOCS_IN_BUILD || !d.is_empty() {
+        d
+    } else {
+        NO_DOC_TEXT
+    }
+}
 
 /// The rows `clojure.repl/…` names (the public functions).
 pub const FNS: &[CoreFn] = &[
@@ -225,7 +242,7 @@ fn doc_text(cx: &Cx<'_>, s: &str) -> Result<Option<String>> {
     {
         let mut n = String::new();
         shown_name(forms::form_name(s), &mut n)?;
-        return block(&n, a, kind_of(s), d).map(Some);
+        return block(&n, a, kind_of(s), shown_doc(d)).map(Some);
     }
     if let Some(v) = crate::ns::find_var(env, s) {
         // `*1` … are `clojure.core` vars with docs of their own.
@@ -266,7 +283,7 @@ fn doc_text(cx: &Cx<'_>, s: &str) -> Result<Option<String>> {
     } else {
         shown_name(k, &mut n)?;
     }
-    block(&n, a, kind_of(k), d).map(Some)
+    block(&n, a, kind_of(k), shown_doc(d)).map(Some)
 }
 
 /// `(doc name)`: prints the doc block, or nothing; nil.
@@ -327,6 +344,9 @@ fn find_doc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         return Err(arity_err("clojure.repl/find-doc", args.len()));
     };
     let p = Pattern::of(p, "find-doc")?;
+    if !DOCS_IN_BUILD {
+        cx.env().print("(This build leaves out the built-ins' doc text: find-doc matches their names only.)\n")?;
+    }
     for v in user_vars(cx) {
         cx.step()?;
         let m = super::meta::var_meta(&v)?;
@@ -342,10 +362,11 @@ fn find_doc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     }
     for (k, a, d) in builtin_docs() {
         cx.step()?;
-        if p.hits(cx, k)? || p.hits(cx, d)? {
+        // Without doc text `d` is empty: match names only, or `#"x*"` would list every built-in.
+        if p.hits(cx, k)? || (DOCS_IN_BUILD && p.hits(cx, d)?) {
             let mut n = String::new();
             shown_name(k, &mut n)?;
-            let t = block(&n, a, kind_of(k), d)?;
+            let t = block(&n, a, kind_of(k), shown_doc(d))?;
             cx.env().print(&t)?;
         }
     }

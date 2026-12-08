@@ -185,22 +185,22 @@ pub struct ClojureApp {
 }
 
 /// Whether this host plays apps' sounds (`Shell::take_app_sound`): the `:sound` capability.
-static SOUND: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static SOUND: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
 
 /// The host's keep-alive, called at every step-budget poll (every 256 evaluation steps) of every app,
 /// its load included: the device feeds its watchdog there, so a long load on a slow board is not
 /// taken for a hang. Null: none.
-static KEEPALIVE: core::sync::atomic::AtomicPtr<()> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+static KEEPALIVE: portable_atomic::AtomicPtr<()> = portable_atomic::AtomicPtr::new(core::ptr::null_mut());
 
 /// A host whose watchdog must be fed while an app evaluates sets it once, before it runs an app. It
 /// must be quick, and must not call `Services` or evaluate.
 pub fn set_keepalive(feed: Option<fn()>) {
     let p = feed.map_or(core::ptr::null_mut(), |f| f as *mut ());
-    KEEPALIVE.store(p, core::sync::atomic::Ordering::Relaxed);
+    KEEPALIVE.store(p, portable_atomic::Ordering::Relaxed);
 }
 
 fn keepalive() {
-    let p = KEEPALIVE.load(core::sync::atomic::Ordering::Relaxed);
+    let p = KEEPALIVE.load(portable_atomic::Ordering::Relaxed);
     if !p.is_null() {
         // SAFETY: only `set_keepalive` stores here, and only a `fn()` cast to a pointer.
         let f: fn() = unsafe { core::mem::transmute::<*mut (), fn()>(p) };
@@ -211,11 +211,11 @@ fn keepalive() {
 /// A host that plays apps' sounds says so before it runs an app. Without it an app's `:caps`
 /// say no sound and its sound effects are dropped.
 pub fn set_sound(on: bool) {
-    SOUND.store(on, core::sync::atomic::Ordering::Relaxed);
+    SOUND.store(on, portable_atomic::Ordering::Relaxed);
 }
 
 fn has_sound() -> bool {
-    SOUND.load(core::sync::atomic::Ordering::Relaxed)
+    SOUND.load(portable_atomic::Ordering::Relaxed)
 }
 
 /// What the effects of a call asked for: the last song (or stop), the last sound effect.
@@ -2093,10 +2093,10 @@ impl App for ClojureApp {
 mod keepalive_tests {
     use super::*;
 
-    static FED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    static FED: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
     fn feed() {
-        FED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        FED.fetch_add(1, portable_atomic::Ordering::Relaxed);
     }
 
     #[test]
@@ -2114,11 +2114,11 @@ mod keepalive_tests {
             screen: (128, 64),
             check_manifest: true,
         };
-        let before = FED.load(core::sync::atomic::Ordering::Relaxed);
+        let before = FED.load(portable_atomic::Ordering::Relaxed);
         assert!(load(&src, 0).is_ok());
         set_keepalive(None);
         // 5000 reduce steps are about 20 polls; other tests can only add to it.
-        assert!(FED.load(core::sync::atomic::Ordering::Relaxed) >= before + 10);
+        assert!(FED.load(portable_atomic::Ordering::Relaxed) >= before + 10);
     }
 }
 
@@ -2127,11 +2127,11 @@ type Named = Vec<(String, Gc<Namespace>, Form)>;
 
 /// Every cancel poll of every app since start (one poll = 256 eval steps), for measurement:
 /// the benchmark (`calc-bench`) reads the difference over a run of frames. It wraps.
-static EVAL_POLLS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static EVAL_POLLS: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
 /// The count of cancel polls so far (one poll is 256 eval steps), across every app.
 pub fn eval_polls() -> u32 {
-    EVAL_POLLS.load(core::sync::atomic::Ordering::Relaxed)
+    EVAL_POLLS.load(portable_atomic::Ordering::Relaxed)
 }
 
 /// Cancel polls of the handler call in progress (one poll = 256 eval steps).
@@ -2150,7 +2150,7 @@ fn load(src: &AppSource, now: u64) -> Result<(Env, Value, Named, Budget, Shake),
     let polls: Budget = Gc::new(Cell::new(0));
     let p = polls.clone();
     let cancel: crate::env::CancelHook = Gc::new(move || {
-        EVAL_POLLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        EVAL_POLLS.fetch_add(1, portable_atomic::Ordering::Relaxed);
         keepalive();
         p.set(p.get().saturating_add(1));
         p.get() > STEP_BUDGET / 256

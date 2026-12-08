@@ -52,8 +52,12 @@ module wheels() for (s = [1, -1]) difference() {
 }
 // No USB-C: a mid-mount port does not print (the maintainer, 2026-11-28). The board is whole where its cut and leg slots were.
 module board_flat() union() { board_2d(); intersection() { rr(board_w, board_h, board_r); translate([usb_x - 10, board_h - 10]) square([20, 10]); } }
+// show_wheels = false: the board to fit inside the case (the maintainer, 2026-12-07). The feel print's wheels lie on the board's face, 4 mm
+// above the real dials (under the board, dial_z), so in the case they cut 1 mm into the front's wall; with the back flat on the
+// bed the real dials cannot print, so the stand-in has none.
+show_wheels = true;
 module founder_feel() translate([0, 0, -z0]) {
-    if (show == "all" || show == "board") { color("#5f3a99") translate([0, 0, z_bb]) linear_extrude(board_t) board_flat(); color("#5f3a99") wheels(); }
+    if (show == "all" || show == "board") { color("#5f3a99") translate([0, 0, z_bb]) linear_extrude(board_t) board_flat(); if (show_wheels) color("#5f3a99") wheels(); }
     switches();
     if (show == "all" || show == "screen") color([0.75, 0.8, 0.72]) screen();
 }

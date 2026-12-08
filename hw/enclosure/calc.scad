@@ -608,5 +608,6 @@ else if (part == "shells") { bottom(); translate([0, 0, 0.5]) top_shell(); }   /
 else if (part == "zone") m_post_zone();
 else if (part == "nut_test") nut_test();
 else if (part == "trap_test") trap_test();
+else if (part == "grip_test") grip_test();
 else if (part == "seat_test") seat_test();
 else if (part != "none") assert(false, "unknown part");   // "none": a file that includes this one draws its own

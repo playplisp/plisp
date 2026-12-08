@@ -104,6 +104,7 @@ fn namespace_maps_lift_only_a_shared_namespace() {
 }
 
 #[test]
+#[cfg(feature = "docs")]
 fn doc_prints_builtins_user_vars_and_special_forms() {
     let (mut e, out) = with_out();
     assert_eq!(ok(&mut e, "(doc inc)"), "nil");
@@ -162,7 +163,10 @@ fn apropos_dir_find_doc_and_pst() {
     assert!(out.borrow().starts_with("difference\nindex\nintersection\n"), "{}", out.borrow());
     out.borrow_mut().clear();
     ok(&mut e, "(find-doc \"square root\")");
-    assert!(out.borrow().contains("calc/sqrt"), "{}", out.borrow());
+    // Without the `docs` feature find-doc matches names only (`without_doc_text_doc_says_so`).
+    if corelib::repl::DOCS_IN_BUILD {
+        assert!(out.borrow().contains("calc/sqrt"), "{}", out.borrow());
+    }
     out.borrow_mut().clear();
     assert!(eval(&mut e, "(throw (ex-info \"outer\" {:k 1} (Exception. \"inner\")))").is_err());
     ok(&mut e, "(pst)");
@@ -220,4 +224,38 @@ fn every_builtin_has_our_own_docstring() {
         assert_eq!(l.split('|').count(), 3, "docs line {l:?}: name|arglists|doc");
         assert!(l.len() < 240, "docs line too long: {l:?}");
     }
+}
+
+/// A build without the `docs` feature (docs/design/runtime-size.md §4): names and arglists stay, the
+/// doc text is a loud note, never silence; user docstrings are unchanged. Run it with
+/// `cargo test -p calc-core --no-default-features --features apps --test repl_comforts`.
+#[test]
+#[cfg(not(feature = "docs"))]
+fn without_doc_text_doc_says_so() {
+    use calc_core::corelib::repl::NO_DOC_TEXT;
+    let (mut e, out) = with_out();
+    ok(&mut e, "(doc inc)");
+    assert_eq!(
+        *out.borrow(),
+        format!("-------------------------\nclojure.core/inc\n([x])\n  {NO_DOC_TEXT}\n")
+    );
+    out.borrow_mut().clear();
+    ok(&mut e, "(doc if)");
+    assert!(out.borrow().contains("  (if test then else?)\nSpecial Form\n"), "{}", out.borrow());
+    assert!(out.borrow().contains(NO_DOC_TEXT), "{}", out.borrow());
+    out.borrow_mut().clear();
+    ok(&mut e, "(defn add \"Adds two.\" [a b] (+ a b))");
+    ok(&mut e, "(doc add)");
+    assert_eq!(*out.borrow(), "-------------------------\nuser/add\n([a b])\n  Adds two.\n");
+    out.borrow_mut().clear();
+    ok(&mut e, "(find-doc \"inc\")");
+    assert!(out.borrow().starts_with("(This build leaves out"), "{}", out.borrow());
+    assert!(out.borrow().contains("clojure.core/inc\n"), "{}", out.borrow());
+    out.borrow_mut().clear();
+    ok(&mut e, "(require '[clojure.string :as str])");
+    ok(&mut e, "(doc str/join)");
+    assert!(out.borrow().contains("clojure.string/join\n"), "{}", out.borrow());
+    out.borrow_mut().clear();
+    ok(&mut e, "(doc no-such-thing)");
+    assert_eq!(*out.borrow(), "");
 }

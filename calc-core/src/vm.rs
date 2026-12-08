@@ -84,7 +84,7 @@ const MAX_NEST: usize = 24;
 
 /// Which closures run in the VM: `IMAGES` (the product: image code, and all code of an app), or for the tests that compare the two
 /// evaluators `ALL` (every closure that can be compiled) or `OFF`.
-pub static MODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(IMAGES);
+pub static MODE: portable_atomic::AtomicU8 = portable_atomic::AtomicU8::new(IMAGES);
 pub const IMAGES: u8 = 0;
 pub const ALL: u8 = 1;
 pub const OFF: u8 = 2;
@@ -223,7 +223,7 @@ mod table {
 
 /// The run of the flash table equal to `ops`, if there is one. `table::RUNS` is sorted by length.
 fn in_flash(ops: &[Op]) -> Option<&'static [Op]> {
-    if crate::image::APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) {
+    if crate::image::APPS_OFF.load(portable_atomic::Ordering::Relaxed) {
         return None;
     }
     let n = ops.len() as u16;
@@ -398,7 +398,7 @@ pub(crate) fn line(c: &Closure, i: usize, pc: Pc, env: &Env, body: Option<&Slice
 /// The bytecode to run for a call of `ar`, compiled if it must be. `None`: use the tree evaluator.
 #[inline(never)]
 pub(crate) fn proto(c: &Closure, ar: &Arity, env: &Env, depth: usize) -> Option<Gc<Proto>> {
-    let mode = MODE.load(core::sync::atomic::Ordering::Relaxed);
+    let mode = MODE.load(portable_atomic::Ordering::Relaxed);
     if mode == OFF || mode == IMAGES && !env.compiles() && !ar.body.is_static() && !ar.proto.site.get() {
         return None;
     }

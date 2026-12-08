@@ -334,6 +334,23 @@ module fin(s) hull() {
     for (u = fin_u) to_desk() translate([s * fin_x, u, zb - fit - spine_t - 2]) cylinder(d = fin_t, h = 2);
     for (u = fin_u) translate([0, 0, plinth[2] - 1]) linear_extrude(1) projection() to_desk() translate([s * fin_x, u, zb - fit - spine_t - 2]) cylinder(d = fin_t + 8, h = 2);
 }
+// The Qwiic port test (the maintainer, 2026-12-07, CADR-0319; S2 only, the bare form). Two tester boards of our own (rig panel), each
+// with an I2C EEPROM at its own address, sit in a pocket on each fin's outer face, a Qwiic socket up. A short pigtail stays in
+// each tester and its free end reaches the port on that side (calc.scad qwiic: the ports at the board's edges, y = qwiic_y)
+// about 40 mm above, so the cable is tied to the rig and cannot be dropped or lost. The pigtail is the wear part (JST-SH
+// is rated about 50 matings): spares are in the kit. Board size is a PLACEHOLDER until the rig
+// boards lane draws the tester; then this pocket becomes a slide-in slot that holds it (no glue).
+qt_board = [25.4, 25.4];                        // the tester board, along desk y and z
+qt_room = 0.3;                                  // room round it, a side
+qt_deep = 1.8;                                  // the pocket's floor, this far inside the fin's top face (the fin thickens down)
+qt_y = 27; qt_z1 = 78;                          // the pocket's middle along desk y and its top (desk z): under the fin's top edge
+module qwiic_pockets() for (s = [-1, 1]) {
+    w = qt_board[0] + 2 * qt_room; h = qt_board[1] + 2 * qt_room;
+    x0 = fin_x + fin_t / 2 - qt_deep;
+    // a pointed 55-degree roof over the board (steeper than print_check.py's overhang limit), so it prints with no ceiling
+    translate([s > 0 ? x0 : -x0 - 20, 0, 0]) rotate([90, 0, 90]) linear_extrude(20)
+        polygon([[qt_y - w / 2, qt_z1 - h], [qt_y + w / 2, qt_z1 - h], [qt_y + w / 2, qt_z1], [qt_y, qt_z1 + w / 2 * tan(55)], [qt_y - w / 2, qt_z1]]);
+}
 module inserts() for (s = [-1, 1], u = ins_u) to_desk() translate([s * fin_x, u, zb - fit - spine_t + 0.01]) mirror([0, 0, 1]) cylinder(d = 4.0, h = 6.5);   // M3 x 5.7 heat-set inserts
 module csk() for (s = [-1, 1], u = ins_u) translate([s * fin_x, u, zb - fit - spine_t - 0.01]) { cylinder(d = 3.4, h = spine_t + 1); translate([0, 0, spine_t - 1.7 + 0.02]) cylinder(d1 = 3.4, d2 = 6.6, h = 1.7); }
 // the lower part, as it sits on the desk (and as it prints: the plinth on the bed)
@@ -352,6 +369,7 @@ module base_lower() color(bare ? "#A63A32" : "#C9A227") // rig-parts.json "filam
     base_cuts();
     inserts();
     ballast_cut();
+    if (bare) qwiic_pockets();   // the Qwiic testers (CADR-0319)
     // the cable's groove, from under the box out of the right side
     translate([0, -22, -0.01]) linear_extrude(7) hull() { circle(d = 9.5); translate([plinth[0], 0]) circle(d = 9.5); }
     translate([0, -22, -0.01]) cylinder(d = 9.5, h = 40);

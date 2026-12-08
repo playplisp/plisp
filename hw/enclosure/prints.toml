@@ -18,11 +18,13 @@ set = { fill_density = "20%", perimeters = 3, support_material = 0, external_per
 name = "front-and-keypad"
 about = "The front and the one-piece keypad: the key fit test."
 parts = ["shell/front.stl", "keypad/keypad.stl"]
+set = { thick_bridges = 0 }   # flat bridges over the nut traps: thick ones sag into the slots (the maintainer, 2026-12-07: "lots of debris in the hole")
 
 [[job]]
 name = "front"
 about = "The case's front alone (M3 nut traps)."
 parts = ["shell/front.stl"]
+set = { thick_bridges = 0 }   # flat bridges over the nut traps: thick ones sag into the slots (the maintainer, 2026-12-07: "lots of debris in the hole")
 
 [[job]]
 name = "keypad"
@@ -33,6 +35,7 @@ parts = ["keypad/keypad.stl"]
 name = "calc-shell-and-keypad"
 about = "The whole case: the countersunk back (M3 x 12), front and keypad."
 parts = ["shell/back.stl", "shell/front.stl", "keypad/keypad.stl"]
+set = { thick_bridges = 0 }   # flat bridges over the nut traps: thick ones sag into the slots (the maintainer, 2026-12-07: "lots of debris in the hole")
 
 [[job]]
 name = "back-countersunk"
@@ -46,8 +49,8 @@ parts = ["shell/back-cap.stl"]
 
 [[job]]
 name = "board-stand-in"
-about = "The bare board at its real size, solid, to fit inside the case."
-parts = ["founder-feel/board.stl"]
+about = "The bare board at its real size, solid, to fit inside the case: no wheels (they would lie on its face, 4 mm above the real dials)."
+parts = ["founder-feel/stand-in.stl"]
 
 [[job]]
 name = "fit-coupon"
@@ -78,3 +81,15 @@ name = "seat-test"
 about = "The M3 screw seat test: a countersunk seat (M3 x 12) and a hex-socket recess (M3 x 8), each into a nut trap at the case's heights (2026-12-06)."
 print = "0.20mm QUALITY @MK3"
 parts = ["seat-test/test.stl"]
+
+[[job]]
+name = "grip-test"
+about = "M3 nut grip test: four traps, ribs gripping 0 to 0.3 mm (G0 to G3)."
+parts = ["grip-test/test.stl"]
+set = { thick_bridges = 0 }
+
+[[job]]
+name = "mouth-test"
+about = "M3 nut mouth test: three traps with V mouths at 20, 30 and 45 degrees (V20, V30, V45), no grip ribs."
+parts = ["mouth-test/test.stl"]
+set = { thick_bridges = 0 }

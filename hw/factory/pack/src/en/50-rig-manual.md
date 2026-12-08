@@ -121,7 +121,7 @@ docking pads, the product firmware, shipping mode and the label. The screen show
 3. Follow the unit's screen and the yellow light:
    - **Keys:** press each of the 26 keys once, in any order. A wrong key does not fail the unit; it asks again.
    - **Wheels:** turn each wheel one full turn up, one full turn down, then press it.
-   - **Qwiic:** plug the loopback cable into the left port, then the right port, when asked.
+   - **Qwiic:** plug the short cable hanging at each side of the cradle into the Qwiic port on that side, when asked. Unplug both before you lift the unit out. The cables stay tied to the cradle; a worn cable is a spare from the kit.
    - **Screen and sound:** watch each pattern: it fills the whole glass, the right way up, with no dead line. Listen
      to the sweep and the tone: clean, as loud as the golden unit, no rattle or buzz. Press **PASS** or **FAIL** on
      the rig's screen.

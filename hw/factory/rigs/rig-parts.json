@@ -269,6 +269,16 @@
      "low": 1,
      "high": 2,
      "src": "[E]"
+    },
+    {
+     "name": "Qwiic port testers with tethered pigtails",
+     "zh": "Qwiic 接口测试板（带固定短线）",
+     "spec": "2 × Qwiic tester boards of our own on the 4-layer rig panel (an I2C EEPROM and a Qwiic socket each; left strapped to 0x50, right to 0x51), in the slots on the cradle's fins; 2 × Qwiic cables, 100 mm, one left plugged into each tester. Until the panel arrives, two ESP32-S3 Feathers on their own USB stand in. CADR-0319",
+     "zh_spec": "2 块自制 Qwiic 测试板，在四层治具拼板上（各含一颗 I2C EEPROM 和一个 Qwiic 插座；左边地址 0x50，右边 0x51），插在治具鳍板的卡槽中；2 根 Qwiic 线，100 mm，各插在一块测试板上不拔。拼板到货前，用两块 ESP32-S3 Feather（自带 USB 供电）代替。CADR-0319",
+     "qty": 1,
+     "low": 3,
+     "high": 6,
+     "src": "[E]"
     }
    ]
   },
@@ -417,6 +427,16 @@
    "qty": 2,
    "low": 1,
    "high": 3,
+   "src": "[E]"
+  },
+  {
+   "name": "Spare Qwiic pigtails (the S2 port test's wear part)",
+   "zh": "备用 Qwiic 短线（S2 接口测试的易损件）",
+   "spec": "Qwiic (JST-SH 4-pin) cable, 100 mm. JST-SH is rated about 50 matings, so the plug that goes into each unit wears first: swap the pigtail, keep the tester (CADR-0319)",
+   "zh_spec": "Qwiic（JST-SH 4 针）线，100 mm。JST-SH 额定插拔约 50 次，插入每台产品的插头最先磨损：更换短线，测试板保留（CADR-0319）",
+   "qty": 10,
+   "low": 1,
+   "high": 2,
    "src": "[E]"
   },
   {

@@ -355,6 +355,7 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+ "portable-atomic",
  "proptest",
 ]
 
@@ -3207,6 +3208,8 @@ name = "plisp-embed"
 version = "0.1.2"
 dependencies = [
  "calc-core",
+ "portable-atomic",
+ "portable-atomic-util",
 ]
 
 [[package]]

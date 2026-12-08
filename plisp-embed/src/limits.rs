@@ -24,10 +24,10 @@
 //! add, one atomic swap and one compare per 256 steps.
 use crate::Status;
 use alloc::rc::Rc;
-use alloc::sync::Arc;
+use portable_atomic_util::Arc;
 use calc_core::env::{BusyHook, CANCEL_EVERY, CancelHook};
 use core::cell::Cell;
-use core::sync::atomic::{AtomicBool, Ordering};
+use portable_atomic::{AtomicBool, Ordering};
 
 /// What the hook and `Limits` share (one thread: plain `Cell`s).
 struct Count {

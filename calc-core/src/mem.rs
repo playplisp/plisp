@@ -20,7 +20,7 @@ use crate::{Error, Result};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::alloc::{GlobalAlloc, Layout};
-use core::sync::atomic::{
+use portable_atomic::{
     AtomicUsize,
     Ordering::{Acquire, Relaxed, Release},
 };
@@ -585,9 +585,9 @@ pub const MAX_INSTANCES: usize = 64;
 /// One instance's counters. A slot is reused after its `Instance` drops; `generation` moves on then,
 /// so a block the old instance allocated and frees later credits nobody.
 struct Slot {
-    used: core::sync::atomic::AtomicBool,
+    used: portable_atomic::AtomicBool,
     /// The low 24 bits go into every owner tag this slot hands out.
-    generation: core::sync::atomic::AtomicU32,
+    generation: portable_atomic::AtomicU32,
     in_use: AtomicUsize,
     peak: AtomicUsize,
     cap: AtomicUsize,
@@ -596,8 +596,8 @@ struct Slot {
 impl Slot {
     const fn new() -> Slot {
         Slot {
-            used: core::sync::atomic::AtomicBool::new(false),
-            generation: core::sync::atomic::AtomicU32::new(0),
+            used: portable_atomic::AtomicBool::new(false),
+            generation: portable_atomic::AtomicU32::new(0),
             in_use: AtomicUsize::new(0),
             peak: AtomicUsize::new(0),
             cap: AtomicUsize::new(usize::MAX),
@@ -609,7 +609,7 @@ static SLOTS: [Slot; MAX_INSTANCES] = [const { Slot::new() }; MAX_INSTANCES];
 
 /// True once a meter that charges instances has run: `Metered` on a std host, `InstanceMetered` on
 /// bare metal.
-static INSTALLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static INSTALLED: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
 
 #[inline]
 fn mark_installed() {
@@ -856,7 +856,7 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for InstanceMetered<A> {
 
 #[cfg(target_os = "none")]
 mod imp {
-    use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use portable_atomic::{AtomicBool, Ordering::Relaxed};
 
     static FORCED: AtomicBool = AtomicBool::new(false);
 
@@ -879,7 +879,7 @@ mod imp {
     pub fn restore(_: u32) {}
 
     // One thread on bare metal: the current instance is a plain static.
-    static CURRENT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    static CURRENT: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
     #[inline]
     pub fn current() -> u32 {

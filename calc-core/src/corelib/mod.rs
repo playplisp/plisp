@@ -191,7 +191,7 @@ pub fn is_internal(name: &str) -> bool {
 /// the name's address (a symbol in code keeps its text) remembers the row; a hit is checked
 /// against the row's own name, so a stale slot is only a miss (runtime roadmap 3.3).
 pub fn core(name: &str) -> Option<&'static CoreFn> {
-    use core::sync::atomic::Ordering::Relaxed;
+    use portable_atomic::Ordering::Relaxed;
     if is_internal(name) {
         return None;
     }
@@ -214,8 +214,8 @@ pub fn core(name: &str) -> Option<&'static CoreFn> {
 }
 
 /// `core`'s cache, as `BUILTIN_CACHE`.
-static CORE_CACHE: [core::sync::atomic::AtomicU32; 128] =
-    [const { core::sync::atomic::AtomicU32::new(0) }; 128];
+static CORE_CACHE: [portable_atomic::AtomicU32; 128] =
+    [const { portable_atomic::AtomicU32::new(0) }; 128];
 
 /// The row `name` of native namespace `ns` (`native("clojure.string", "join")`).
 pub fn native(ns: &str, name: &str) -> Option<&'static CoreFn> {
@@ -235,7 +235,7 @@ pub fn native(ns: &str, name: &str) -> Option<&'static CoreFn> {
 /// frame (runtime roadmap 3.3). A small cache keyed by the name's address remembers where the row
 /// is; a hit is checked against the row itself, so a stale or raced slot is only a miss.
 pub fn by_builtin(name: &str) -> Option<&'static CoreFn> {
-    use core::sync::atomic::Ordering::Relaxed;
+    use portable_atomic::Ordering::Relaxed;
     let same =
         |r: &CoreFn| ::core::ptr::eq(r.name.as_ptr(), name.as_ptr()) && r.name.len() == name.len();
     let slot = &BUILTIN_CACHE[(name.as_ptr() as usize >> 2) % BUILTIN_CACHE.len()];
@@ -260,8 +260,8 @@ pub fn by_builtin(name: &str) -> Option<&'static CoreFn> {
 
 /// `by_builtin`'s cache: (table << 16 | row) + 1 per slot, 0 when empty. The tables after
 /// `TABLES` are the `NATIVE_NS` ones, in order.
-static BUILTIN_CACHE: [core::sync::atomic::AtomicU32; 64] =
-    [const { core::sync::atomic::AtomicU32::new(0) }; 64];
+static BUILTIN_CACHE: [portable_atomic::AtomicU32; 64] =
+    [const { portable_atomic::AtomicU32::new(0) }; 64];
 
 /// The row a cache code names, if it still names one.
 fn row_at(code: u32) -> Option<&'static CoreFn> {

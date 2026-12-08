@@ -5,15 +5,23 @@ version.workspace = true
 license.workspace = true
 
 [features]
-default = ["apps"]
+default = ["apps", "docs"]
 # The 31 baked app images (`image::APPS`). Off, a program links the language and its prelude only
 # (TB-16-F1, LIB1-T1). Declared by LIB1-T0 with no code behind it yet; LIB1-T1 gates `image.rs`.
 apps = []
+# The doc text of the built-ins (`corelib/docs.txt`, about 21 KB of flash). Off, `doc` still shows each
+# built-in's name and arglists, and says in place of the text that this build leaves it out
+# (docs/design/runtime-size.md §4). Names and arglists always stay.
+docs = []
 
 [dependencies]
 num-bigint = { workspace = true }
 num-traits = { workspace = true }
 num-integer = { workspace = true }
+# Atomics that also build on chips without atomic read-modify-write (ESP32-C3, RP2040, SAMD21):
+# CADR-0323, WS-RT-24. On every other target it re-exports `core::sync::atomic`, so it costs nothing.
+# A firmware for such a chip picks the fallback: `critical-section` or `unsafe-assume-single-core`.
+portable-atomic = { version = "1", default-features = false }
 
 [dev-dependencies]
 proptest = "1"

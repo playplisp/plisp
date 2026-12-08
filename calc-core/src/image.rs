@@ -104,7 +104,7 @@ pub fn app(text: &str) -> Option<&'static Image> {
 /// image does (its functions are found by value, whatever its text). The libraries stay. Without
 /// the `apps` feature there are no app images to look in, so it changes nothing.
 #[doc(hidden)]
-pub static APPS_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub static APPS_OFF: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
 
 /// The baked app images the evaluator may look in: `APPS`, unless `APPS_OFF` is set.
 ///
@@ -114,7 +114,7 @@ pub static APPS_OFF: core::sync::atomic::AtomicBool = core::sync::atomic::Atomic
 /// still compiled (it is in the generated `image_libs.rs`, with the library images).
 #[cfg(feature = "apps")]
 fn app_images() -> &'static [(u64, &'static Image)] {
-    if APPS_OFF.load(core::sync::atomic::Ordering::Relaxed) { &[] } else { &APPS }
+    if APPS_OFF.load(portable_atomic::Ordering::Relaxed) { &[] } else { &APPS }
 }
 
 /// Without the `apps` feature: no app images.

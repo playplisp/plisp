@@ -20,7 +20,7 @@ use crate::{Frame, Kind, Status, Val};
 use alloc::string::String;
 use alloc::vec::Vec;
 use calc_core::{Error, Value};
-use core::sync::atomic::{AtomicU32, Ordering};
+use portable_atomic::{AtomicU32, Ordering};
 
 /// The most slots one table holds (the 16 index bits).
 pub const MAX_SLOTS: usize = 1 << 16;
