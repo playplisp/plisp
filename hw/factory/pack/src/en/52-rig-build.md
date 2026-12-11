@@ -51,6 +51,10 @@ Everything a set needs, from the same list as our own kit. [E] marks a price we 
    under the spine's top end on the M3 × 16 bolt and washer, finger tight. Seat the golden unit, shut the arm: the
    head drops onto the locator's stud. Slide the locator until the five pins sit on the five pads with the head flat,
    then tighten the bolt. Open and shut three times: the pins land on the pads each time.
+9. S2 only: fit the two Qwiic testers. Plug a Qwiic cable into each tester's socket. Put the tester marked **L** (0x50)
+   in the slot marked **L 50**, face out, at the open mouth above the slot, then slide it down until it stops. Put the
+   **R** tester (0x51) in the slot marked **R 51** the same way. Do not swap them: the test tells the ports apart by the
+   address. The cables stay on the cradle; a worn cable is a spare from the drawer.
 :::
 
 ::: {.text #rb-software}

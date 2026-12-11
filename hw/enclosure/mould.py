@@ -3,6 +3,8 @@
     uv run --frozen --project hw python hw/enclosure/mould.py             # the three moulded parts, the gate
     uv run --frozen --project hw python hw/enclosure/mould.py --pictures  # also out/mould/<part>.png
     uv run --frozen --project hw python hw/enclosure/mould.py a.stl ...   # any STL, pulled along z
+    uv run --frozen --project hw python hw/enclosure/mould.py a.step ...  # any STEP (build123d, hw/cad): the same mesh checks on its
+                                                                          # tessellation, plus an exact B-rep draft check (no mesh noise)
 
 Per part, with trimesh (the maintainer, 2026-11-28: "use the scriptable trimesh and have it run only when the openscad changes"):
 - undercut: a face that faces one mould half but cannot see it (a ray from it along the pull hits the part);
@@ -187,9 +189,13 @@ def picture(mesh, found, path, title):
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
 
 
-def report(name, mesh, nominal, r, pictures=None, extra=(), enforce=None, root=None) -> bool:
+def report(name, mesh, nominal, r, pictures=None, extra=(), enforce=None, root=None, exact=False) -> bool:
+    """exact: the part is a STEP and its B-rep check passed, and every wall leans at least draft_outer, so the mesh draft rule only notes (a ruled loft face is cut into
+    triangles that lean less than the surface, so it flags a face that leans 1.1 degrees)."""
     info, found = check(mesh, nominal, r, root)
     enforce = r["enforce"] if enforce is None else enforce
+    if exact:
+        enforce = [e for e in enforce if e != "draft"]
     ok = True
     t = info["thick"][np.isfinite(info["thick"])]
     print(f"{name}: {len(mesh.faces)} faces, walls {np.percentile(t, 5):.2f} to {np.percentile(t, 95):.2f} mm (5th to 95th percentile)")
@@ -241,6 +247,35 @@ def self_test():
     assert got["spool"]["undercut"], "self-test: a spool (two discs on a stem) must fail undercut"
 
 
+def load_part(path):
+    """(mesh, shape or None): an STL as it is; a STEP read with build123d, tessellated at 0.01 mm / 0.05 rad (hw/cad/parity.py)."""
+    if Path(path).suffix.lower() in (".step", ".stp"):
+        sys.path.insert(0, str(HERE.parent / "cad"))
+        import parity
+        shape = parity.read_step(path)
+        return parity.step_mesh(shape), shape
+    return trimesh.load(path, force="mesh"), None
+
+
+def brep_report(name, mesh, shape, r):
+    """The exact draft check of a STEP (hw/cad/brep_draft.py). Returns (ok, strict, lines): strict is True when every wall of the
+    part leans at least draft_outer, so no wall can have been given the looser inner rule by its centre point."""
+    sys.path.insert(0, str(HERE.parent / "cad"))
+    import brep_draft
+    hull = mesh.convex_hull
+    outer = lambda c: abs(trimesh.proximity.signed_distance(hull, np.array([c]))[0]) < r["outer_band"]   # noqa: E731
+    bad, area = brep_draft.undrafted(shape, outer, r)
+    ok = area <= 0.05
+    sampled = sum(1 for b in bad if b["sampled"])
+    lean = min((f["lean_deg"] for f in brep_draft.face_leans(shape) if f["height"] > r["sliver"]), default=90.0)
+    strict = lean >= r["draft_outer"] - 0.02
+    lines = [f"  {'ok  ' if ok else 'FAIL'} exact draft (B-rep): {area:.1f} mm2 in {len(bad)} faces lean under the rule" + (f" ({sampled} sampled, not exact)" if sampled else "")]
+    for b in sorted(bad, key=lambda b: -b["area"])[:3]:
+        x, y, z = b["centre"]
+        lines.append(f"         {b['type']} leans {b['lean_deg']:.2f} of {b['need_deg']} degrees, {b['area']:.1f} mm2, at x {x:.1f} y {y:.1f} z {z:.2f}")
+    return ok, strict, lines
+
+
 def main() -> int:
     self_test()
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -249,7 +284,17 @@ def main() -> int:
         pics.mkdir(parents=True, exist_ok=True)
     r = rules("production")
     if args:
-        return 0 if all([report(Path(a).stem, trimesh.load(a, force="mesh"), 2.0, r, pics) for a in args]) else 1
+        ok = True
+        for a in args:
+            mesh, shape = load_part(a)
+            lines, exact_ok = [], False
+            if shape is not None:
+                good, strict, lines = brep_report(Path(a).stem, mesh, shape, r)
+                ok &= good
+                exact_ok = good and strict
+            ok &= report(Path(a).stem, mesh, 2.0, r, pics, exact=exact_ok)
+            print(chr(10).join(lines))
+        return 0 if ok else 1
     p = params()
     ok = True
     with tempfile.TemporaryDirectory() as tmp:

@@ -191,6 +191,16 @@ loc_bolt_l = bare ? 16 : 12;                  // M3 x 16 as the elbow's (S2); th
 sock_room = 0.3; sock_tip = 0.6; sock_ch = 0.6;   // rule 5: room on each face, over the tip; rule 6: the mouth's chamfer
 loc_bolt_u = loc_face - 9;                    // the bolt, through the spine; its nut sits flush in the spine's front face
 loc_adj = [1, 2];                             // the slot's play: across, along u
+// The arm's catch (the maintainer, 2026-12-10 card: "At the head, on the locator"; his L0.8 coupon pick, 2026-12-07: shaking and
+// drops never move it, a fingernail lifts it). arm-snap-coupon.scad v4, moved: the FORK hangs under the locator (fixed),
+// two fingers spaced across x that bend along their print layers; the POST reaches from a keel under the head's leg along
+// -u between them, and its wedge head (60-degree ramp first, 45-degree underside) snaps past the fingers as the head
+// lands on the stud. Coupon sizes: fingers 1.8 x 24, gap 5.0, 8 deep (along u), head 0.8 past the fingers' inner faces.
+cat_f = [1.8, 24, 8];                         // a finger: across (it bends this way), down from the locator, along u
+cat_g = 5.0; cat_d = 0.8;                     // the gap between the fingers; the wedge's reach past each
+cat_neck = [cat_g - 0.3, 3];                  // the post's neck: across, and through z at the fingers' tips
+cat_u0 = loc_face - loc_len;                  // the fingers' -u face: the locator's back end, flat on the bed as it prints
+cat_z = loc_z0 - cat_f[1] + 0.5;              // the neck's lowest face, 0.5 above the fingers' tips (as the coupon)
 tab_at = J2 + 0.75 * (J3 - J2);               // where the thumb tab leaves the forearm
 tab_end = tab_at + 32 * [cos(90), sin(90)];   // its pad: straight out toward the operator, past the face
 wall_u = [112, J1[0] + 3.5];                  // the shoulder walls along u: from inside the spine's end to past the detent
@@ -228,11 +238,29 @@ module head() color("#C0302A") difference() {
         hull() { at(J3) across(13, hd_x[0], hd_x[1]); translate([hd_x[0], head_u + 6, contact_z - pblock[2] / 2 - 2]) cube([hd_x[1] - hd_x[0], 1, pblock[2] + 4]); }
         translate([-loc_x, loc_face, loc_z0]) cube([2 * loc_x, head_u + pblock[1] + 2.2 - loc_face, contact_z - pblock[2] / 2 - 2 - loc_z0 + 0.01]);   // the leg: inside the shoulder walls (x < 10.2) where it passes them,
         translate([0, wall_u[1] + 0.2, loc_z0]) cube([hd_x[1], head_u + pblock[1] + 2.2 - wall_u[1] - 0.2, contact_z - pblock[2] / 2 - 2 - loc_z0 + 0.01]);   // and out to the ear's face past them, so it prints on the bed
+        cat_post();
     }
     loc_socket();
     translate([-pblock[0] / 2 - 0.2, head_u - 0.01, contact_z - pblock[2] / 2 - 0.2]) cube([pblock[0] + 0.4, pblock[1] + 0.2, pblock[2] + 0.4]);
     at(J3) across(hd_bore, hd_x[0] - 1, hd_x[1] + 1);                                                  // turns freely on the pin
     translate([0, head_u + 5, contact_z]) rotate([-90, 0, 0]) cylinder(d = 4, h = 20);                 // the pins' wires out
+}
+// The catch's fork, on the locator: two fingers hanging under it, round-tipped
+module cat_fork() for (sx = [-1, 1]) translate([sx < 0 ? -cat_g / 2 - cat_f[0] : cat_g / 2, cat_u0, loc_z0 + 0.01]) hull() {
+    translate([0, 0, -cat_f[1] + cat_f[0] / 2]) cube([cat_f[0], cat_f[2], cat_f[1] - cat_f[0] / 2]);
+    translate([cat_f[0] / 2, 0, -cat_f[1] + cat_f[0] / 2]) rotate([-90, 0, 0]) cylinder(d = cat_f[0], h = cat_f[2]);
+}
+// The catch's post, on the head: a keel down from the leg (its +x side a 45-degree roof, the side down as the head prints),
+// the neck along -u between the fingers, and the wedge past the fingers' -u face. The keel stays inside x = +-6.8, clear of
+// the upper arm's braces (x >= 9.25) as they pass the shoulder.
+module cat_post() {
+    kz = [cat_z - 1, loc_z0 + 0.01];
+    translate([0, 0, kz[0]]) linear_extrude(kz[1] - kz[0])
+        polygon([[-3.5, loc_face], [3.5, loc_face], [6.75, loc_face + 2.5], [3.5, loc_face + 5], [-3.5, loc_face + 5]]);
+    translate([-cat_neck[0] / 2, cat_u0 - 0.1, cat_z]) cube([cat_neck[0], loc_face - cat_u0 + 0.11, cat_neck[1]]);
+    w0 = cat_g / 2; rise = cat_d * 1.05; ramp = (w0 + cat_d - 0.6) * tan(60);
+    translate([0, cat_u0 - 0.1, cat_z]) linear_extrude(cat_neck[1])   // the wedge, along -u past the fingers' -u face
+        polygon([[-w0, 0], [w0, 0], [w0 + cat_d, -rise], [0.6, -rise - ramp], [-0.6, -rise - ramp], [-w0 - cat_d, -rise]]);
 }
 // a square truncated pyramid along +u, base b at u = 0, height h, 45-degree faces
 // (k > 1 tapers it a little faster: the socket's walls then lean just under 45 degrees as the head prints on its side)
@@ -246,6 +274,7 @@ module locator() color("#5A5F6B") difference() {
     union() {
         translate([-loc_x, loc_face - loc_len, loc_z0]) cube([2 * loc_x, loc_len, sb - loc_z0]);
         translate([0, loc_face, stud_z]) pyr_u(stud_b, stud_h);
+        cat_fork();
     }
     // the bolt's slot through it, and a pocket for the head and its washer in its back; each ends in a 45-degree point
     // toward +u, which is up as it prints, so neither needs support
@@ -334,22 +363,50 @@ module fin(s) hull() {
     for (u = fin_u) to_desk() translate([s * fin_x, u, zb - fit - spine_t - 2]) cylinder(d = fin_t, h = 2);
     for (u = fin_u) translate([0, 0, plinth[2] - 1]) linear_extrude(1) projection() to_desk() translate([s * fin_x, u, zb - fit - spine_t - 2]) cylinder(d = fin_t + 8, h = 2);
 }
-// The Qwiic port test (the maintainer, 2026-12-07, CADR-0319; S2 only, the bare form). Two tester boards of our own (rig panel), each
-// with an I2C EEPROM at its own address, sit in a pocket on each fin's outer face, a Qwiic socket up. A short pigtail stays in
-// each tester and its free end reaches the port on that side (calc.scad qwiic: the ports at the board's edges, y = qwiic_y)
-// about 40 mm above, so the cable is tied to the rig and cannot be dropped or lost. The pigtail is the wear part (JST-SH
-// is rated about 50 matings): spares are in the kit. Board size is a PLACEHOLDER until the rig
-// boards lane draws the tester; then this pocket becomes a slide-in slot that holds it (no glue).
-qt_board = [25.4, 25.4];                        // the tester board, along desk y and z
-qt_room = 0.3;                                  // room round it, a side
-qt_deep = 1.8;                                  // the pocket's floor, this far inside the fin's top face (the fin thickens down)
-qt_y = 27; qt_z1 = 78;                          // the pocket's middle along desk y and its top (desk z): under the fin's top edge
-module qwiic_pockets() for (s = [-1, 1]) {
-    w = qt_board[0] + 2 * qt_room; h = qt_board[1] + 2 * qt_room;
-    x0 = fin_x + fin_t / 2 - qt_deep;
-    // a pointed 55-degree roof over the board (steeper than print_check.py's overhang limit), so it prints with no ceiling
-    translate([s > 0 ? x0 : -x0 - 20, 0, 0]) rotate([90, 0, 90]) linear_extrude(20)
-        polygon([[qt_y - w / 2, qt_z1 - h], [qt_y + w / 2, qt_z1 - h], [qt_y + w / 2, qt_z1], [qt_y, qt_z1 + w / 2 * tan(55)], [qt_y - w / 2, qt_z1]]);
+// The Qwiic port test (the maintainer, 2026-12-07, CADR-0319; S2 only, the bare form). Two tester boards of our own (rig panel,
+// rig-qwiic-l/-r.kicad_pcb: an AT24C02C at 0x50 left, 0x51 right, and a Qwiic socket) sit in a slot on each fin's outer face,
+// the socket at the top, its mouth up. A pigtail stays in each tester; its free end reaches the port on that side (calc.scad
+// qwiic), so the cable is tied to the rig and cannot be dropped or lost. The pigtail is the wear part (JST-SH is rated about
+// 50 matings): spares are in the kit.
+// The slot (his 12-07: "rig slots instead of glue"): the board goes in face out at the open mouth above, then slides down
+// under two lips that cover its long edges, onto the slot's floor; two crush ribs on the back hold it. The calc's LEFT port
+// (calc x = qwiic_in) is on the desk's +x side, the operator's right, because the unit sits upside down: each slot is
+// labelled with its tester ("L 50", "R 51"), since the two boards have one outline and only the strap differs.
+qt_board = [12, 16, 1.6];                       // the tester: across (the socket edge), tall, thick (rig boards lane, 2026-12-07)
+qt_room = 0.2;                                  // room round its edges, a side
+qt_lip = [1.1, 1.0];                            // each lip: over the board's edge, and thick (parts start 2.1 in from the edge)
+qt_back = 36.2;                                 // the slot's back face, desk x: the fin's face is 39.5-40 here, so the lips are 1.0-1.7 thick
+qt_y = 28; qt_z1 = 78;                          // the board's middle along desk y and its top edge (desk z)
+module qwiic_slots() for (s = [-1, 1]) mirror([s < 0 ? 1 : 0, 0, 0]) {
+    w = qt_board[0] + 2 * qt_room; t = qt_board[2] + 0.3; h = qt_board[1];
+    z0 = qt_z1 - h;
+    // the channel the board sits in, with two crush ribs left on its back
+    difference() {
+        translate([qt_back, qt_y - w / 2, z0]) cube([t, w, h + 0.01]);
+        for (k = [-1, 1]) translate([qt_back - 0.01, qt_y + k * 3.5 - 0.4, z0]) cube([0.21, 0.8, h]);
+    }
+    // the window between the lips: the socket and the EEPROM stand out through it
+    translate([qt_back + t - 0.01, qt_y - w / 2 + qt_lip[0], z0]) cube([20, w - 2 * qt_lip[0], h + 0.01]);
+    // the mouth above, the board's height again, open to the outside; a 55-degree roof, so it prints with no support
+    translate([qt_back, 0, 0]) rotate([90, 0, 90]) linear_extrude(20)
+        polygon([[qt_y - w / 2, qt_z1], [qt_y + w / 2, qt_z1], [qt_y + w / 2, qt_z1 + h], [qt_y, qt_z1 + h + w / 2 * tan(55)], [qt_y - w / 2, qt_z1 + h]]);
+    // the label under the slot, 0.6 deep in the fin's face
+    translate([qt_back + 3.2, qt_y, z0 - 8]) rotate([90, 0, 90]) linear_extrude(5)
+        mirror([s < 0 ? 1 : 0, 0, 0]) text(s > 0 ? "L 50" : "R 51", size = 4, halign = "center", font = "Liberation Sans:style=Bold");
+}
+// The testers and their pigtails as they sit in the slots (for the pictures and rigs3d; bought parts, not printed): the
+// board, its socket at the top and the EEPROM under it, and the pigtail up to the port on that side of the unit.
+qt_port = [board_w / 2, (y_end - qwiic_y) * cos(90 - lean) - (z_bb - qwiic_h / 2) * sin(90 - lean),
+           u0 + (y_end - qwiic_y) * sin(90 - lean) + (z_bb - qwiic_h / 2) * cos(90 - lean)];   // the left port's mouth, desk
+module qwiic_testers() for (s = [-1, 1]) mirror([s < 0 ? 1 : 0, 0, 0]) {
+    x0 = qt_back + 0.15; z0 = qt_z1 - qt_board[1];
+    color("#4A1F8C") translate([x0, qt_y - qt_board[0] / 2, z0]) cube([qt_board[2], qt_board[0], qt_board[1]]);
+    color("#F2F2EE") translate([x0 + qt_board[2], qt_y - 3.9, qt_z1 - 6.5]) cube([2.9, 7.8, 6.5]);     // SM04B-SRSS-TB
+    color("#1D1D20") translate([x0 + qt_board[2], qt_y - 2.8, z0 + 1.1]) cube([1.75, 5.6, 7.4]);       // AT24C02C, SOIC-8
+    xs = x0 + qt_board[2] + 1.45;
+    path = [[xs, qt_y, qt_z1 - 1], [xs + 1, qt_y, qt_z1 + 12], [qt_port[0] + 8, qt_y - 4, qt_port[2] - 10],
+            [qt_port[0] + 6, qt_port[1], qt_port[2]], [qt_port[0] + 0.5, qt_port[1], qt_port[2]]];
+    color("#222") for (k = [0:len(path) - 2]) hull() for (q = [path[k], path[k + 1]]) translate(q) sphere(d = 1.6, $fn = 8);
 }
 module inserts() for (s = [-1, 1], u = ins_u) to_desk() translate([s * fin_x, u, zb - fit - spine_t + 0.01]) mirror([0, 0, 1]) cylinder(d = 4.0, h = 6.5);   // M3 x 5.7 heat-set inserts
 module csk() for (s = [-1, 1], u = ins_u) translate([s * fin_x, u, zb - fit - spine_t - 0.01]) { cylinder(d = 3.4, h = spine_t + 1); translate([0, 0, spine_t - 1.7 + 0.02]) cylinder(d1 = 3.4, d2 = 6.6, h = 1.7); }
@@ -369,7 +426,7 @@ module base_lower() color(bare ? "#A63A32" : "#C9A227") // rig-parts.json "filam
     base_cuts();
     inserts();
     ballast_cut();
-    if (bare) qwiic_pockets();   // the Qwiic testers (CADR-0319)
+    if (bare) qwiic_slots();     // the Qwiic testers (CADR-0319)
     // the cable's groove, from under the box out of the right side
     translate([0, -22, -0.01]) linear_extrude(7) hull() { circle(d = 9.5); translate([plinth[0], 0]) circle(d = 9.5); }
     translate([0, -22, -0.01]) cylinder(d = 9.5, h = 40);
