@@ -13,9 +13,9 @@ OUT="$(realpath -m "${2:?usage: build.sh cm5|qemu <out-dir>}")"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 
-# The pinned Buildroot (an LTS release). Its hash is checked, so a changed tarball stops the build.
+# The pinned Buildroot (an LTS release). Its hash is pinned and checked (BR_SHA256 overrides it).
 BR_VERSION=2025.02
-BR_SHA256="${BR_SHA256:-}"
+BR_SHA256="${BR_SHA256:-f9444c2e3054e0b3d0f555ab8130520bd08cdb95196233672b52b9569d14c97f}"
 # The station app on the image: WS-FK's real S1/S2/S3 apps replace the double (WS-FK-1).
 APP="${PLISP_RIG_APP:-$REPO/calc-linux/tests/fixtures/s3_double.clj}"
 VAR="${PLISP_RIG_VAR:-rig.s3-double/app}"
@@ -60,3 +60,7 @@ make O="$O" olddefconfig
 grep -q '^BR2_REPRODUCIBLE=y' "$O/.config" || { echo 'BR2_REPRODUCIBLE=y' >> "$O/.config"; make O="$O" olddefconfig; }
 make O="$O" BR2_DL_DIR="$OUT/dl" -j"$(nproc)"
 ls -la "$O/images"
+(cd "$O/images" && for f in Image rootfs.ext4 sdcard.img; do [ -f "$f" ] && echo "rig-image-hash $(sha256sum "$f")"; done) || true
+(cd "$O/plisp-overlay" && find . -type f | sort | xargs sha256sum | sed "s/^/rig-overlay-hash /") || true
+# Content hash of the root filesystem tree (names, modes, bytes; no times or owners): holds even when the ext4 container differs.
+(cd "$O/target" && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - . | sha256sum | sed "s/-$/target-tree/; s/^/rig-target-hash /") || true

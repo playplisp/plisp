@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stubbed Seeeduino: p'lisp AOT toy</title>
+<meta name="description" content="A phone-friendly toy of a stubbed Seeeduino (ATmega328P) chip. Pick a p-lisp example, tap compile, and see flash and RAM gauges recorded from a real simulator run, plus plain-English reasons why some examples compile and others cannot. Dark card layout; similar to a tiny compiler explorer.">
+<style>
+:root{--bg:#0f1419;--card:#1a212b;--fg:#e8edf2;--mut:#9aa7b4;--ok:#4cc38a;--bad:#ff6b6b;--warn:#f2b84b;--acc:#5ab0ff}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;padding:12px;max-width:640px;margin:auto}
+h1{font-size:20px;margin:4px 0}.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1px solid #33404f;background:#202a36;color:var(--fg);border-radius:20px;padding:8px 12px;font-size:14px;min-height:40px}
+.chip.on{border-color:var(--acc);background:#16324d}.chip .d{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+textarea{width:100%;min-height:170px;background:#0b0f14;color:#d6e2ee;border:1px solid #33404f;border-radius:8px;padding:10px;font:16px/1.4 ui-monospace,monospace}
+button.go{width:100%;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:#04111f;font-size:17px;font-weight:600;margin-top:8px}
+.g{margin:10px 0}.g .l{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}.bar{height:14px;background:#0b0f14;border-radius:7px;overflow:hidden}.bar i{display:block;height:100%}
+.v{font-weight:700;font-size:18px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.tag{font-size:12px;color:var(--mut);border:1px dashed #44546a;border-radius:6px;padding:2px 6px}
+.led{display:inline-block;width:14px;height:14px;border-radius:50%;background:#333;vertical-align:middle;margin-right:6px}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:#c3d0dc;margin:6px 0 0}
+.note{font-size:13px;color:var(--mut)}
+</style></head><body>
+<h1>Stubbed Seeeduino (ATmega328P)</h1>
+<div class="sub">p'lisp micro: pick an example, compile it, see what the chip would use. All numbers are <b>recorded</b> from the real AOT build (TB-25): sizes from the AVR build, results from the AVR simulator, not made up.</div>
+<div class="card"><div class="chips" id="chips"></div></div>
+<div class="card"><div class="note" id="title"></div>
+<textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+<button class="go" id="go">Compile and run on stub</button></div>
+<div class="card" id="out"><div class="note">Pick an example, then compile.</div></div>
+<div class="card note" id="foot"></div>
+<script>
+const D=/*DATA*/null;const BUD=D.budget,FL=32768 /* 32 KB chip flash (datasheet); bootloader takes ~0.5 KB */;let cur=null;
+const $=id=>document.getElementById(id);
+const col={compiles:'#4cc38a','compiles-patched':'#5ab0ff','compiles-unproven-on-avr':'#f2b84b',rejected:'#ff6b6b','cant-yet':'#ff6b6b'};
+D.examples.forEach((e,i)=>{const b=document.createElement('button');b.className='chip';b.innerHTML='<span class="d" style="background:'+col[e.kind]+'"></span>'+e.id.replace(/^\d+_/,'').replace(/_/g,' ');b.onclick=()=>pick(i);e.btn=b;$('chips').appendChild(b)});
+function pick(i){cur=D.examples[i];D.examples.forEach(e=>e.btn.classList.toggle('on',e===cur));$('src').value=cur.source;$('title').textContent=cur.title;$('out').innerHTML='<div class="note">Tap "Compile and run on stub".</div>'}
+function gauge(l,v,max,unit){if(v==null)return '<div class="g"><div class="l"><span>'+l+'</span><span>no AVR measurement</span></div><div class="bar"></div></div>';const p=Math.min(100,100*v/max);return '<div class="g"><div class="l"><span>'+l+'</span><span>'+v+' / '+max+' '+unit+'</span></div><div class="bar"><i style="width:'+p+'%;background:'+(v>max?'var(--bad)':p>75?'var(--warn)':'var(--ok)')+'"></i></div></div>'}
+function rules(t){const r=[];if(/\b\d+\.\d+\b/.test(t))r.push('Float literal found: the micro subset has no floats (the chip has no float hardware).');if(/Math\//.test(t))r.push('Math/ interop found: not allowed in plisp-micro.');if(/"[^"]*"/.test(t))r.push('String literal found: no strings in the micro subset.');return r}
+$('go').onclick=()=>{if(!cur)return;const e=cur,edited=$('src').value.trim()!==e.source.trim();let h='';
+if(edited){const r=rules($('src').value);h+='<div class="v warn">Edited code: not compiled</div><div class="note">This page cannot run the compiler. Quick rule check only:</div><pre>'+(r.length?r.join('\n'):'No known-forbidden syntax spotted. That does not mean it compiles; run it on the bench runner.')+'</pre>';$('out').innerHTML=h;return}
+if(e.kind==='cant-yet'){h+='<div class="v bad">Cannot compile (yet)</div><div class="note">'+e.why+'</div><span class="tag">design limit, nothing was run, no numbers</span>'}
+else{const v=e.kind==='rejected'?'<div class="v bad">Rejected by budget gate</div>':e.kind==='compiles'?'<div class="v ok">Compiled, ran on AVR sim, matched the reference</div>':e.kind==='compiles-patched'?'<div class="v ok">Ran on AVR sim and matched, after a 2-line checker fix (not merged yet)</div>':'<div class="v warn">Compiled; AVR run skipped (stack check could not bound a library routine)</div>';
+h+=v+gauge('Flash',e.flash,FL,'B')+gauge('RAM (data+bss+deepest stack)',e.ram,BUD,'B budget')+'<div class="note">.data '+e.data+' · .bss '+e.bss+' · stack '+(e.stack==null?'none':e.stack+' B')+'</div>';
+if(e.values){h+='<div class="g"><span class="note">Result (expected '+e.expected+'): </span><b>babashka '+e.values.babashka+' · plisp '+e.values['plisp-vm']+' · C '+e.values['host-c99']+' · AVR '+(e.values['avr-sim']==null?'none':e.values['avr-sim'])+'</b></div>'}
+h+='<div class="g"><span class="led"></span><span class="note">'+(e.id.startsWith('11_')||e.id.startsWith('12_')?'This program drives PORTB (pin 13 is PB5), so the LED could light':'LED on pin 13 stays off (this program does not touch it)')+'</span></div><div class="note">'+e.why+'</div><span class="tag">'+(e.kind==='compiles-patched'?'recorded: TB-25 + local stack-table fix, re-run 2026-12-10':'recorded from TB-25 AVR-sim run')+'</span>'}
+$('out').innerHTML=h};
+$('foot').innerHTML='Source: TB-25 at <code>'+D.sha.slice(0,9)+'</code>, generated '+D.generated+'. Toolchain: '+D.toolchain['avr-gcc']+'; '+D.toolchain.simavr+'. Simulated flash/RAM only; nothing here has run on a real board.';
+pick(0);
+</script></body></html>
