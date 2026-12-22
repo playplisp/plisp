@@ -38,6 +38,7 @@ pub struct Session {
 impl Session {
     pub fn new(file: &str, args: &[String]) -> Session {
         let env = Env::with_prelude();
+        env.compile_user_code();
         env.set_hooks(
             Gc::new(|| INTERRUPT.load(Ordering::Relaxed)),
             Gc::new(|| {}),

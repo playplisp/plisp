@@ -195,10 +195,13 @@ loc_adj = [1, 2];                             // the slot's play: across, along 
 // drops never move it, a fingernail lifts it). arm-snap-coupon.scad v4, moved: the FORK hangs under the locator (fixed),
 // two fingers spaced across x that bend along their print layers; the POST reaches from a keel under the head's leg along
 // -u between them, and its wedge head (60-degree ramp first, 45-degree underside) snaps past the fingers as the head
-// lands on the stud. Coupon sizes: fingers 1.8 x 24, gap 5.0, 8 deep (along u), head 0.8 past the fingers' inner faces.
+// lands on the stud. Coupon sizes: fingers 1.8 x 24, 8 deep (the gap is wider here, see cat_g) (along u), head 0.8 past the fingers' inner faces.
 cat_f = [1.8, 24, 8];                         // a finger: across (it bends this way), down from the locator, along u
-cat_g = 5.0; cat_d = 0.8;                     // the gap between the fingers; the wedge's reach past each
-cat_neck = [cat_g - 0.3, 3];                  // the post's neck: across, and through z at the fingers' tips
+cat_g = 2 * (loc_adj[0] + 7.6 / 2) + 1.0;     // the gap between the fingers (10.6): wider than the bolt-head pocket (+-4.8) by
+                                              // 0.5 a side, so the pocket no longer cuts the fingers' roots away (v1 had 5.0: the
+                                              // pocket left a 1 mm sliver and an air gap, his print 2026-12-11) and the bolt stays reachable
+cat_d = 0.8;                                  // the wedge's reach past each finger (the coupon's L0.8; each finger flexes as before)
+cat_neck = [4.7, 3];                          // the post's neck: across (narrower than the gap; the wedge reaches the fingers), and through z at the fingers' tips
 cat_u0 = loc_face - loc_len;                  // the fingers' -u face: the locator's back end, flat on the bed as it prints
 cat_z = loc_z0 - cat_f[1] + 0.5;              // the neck's lowest face, 0.5 above the fingers' tips (as the coupon)
 tab_at = J2 + 0.75 * (J3 - J2);               // where the thumb tab leaves the forearm
@@ -258,9 +261,13 @@ module cat_post() {
     translate([0, 0, kz[0]]) linear_extrude(kz[1] - kz[0])
         polygon([[-3.5, loc_face], [3.5, loc_face], [6.75, loc_face + 2.5], [3.5, loc_face + 5], [-3.5, loc_face + 5]]);
     translate([-cat_neck[0] / 2, cat_u0 - 0.1, cat_z]) cube([cat_neck[0], loc_face - cat_u0 + 0.11, cat_neck[1]]);
-    w0 = cat_g / 2; rise = cat_d * 1.05; ramp = (w0 + cat_d - 0.6) * tan(60);
-    translate([0, cat_u0 - 0.1, cat_z]) linear_extrude(cat_neck[1])   // the wedge, along -u past the fingers' -u face
-        polygon([[-w0, 0], [w0, 0], [w0 + cat_d, -rise], [0.6, -rise - ramp], [-0.6, -rise - ramp], [-w0 - cat_d, -rise]]);
+    // the wedge, along -u past the fingers' -u face: the 60-degree ramp only where the fingers ride (0.5 inside their inner
+    // faces), then in to the neck's width at 50 degrees, so the head prints on its side with no long overhang
+    w0 = cat_g / 2; rise = cat_d * 1.05; xi = w0 - 0.5; ramp = (w0 + cat_d - xi) * tan(60);
+    xn = cat_neck[0] / 2; back = (xi - xn) / tan(50);
+    translate([0, cat_u0 - 0.1, cat_z]) linear_extrude(cat_neck[1])
+        polygon([[-w0, 0], [w0, 0], [w0 + cat_d, -rise], [xi, -rise - ramp], [xn, -rise - ramp - back],
+                 [-xn, -rise - ramp - back], [-xi, -rise - ramp], [-w0 - cat_d, -rise]]);
 }
 // a square truncated pyramid along +u, base b at u = 0, height h, 45-degree faces
 // (k > 1 tapers it a little faster: the socket's walls then lean just under 45 degrees as the head prints on its side)

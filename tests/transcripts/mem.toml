@@ -30,8 +30,8 @@ form = "(defn f [n] (if (zero? n) 0 (inc (f (dec n)))))"
 expect = "#'user/f"
 
 [[session.case]]
-name = "f-118"
-form = "(f 118)"
+name = "f-300"
+form = "(f 300)"
 expect_error = "stack"
 oracle = "divergence: 42"
 

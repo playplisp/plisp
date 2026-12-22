@@ -46,6 +46,8 @@ struct Inner {
     nss: RefCell<Namespaces>,
     /// Where the last error went through (`vm::Trace`).
     trace: RefCell<crate::vm::Trace>,
+    /// Whether `trace` records: only while an app handler runs (`TraceScope`), the one reader of it.
+    tracing: core::cell::Cell<bool>,
     /// `Env::epoch`.
     epoch: core::cell::Cell<u32>,
     /// True in an app's environment: code read there is compiled too (`vm`, CADR-0097).
@@ -191,6 +193,7 @@ impl Default for Env {
                     entered: 0,
                 }),
                 trace: Default::default(),
+                tracing: core::cell::Cell::new(false),
                 epoch: core::cell::Cell::new(0),
                 compiles: core::cell::Cell::new(false),
                 random: core::cell::Cell::new(0),
@@ -223,6 +226,17 @@ impl Env {
         let s = self.inner.random.get().wrapping_add(0x9E37_79B9_7F4A_7C15);
         self.inner.random.set(s);
         split_mix(s)
+    }
+
+    /// Record where errors go through, until the guard drops (which also forgets what was recorded). Only an
+    /// app handler call reads the trace (`clojure_app::place`), so only it records: REPL turns, scripts and live
+    /// edits pin no failed closures, whatever order they re-arm and read in.
+    pub(crate) fn trace_scope(&self) -> TraceScope<'_> {
+        TraceScope { env: self, prev: self.inner.tracing.replace(true) }
+    }
+
+    pub(crate) fn tracing(&self) -> bool {
+        self.inner.tracing.get()
     }
 
     pub(crate) fn trace(&self) -> &RefCell<crate::vm::Trace> {
@@ -525,9 +539,25 @@ impl Env {
         self.inner.epoch.get()
     }
 
+    /// Exact `eval::tick` step count from the most recent top-level `eval` (PLI-349 VM bounding box).
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn last_steps(&self) -> u32 {
+        self.inner.hooks.steps.get()
+    }
+
     /// Code read in this environment runs in the VM too, not only image code (the app host).
     pub(crate) fn compile_all(&self) {
         self.inner.compiles.set(true);
+    }
+
+    /// Code typed or loaded here (REPL, `plisp` scripts, `--eval`) runs in the VM too, as an app's code does.
+    ///
+    /// Marked edited too: each function compiled afterwards has a pool of its own that goes when it goes,
+    /// so redefining at the REPL does not fill the shared pool, which never shrinks (as `live_eval`).
+    pub fn compile_user_code(&self) {
+        self.compile_all();
+        self.set_edited();
     }
 
     /// From now on the code read here is an edit.
@@ -597,5 +627,22 @@ impl Env {
         let ns = Gc::new(Namespace::new(name));
         self.inner.nss.borrow_mut().all.push(ns.clone());
         ns
+    }
+}
+
+/// See `Env::trace_scope`.
+pub(crate) struct TraceScope<'a> {
+    env: &'a Env,
+    prev: bool,
+}
+
+impl Drop for TraceScope<'_> {
+    fn drop(&mut self) {
+        self.env.inner.tracing.set(self.prev);
+        if !self.prev
+            && let Ok(mut t) = self.env.inner.trace.try_borrow_mut()
+        {
+            t.clear();
+        }
     }
 }

@@ -527,3 +527,25 @@ fn case_tests_share_the_pool_and_a_recompile_adds_nothing() {
     }
     assert_eq!(calc_core::vm::pool_len(&env), n, "a recompile adds no constant");
 }
+
+/// A VM call is charged its measured stack cost (`COST_FN`, CADR-0334), so plain recursion goes
+/// past 200 levels under the 1500-unit guard (it stopped at 165) and still ends in a clean error.
+#[test]
+fn recursion_depth_under_the_measured_charge() {
+    let _held = lock();
+    // The charge counts thumbv8m bytes; a debug host build has far bigger frames, so run on a big stack
+    // (the CLI and calc-host do the same).
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            MODE.store(ALL, Relaxed);
+            let env = Env::with_prelude();
+            run(&env, "(defn d [n] (if (= n 0) 0 (+ 1 (d (- n 1)))))");
+            assert_eq!(run(&env, "(d 200)"), "200");
+            assert_eq!(run(&env, "(d 5000)"), "!! stack overflow");
+            assert_eq!(run(&env, "(d 10)"), "10");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

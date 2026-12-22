@@ -106,6 +106,37 @@ pub fn default_tools() -> BTreeMap<String, Tool> {
     t
 }
 
+/// The bench rig's tool table (WS-RT-25): the id is read from sysfs, read-only (no picotool, no
+/// reboot), and `flash` names the board by that id (`:chip`), never `picotool ... -f`. There is no
+/// OTP tool, so the OTP write is refused (fail closed). Chosen by `plisp-rig --bench`.
+pub fn bench_tools() -> BTreeMap<String, Tool> {
+    let v = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
+    let mut t = default_tools();
+    t.remove("otp");
+    t.insert(
+        "flash".into(),
+        Tool {
+            kind: ToolKind::Flash(v(
+                "/usr/local/lib/plisp-rig/bench-flash-uf2.sh {chip} /var/lib/plisp-rig/images/{image}.uf2",
+            )),
+            options: vec![
+                ("image".into(), Some(vec!["F".into(), "T1".into()])),
+                ("chip".into(), None),
+            ],
+            code: None,
+        },
+    );
+    t.insert(
+        "chip-id".into(),
+        Tool {
+            kind: ToolKind::Command(v("/usr/local/lib/plisp-rig/bench-chip-id.sh")),
+            options: vec![],
+            code: None,
+        },
+    );
+    t
+}
+
 /// The chip ID in `picotool info` output (`chipid: 0x...`).
 pub fn chip_in(text: &str) -> Option<String> {
     text.lines().find_map(|l| {
@@ -187,6 +218,8 @@ pub struct Host {
     /// Read-only files the host gives every app, by name (`codes`, `host`): `FileRead` finds them
     /// before the app's own files, and no app may append to or export one.
     pub data: BTreeMap<String, Vec<u8>>,
+    /// The bench tool table is loaded (`serve_host` then writes `:tools :bench`).
+    bench: bool,
     /// STOP was pressed and the unit is still in: no flash, no OTP write until it comes out.
     stopped: bool,
 }
@@ -232,6 +265,7 @@ impl Host {
             seen: None,
             stopped: false,
             data: BTreeMap::new(),
+            bench: false,
         };
         // Harnesses and the simulator start as S3 with the codes this crate was built with; the rig
         // (`plisp-rig`) serves the image's file instead, and a bad one serves none (fail closed).
@@ -258,8 +292,20 @@ impl Host {
     pub fn serve_host(&mut self, station: &str, public: bool) {
         self.data.insert(
             "host".into(),
-            format!("{{:station \"{station}\" :public {public}}}").into_bytes(),
+            if self.bench {
+                format!("{{:station \"{station}\" :public {public} :tools :bench}}")
+            } else {
+                format!("{{:station \"{station}\" :public {public}}}")
+            }
+            .into_bytes(),
         );
+    }
+
+    /// Load the bench tool table (WS-RT-25). Call before `serve_host`, which then writes
+    /// `:tools :bench` into the `host` file; the S2 bench app refuses to touch a unit without it.
+    pub fn use_bench_tools(&mut self) {
+        self.tools = bench_tools();
+        self.bench = true;
     }
 
     /// STOP (the peer has already cut the unit's power): kill every running tool, guarded ones
@@ -772,6 +818,89 @@ impl Port for Tty {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bench_table_reads_the_id_read_only_and_flashes_by_id() {
+        let t = bench_tools();
+        let flash = match &t["flash"].kind {
+            ToolKind::Flash(a) => a.join(" "),
+            k => panic!("{k:?}"),
+        };
+        assert!(flash.contains("{chip}") && !flash.contains("picotool") && !flash.contains(" -f"));
+        assert!(t["flash"].options.iter().any(|(k, _)| k == "chip"));
+        assert!(!t.contains_key("otp"), "no OTP write on the bench");
+        match &t["chip-id"].kind {
+            ToolKind::Command(a) => assert!(a.join(" ").ends_with("bench-chip-id.sh")),
+            k => panic!("{k:?}"),
+        }
+        // Nothing in the table runs picotool at all.
+        for tool in t.values() {
+            if let ToolKind::Command(a) | ToolKind::Flash(a) | ToolKind::Otp(a) = &tool.kind {
+                assert!(!a.iter().any(|x| x.contains("picotool")), "{a:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn serve_host_says_bench_only_when_the_bench_table_is_loaded() {
+        let mk = || {
+            Host::new(
+                Box::new(NoPorts),
+                Box::new(Forever),
+                std::env::temp_dir().join(format!("calc-linux-bench-{}", std::process::id())),
+                SigningKey::from_bytes(&[1; 32]),
+            )
+        };
+        let mut h = mk();
+        h.serve_host("S2", false);
+        assert_eq!(h.data["host"], b"{:station \"S2\" :public false}");
+        assert_eq!(h.tools, default_tools());
+        let mut h = mk();
+        h.use_bench_tools();
+        h.serve_host("S2", false);
+        assert_eq!(
+            h.data["host"],
+            b"{:station \"S2\" :public false :tools :bench}"
+        );
+        assert_eq!(h.tools, bench_tools());
+    }
+
+    #[test]
+    fn bench_flash_needs_a_chip_and_refuses_a_bad_one() {
+        let d = std::env::temp_dir().join(format!("calc-linux-bench2-{}", std::process::id()));
+        let mut h = Host::new(
+            Box::new(NoPorts),
+            Box::new(Forever),
+            d,
+            SigningKey::from_bytes(&[1; 32]),
+        );
+        h.use_bench_tools();
+        let (mut lines, pins) = (crate::pins::FakeLines::default(), RigPins::default());
+        let mut go = |args: &[(&str, &str)]| {
+            h.call(
+                HostOp::ToolRun {
+                    app: "a",
+                    tool: "flash",
+                    args,
+                },
+                &mut lines,
+                &pins,
+            )
+        };
+        assert_eq!(
+            go(&[("image", "F")]),
+            Err(HostError::BadArg),
+            "no chip named"
+        );
+        assert_eq!(
+            go(&[("image", "F"), ("chip", "$(reboot)")]),
+            Err(HostError::BadArg)
+        );
+        assert!(matches!(
+            go(&[("image", "F"), ("chip", "E48BFF57BB2B6A2F")]),
+            Ok(HostDone::Started(_))
+        ));
+    }
 
     #[test]
     fn names_and_values_are_checked() {

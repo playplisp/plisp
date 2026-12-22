@@ -1,7 +1,7 @@
 //! The register VM for function bodies (`docs/design/bytecode-vm-memo.md`, V1). A closure whose
 //! body is in a code image, or that runs in an app (installed code and live edits too, CADR-0097),
-//! is compiled the first time it runs; code read at the calculator's REPL stays with the tree
-//! evaluator. A form the compiler does not know becomes
+//! is compiled the first time it runs; code typed at the REPL, in `plisp` scripts and in `calc-host` is too
+//! (`Env::compile_user_code`, CADR-0334). A form the compiler does not know becomes
 //! a `Tree` op: the tree evaluator runs it over a frame made from the registers in scope. A `fn`
 //! in such a body is a `Site`: its code is parsed, cleared and compiled once, and each closure made
 //! there has one flat frame of the locals it names, read by index (`Up`). A pattern is bound by
@@ -52,7 +52,7 @@ pub struct Pool {
     vars: Vec<(Weak<Var>, Text)>,
     globals: Vec<Text>,
     rows: Vec<&'static CoreFn>,
-    /// Empty register buffers that calls inside a running call reuse, so a call costs no
+    /// Nil-filled register buffers that calls inside a running call reuse, so a call costs no
     /// allocation (`run`). Freed when the outermost call returns: nothing stays at rest.
     spare: Vec<Vec<Value>>,
     /// How many `run`s are on the stack.
@@ -66,8 +66,9 @@ const SPARE_REGS: usize = 32;
 // What `run` charges for what it calls, in 64-byte units: thumbv8m release frames, 2026-11-23:
 // `run` 328, `tree` 136, `call_value` 16, `call_closure` 128, `call_other` 76, a core row at most
 // `eval::BUILTIN_FRAME` (192). The caller's charge covers the frames down to `call_closure`.
-/// A closure: `run` + `call_value` + `call_closure` = 472 B.
-const COST_FN: usize = 8;
+/// A closure: `run` 240 + `call_value` 16 + `call_closure` 120 = 376 B, measured on thumbv8m, rustc 1.99.0
+/// (prologues, 2026-12-17). Six units are 384 B. The old 8 units (a tree call's rate) held `run` at 328 B.
+const COST_FN: usize = 6;
 /// Any other callable: `run` + `call_value` + `call_other` + a row = 612 B.
 const COST_OTHER: usize = 10;
 /// A core row called directly: `run` + the row = 520 B.
@@ -88,6 +89,65 @@ pub static MODE: portable_atomic::AtomicU8 = portable_atomic::AtomicU8::new(IMAG
 pub const IMAGES: u8 = 0;
 pub const ALL: u8 = 1;
 pub const OFF: u8 = 2;
+
+/// Toggle for the compile-time unboxed speculative `i64` loop lane (`PLI-349` Phase 3).
+#[doc(hidden)]
+pub static UNBOXED: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(true);
+
+#[cfg(not(target_os = "none"))]
+static UNBOXED_ENTRIES: portable_atomic::AtomicUsize = portable_atomic::AtomicUsize::new(0);
+#[cfg(not(target_os = "none"))]
+static UNBOXED_DEOPTS: portable_atomic::AtomicUsize = portable_atomic::AtomicUsize::new(0);
+#[cfg(not(target_os = "none"))]
+static UNBOXED_EXITS: portable_atomic::AtomicUsize = portable_atomic::AtomicUsize::new(0);
+
+/// Host-only counters for unboxed loop `(entries, deopts, exits)` (`(0, 0, 0)` on `target_os = "none"`).
+#[doc(hidden)]
+pub fn unboxed_stats() -> (usize, usize, usize) {
+    #[cfg(not(target_os = "none"))]
+    {
+        use portable_atomic::Ordering::Relaxed;
+        (
+            UNBOXED_ENTRIES.load(Relaxed),
+            UNBOXED_DEOPTS.load(Relaxed),
+            UNBOXED_EXITS.load(Relaxed),
+        )
+    }
+    #[cfg(target_os = "none")]
+    {
+        (0, 0, 0)
+    }
+}
+
+/// Reset host-only unboxed loop stats (no-op on `target_os = "none"`).
+#[doc(hidden)]
+pub fn reset_unboxed_stats() {
+    #[cfg(not(target_os = "none"))]
+    {
+        use portable_atomic::Ordering::Relaxed;
+        UNBOXED_ENTRIES.store(0, Relaxed);
+        UNBOXED_DEOPTS.store(0, Relaxed);
+        UNBOXED_EXITS.store(0, Relaxed);
+    }
+}
+
+#[inline(always)]
+fn stat_entry() {
+    #[cfg(not(target_os = "none"))]
+    UNBOXED_ENTRIES.fetch_add(1, portable_atomic::Ordering::Relaxed);
+}
+
+#[inline(always)]
+fn stat_deopt() {
+    #[cfg(not(target_os = "none"))]
+    UNBOXED_DEOPTS.fetch_add(1, portable_atomic::Ordering::Relaxed);
+}
+
+#[inline(always)]
+fn stat_exit() {
+    #[cfg(not(target_os = "none"))]
+    UNBOXED_EXITS.fetch_add(1, portable_atomic::Ordering::Relaxed);
+}
 
 /// The bytecode of an arity, with the name epoch it was compiled for. `None` inside: this arity
 /// runs in the tree evaluator.
@@ -221,6 +281,36 @@ mod table {
     include!("vm_code.rs");
 }
 
+// Zero-cost layout, flash-table, and stack-cost metadata for the PLI-349 VM bounding box.
+#[doc(hidden)]
+pub const OP_SIZE: usize = core::mem::size_of::<Op>();
+#[doc(hidden)]
+pub const OP_ALIGN: usize = core::mem::align_of::<Op>();
+#[doc(hidden)]
+pub const PROTO_SIZE: usize = core::mem::size_of::<Proto>();
+#[doc(hidden)]
+pub const SLOT_SIZE: usize = core::mem::size_of::<Slot>();
+#[doc(hidden)]
+pub const POOL_SIZE: usize = core::mem::size_of::<Pool>();
+#[doc(hidden)]
+pub const CODE_LEN: usize = table::CODE.len();
+#[doc(hidden)]
+pub const CODE_BYTES: usize = core::mem::size_of::<Op>() * table::CODE.len();
+#[doc(hidden)]
+pub const RUNS_LEN: usize = table::RUNS.len();
+#[doc(hidden)]
+pub const RUNS_BYTES: usize = core::mem::size_of::<(u32, u16)>() * table::RUNS.len();
+#[doc(hidden)]
+pub const BOX_COSTS: [usize; 7] = [
+    COST_FN,
+    COST_OTHER,
+    COST_ROW,
+    COST_PAT,
+    COST_MOVED,
+    COST_TREE,
+    MAX_NEST,
+];
+
 /// The run of the flash table equal to `ops`, if there is one. `table::RUNS` is sorted by length.
 fn in_flash(ops: &[Op]) -> Option<&'static [Op]> {
     if crate::image::APPS_OFF.load(portable_atomic::Ordering::Relaxed) {
@@ -235,6 +325,52 @@ fn in_flash(ops: &[Op]) -> Option<&'static [Op]> {
         .find(|c| *c == ops)
 }
 
+/// Maximum register count supported by the unboxed speculative `i64` loop lane.
+const MAX_UNBOXED_REGS: usize = 16;
+/// Maximum compiled unboxed loops per function (matches `deopted_mask: u32` bit width).
+const MAX_ILOOPS: usize = 32;
+
+// Compact 12-byte micro-op kinds for `run_unboxed_loop`.
+const IOP_INT: u8 = 0;
+const IOP_SCALAR: u8 = 1;
+const IOP_COPY: u8 = 2; // flags & 1 = is_take
+const IOP_DROP: u8 = 3;
+const IOP_BR: u8 = 4; // flags: bit0=when, bit1=ext, bit2=always_clear(Test), bit3=uncond(Jump), bits6..7=target[9:8]
+const IOP_BIN: u8 = 5; // flags: bit0=is_imm
+const IOP_CMP: u8 = 6; // flags: bit0=when, bit1=ext, bit2=is_imm, bits6..7=target[9:8]
+const IOP_RECUR: u8 = 7;
+const IOP_RET: u8 = 8;
+const IOP_DEOPT: u8 = 9;
+
+/// One 12-byte unboxed micro-op with pre-mutation atomic deopt PC and post-success `clear_mask`.
+#[derive(Clone, Copy)]
+struct IOp {
+    op: u8,
+    a: u8,
+    b: u8,
+    c: u8,
+    fk: u8,
+    flags: u8,
+    imm: i16,
+    clear_mask: u16,
+    deopt_pc: Pc,
+}
+
+/// Compile-time lowered scalar `i64` loop body for one backward `Op::Recur` header.
+struct ILoop {
+    entry_pc: Pc,
+    header_int_mask: u16,
+    ops: Box<[IOp]>,
+}
+
+/// 4-byte return value from `run_unboxed_loop` (returned in `r0` on Cortex-M33 with zero `sret`).
+#[derive(Clone, Copy)]
+enum UnboxedExit {
+    Ret(R),
+    Jump(Pc),
+    Deopt(Pc),
+}
+
 /// The parts most functions do not have.
 struct More {
     sites: Tab<Site>,
@@ -247,6 +383,8 @@ struct More {
     trees: Tab<(Form, Vec<(Name, R, bool)>)>,
     /// The enclosing loop of each tree in tail position: (first register, count, pc).
     loops: Tab<Option<(R, u8, Pc)>>,
+    /// Compile-time unboxed speculative `i64` loop bodies, keyed by backward `Recur` `entry_pc`.
+    iloops: Tab<ILoop>,
 }
 
 /// A table of `More`: one exact block, or none for an empty one (a `Vec` is a word more).
@@ -273,12 +411,11 @@ struct Building {
 impl Building {
     /// The tables, each in one exact block (`Box<[T]>`: one word less than a `Vec`).
     fn done(self) -> Result<More> {
-        fn exact<T>(mut v: Vec<T>) -> Result<Tab<T>> {
+        fn exact<T>(v: Vec<T>) -> Result<Tab<T>> {
             if v.is_empty() {
                 return Ok(Tab(None));
             }
-            fit(&mut v)?;
-            Ok(Tab(Some(v.into_boxed_slice())))
+            Ok(Tab(Some(to_boxed(v)?)))
         }
         Ok(More {
             sites: exact(self.sites)?,
@@ -287,6 +424,7 @@ impl Building {
             rest: self.rest,
             trees: exact(self.trees)?,
             loops: exact(self.loops)?,
+            iloops: Tab(None),
         })
     }
 }
@@ -299,6 +437,7 @@ const NONE: &More = &More {
     rest: None,
     trees: Tab(None),
     loops: Tab(None),
+    iloops: Tab(None),
 };
 
 impl Proto {
@@ -361,7 +500,8 @@ impl Trace {
 #[cold]
 #[inline(never)]
 fn failed(env: &Env, pc: usize) {
-    if let Ok(mut t) = env.trace().try_borrow_mut() {
+    if env.tracing()
+        && let Ok(mut t) = env.trace().try_borrow_mut() {
         t.pc = pc as Pc;
     }
 }
@@ -370,6 +510,9 @@ fn failed(env: &Env, pc: usize) {
 #[cold]
 #[inline(never)]
 pub(crate) fn passed(env: &Env, c: &Gc<Closure>, ar: &Arity) {
+    if !env.tracing() {
+        return;
+    }
     let i = eval::arity_index(c, ar);
     if let Ok(mut t) = env.trace().try_borrow_mut() {
         // taken: an error before the first word has no place
@@ -438,7 +581,13 @@ fn compile(
     let mut k = Comp {
         env,
         // lines are asked for once, after an error: that compile leaves the shared pool as it is
-        pool: if ar.proto.own.get() || lines.is_some() { Gc::default() } else { env.pool().clone() },
+        pool: if ar.proto.own.get() || lines.is_some() {
+            // a pool of its own is heap: refuse it near the limit, so the call runs in the tree evaluator
+            mem::check(core::mem::size_of::<RefCell<Pool>>() + 16)?;
+            Gc::default()
+        } else {
+            env.pool().clone()
+        },
         ops: Vec::new(),
         link: Vec::new(),
         regs: 0,
@@ -482,21 +631,27 @@ fn compile(
     let d = k.reg()?;
     k.body(body, d, true)?;
     k.op(Op::Ret(d))?;
+    let mut m = core::mem::take(&mut k.p).done()?;
+    last_uses(&mut k.ops, k.regs, &m)?;
+    peephole(&mut k.ops, &mut m, k.lines.as_mut())?;
+    if k.lines.is_none() && k.regs <= MAX_UNBOXED_REGS as u16 && k.ops.len() <= MAX_LIVE {
+        build_iloops(&mut k.ops, k.regs, &mut m, &k.link, &k.pool)?;
+    }
     if let (Some(out), Some(v)) = (lines, k.lines.take()) {
         *out = v;
     }
-    let m = core::mem::take(&mut k.p).done()?;
-    last_uses(&mut k.ops, k.regs, &m)?;
     let ops = match in_flash(&k.ops) {
         Some(c) => Code::Flash(c),
-        None => {
-            fit(&mut k.ops)?;
-            Code::Heap(k.ops.into_boxed_slice())
-        }
+        None => Code::Heap(to_boxed(k.ops)?),
     };
     let mut link = mem::with_capacity(k.link.len())?;
     link.extend(k.link.iter().map(|l| l.1));
-    let plain = m.rest.is_none() && m.sites.is_empty() && m.pats.is_empty() && m.cases.is_empty() && m.trees.is_empty();
+    let plain = m.rest.is_none()
+        && m.sites.is_empty()
+        && m.pats.is_empty()
+        && m.cases.is_empty()
+        && m.trees.is_empty()
+        && m.iloops.is_empty();
     mem::check(core::mem::size_of::<More>() + core::mem::size_of::<Proto>() + 32)?;
     let p = Proto {
         ops,
@@ -513,6 +668,14 @@ fn push<T>(v: &mut Vec<T>, x: T) -> Result<()> {
     mem::reserve(v, 1)?;
     v.push(x);
     Ok(())
+}
+
+/// Give back spare capacity into an exact `Box<[T]>`, charging the meter before shrinking.
+fn to_boxed<T>(v: Vec<T>) -> Result<Box<[T]>> {
+    if v.len() < v.capacity() {
+        mem::check(v.len() * core::mem::size_of::<T>())?;
+    }
+    Ok(v.into_boxed_slice())
 }
 
 /// Give back the spare capacity, through the meter: one exact copy, never a shrink in place.
@@ -638,11 +801,19 @@ impl Regs {
     fn join(&mut self, o: &Regs) {
         self.0 |= o.0;
     }
+    #[inline(never)]
+    fn run_mask(from: R, n: usize) -> u64 {
+        if n == 0 || from >= 64 {
+            0
+        } else {
+            (u64::MAX >> (64 - n.min(64))) << from
+        }
+    }
     fn add_run(&mut self, from: R, n: usize) {
-        (from as usize..from as usize + n).for_each(|r| self.add(r as R));
+        self.0 |= Self::run_mask(from, n);
     }
     fn del_run(&mut self, from: R, n: usize) {
-        (from as usize..from as usize + n).for_each(|r| self.del(r as R));
+        self.0 &= !Self::run_mask(from, n);
     }
 }
 
@@ -650,12 +821,38 @@ impl Regs {
 /// holds 64 registers.
 const MAX_LIVE: usize = 512;
 
-/// Turn each `Move` that is the last read of its register into a `Take`: the registers that may be
-/// read later are found backward over the code words, again until nothing changes (loops).
-fn last_uses(ops: &mut [Op], regs: u16, m: &More) -> Result<()> {
+struct LowerCx<'a> {
+    ops: &'a [Op],
+    live: &'a [Regs],
+    m: &'a More,
+    link: &'a [(Kind, u16)],
+    consts: &'a [Value],
+}
+
+#[inline(always)]
+fn iop_target(op: &IOp) -> Pc {
+    u16::from(op.a) | (u16::from(op.flags >> 6) << 8)
+}
+
+#[inline(always)]
+fn set_iop_target(op: &mut IOp, t: Pc) {
+    op.a = t as u8;
+    op.flags = (op.flags & 0x3F) | (((t >> 8) as u8) << 6);
+}
+
+#[inline(always)]
+fn range_mask16(a: u8, b: u8) -> u16 {
+    let a = (a as usize).min(MAX_UNBOXED_REGS);
+    let b = (b as usize).min(MAX_UNBOXED_REGS);
+    if b > a { ((1u32 << b) - (1u32 << a)) as u16 } else { 0 }
+}
+
+/// Backward liveness solver shared by `last_uses` and `build_iloops`.
+#[inline(never)]
+fn compute_live(ops: &[Op], regs: u16, m: &More) -> Result<Option<Vec<Regs>>> {
     let n = ops.len();
     if n > MAX_LIVE || regs > 64 {
-        return Ok(());
+        return Ok(None);
     }
     // what may be read at the start of each word, or later
     let mut live: Vec<Regs> = mem::with_capacity(n + 1)?;
@@ -674,7 +871,16 @@ fn last_uses(ops: &mut [Op], regs: u16, m: &More) -> Result<()> {
             break;
         }
     }
-    for pc in 0..n {
+    Ok(Some(live))
+}
+
+/// Turn each `Move` that is the last read of its register into a `Take`: the registers that may be
+/// read later are found backward over the code words, again until nothing changes (loops).
+fn last_uses(ops: &mut [Op], regs: u16, m: &More) -> Result<()> {
+    let Some(live) = compute_live(ops, regs, m)? else {
+        return Ok(());
+    };
+    for pc in 0..ops.len() {
         if let Op::Move(d, s) = ops[pc]
             && d != s
             && !after(ops, pc, &live, m).has(s)
@@ -683,6 +889,508 @@ fn last_uses(ops: &mut [Op], regs: u16, m: &More) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Walk every jump, `case`, and tail-tree `loop` target PC in `ops` and `m`, either marking
+/// targets in `remap` (`apply == false`) or rewriting them through `remap` (`apply == true`).
+#[inline(never)]
+fn visit_targets(ops: &mut [Op], m: &mut More, remap: &mut [Pc], apply: bool) {
+    let mut touch = |t: &mut Pc| {
+        if apply {
+            if let Some(&new_pc) = remap.get(*t as usize) {
+                *t = new_pc;
+            }
+        } else if let Some(slot) = remap.get_mut(*t as usize) {
+            *slot = 1;
+        }
+    };
+    for op in ops.iter_mut() {
+        match op {
+            Op::Jump(t)
+            | Op::JumpF(_, t)
+            | Op::JumpT(_, t)
+            | Op::Test(_, _, t)
+            | Op::Recur { pc: t, .. } => touch(t),
+            _ => {}
+        }
+    }
+    if let Some(cases) = m.cases.0.as_deref_mut() {
+        for c in cases.iter_mut() {
+            for t in c.tests.iter_mut() {
+                touch(&mut t.1);
+            }
+            if let Some(t) = &mut c.default {
+                touch(t);
+            }
+        }
+    }
+    if let Some(loops) = m.loops.0.as_deref_mut() {
+        for l in loops.iter_mut().flatten() {
+            touch(&mut l.2);
+        }
+    }
+}
+
+/// Apply Lean-4-proven in-place jump threading (`J1`, `J2`) and 2-op window compaction
+/// (`D1`, `M1`, `M2`) from `calc-core/formal/VmEquiv.lean`, remapping all branch, `case`,
+/// and `loop` PCs plus optional source-line entries.
+#[inline(never)]
+fn peephole(ops: &mut Vec<Op>, m: &mut More, mut lines: Option<&mut Vec<u32>>) -> Result<()> {
+    if ops.len() < 2 || ops.len() > MAX_LIVE {
+        return Ok(());
+    }
+    let mut remap: Vec<Pc> = mem::with_capacity(ops.len() + 1)?;
+    remap.resize(ops.len() + 1, 0);
+
+    for _ in 0..4 {
+        let n = ops.len();
+        let mut changed = false;
+
+        // Step 1: In-place jump threading (J1: Jump->Jump, J2: Jump->Ret).
+        for pc in 0..n {
+            for _ in 0..8 {
+                let Some(Op::Jump(t)) = ops.get(pc).copied() else { break };
+                let ti = t as usize;
+                if ti == pc {
+                    break;
+                }
+                let Some(next) = ops.get(ti).copied() else { break };
+                let replacement = match next {
+                    Op::Jump(t2) if t2 != t => Op::Jump(t2),
+                    Op::Ret(r) => Op::Ret(r),
+                    _ => break,
+                };
+                if let Some(slot) = ops.get_mut(pc) {
+                    *slot = replacement;
+                }
+                changed = true;
+                if matches!(replacement, Op::Ret(_)) {
+                    break;
+                }
+            }
+        }
+
+        // Step 2: Mark all jump, case, and tail-tree loop targets in `remap[..=n]`.
+        remap.truncate(n + 1);
+        remap.fill(0);
+        visit_targets(ops, m, &mut remap, false);
+
+        // Step 3: In-place window compaction (D1, M1, M2) and PC remap table build.
+        let mut read_pc = 0usize;
+        let mut write_pc = 0usize;
+        let mut compacted = false;
+        while let Some(&op0) = ops.get(read_pc) {
+            let fused = if remap.get(read_pc + 1) == Some(&0)
+                && let Some(&op1) = ops.get(read_pc + 1)
+            {
+                match (op0, op1) {
+                    // D1: Drop(d, d+1); Small|Const|Move(s!=d)|Take(s!=d) -> next
+                    (Op::Drop(d, d_end), next @ (Op::Small(d2, _) | Op::Const(d2, _)))
+                        if usize::from(d_end) == usize::from(d) + 1 && d2 == d =>
+                    {
+                        Some(next)
+                    }
+                    (Op::Drop(d, d_end), next @ (Op::Move(d2, s) | Op::Take(d2, s)))
+                        if usize::from(d_end) == usize::from(d) + 1 && d2 == d && s != d =>
+                    {
+                        Some(next)
+                    }
+                    // M1: Drop(a, b); Ret(r) with r < a || b <= r -> Ret(r)
+                    (Op::Drop(a, b), Op::Ret(r)) if r < a || b <= r => Some(Op::Ret(r)),
+                    // M2: Take(d, s); Ret(d) -> Ret(s)
+                    (Op::Take(d, s), Op::Ret(d2)) if d2 == d => Some(Op::Ret(s)),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+
+            let (out_op, step, line_src) = match fused {
+                Some(op) => {
+                    compacted = true;
+                    (op, 2, read_pc + 1)
+                }
+                None => (op0, 1, read_pc),
+            };
+            if let Some(slot) = remap.get_mut(read_pc) {
+                *slot = write_pc as Pc;
+            }
+            if let Some(slot) = ops.get_mut(write_pc) {
+                *slot = out_op;
+            }
+            if let Some(ls) = lines.as_deref_mut()
+                && let Some(&src) = ls.get(line_src)
+                && let Some(dst) = ls.get_mut(write_pc)
+            {
+                *dst = src;
+            }
+            write_pc += 1;
+            read_pc += step;
+        }
+        if let Some(slot) = remap.get_mut(n) {
+            *slot = write_pc as Pc;
+        }
+
+        if compacted {
+            ops.truncate(write_pc);
+            if let Some(ls) = lines.as_deref_mut() {
+                ls.truncate(write_pc);
+            }
+            visit_targets(ops, m, &mut remap, true);
+            changed = true;
+        }
+
+        if !changed {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Recognize eligible backward `Op::Recur` loops and lower each into a fused 3-address `ILoop`.
+#[inline(never)]
+fn build_iloops(
+    ops: &mut [Op],
+    regs: u16,
+    m: &mut More,
+    link: &[(Kind, u16)],
+    pool: &Gc<RefCell<Pool>>,
+) -> Result<()> {
+    let n = ops.len();
+    if n < 2 {
+        return Ok(());
+    }
+    if !ops
+        .iter()
+        .enumerate()
+        .any(|(pc, o)| matches!(*o, Op::Recur { pc: e, .. } if (e as usize) <= pc))
+    {
+        return Ok(());
+    }
+
+    let Some(live) = compute_live(ops, regs, m)? else {
+        return Ok(());
+    };
+    let mut is_target: Vec<Pc> = mem::with_capacity(n + 1)?;
+    is_target.resize(n + 1, 0);
+    visit_targets(ops, m, &mut is_target, false);
+
+    let pool_ref = pool.borrow();
+    let cx = LowerCx { ops, live: &live, m, link, consts: &pool_ref.consts };
+    let mut out: Vec<ILoop> = Vec::new();
+    for (pc, &op) in ops.iter().enumerate() {
+        if let Op::Recur { pc: entry, .. } = op
+            && (entry as usize) <= pc
+            && out.len() < MAX_ILOOPS
+            && !ops[pc + 1..]
+                .iter()
+                .any(|o| matches!(*o, Op::Recur { pc: e, .. } if e == entry))
+            && let Some(iloop) = lower_iloop(&cx, &mut is_target, entry, pc as Pc)?
+        {
+            push(&mut out, iloop)?;
+        }
+    }
+    if !out.is_empty() {
+        m.iloops = Tab(Some(to_boxed(out)?));
+    }
+    Ok(())
+}
+
+/// Map unary `F_INC..=F_NEG` onto binary-immediate `(fk, imm)` so `fast()` and `run_unboxed_loop` share one path.
+#[cfg_attr(target_os = "none", inline(never))]
+#[cfg_attr(not(target_os = "none"), inline(always))]
+fn unary_as_binimm(fk: u8) -> (u8, i16) {
+    match fk {
+        F_INC => (F_ADD, 1),
+        F_DEC => (F_SUB, 1),
+        F_ZERO => (F_EQ, 0),
+        F_POS => (F_GT, 0),
+        _ => (F_LT, 0),
+    }
+}
+
+#[inline(never)]
+fn staged_reg_load(op: Op, reg: R) -> Option<(R, bool)> {
+    match op {
+        Op::Move(d, s) if d == reg => Some((s, false)),
+        Op::Take(d, s) if d == reg => Some((s, true)),
+        _ => None,
+    }
+}
+
+#[inline(always)]
+fn iop_zero(op: u8, deopt_pc: Pc) -> IOp {
+    IOp { op, a: 0, b: 0, c: 0, fk: 0, flags: 0, imm: 0, clear_mask: 0, deopt_pc }
+}
+
+/// Encode an arbitrary 64-bit `i64` constant inline inside a single 12-byte `IOp`.
+#[inline(never)]
+fn iop_int(d: R, n: i64, deopt_pc: Pc) -> IOp {
+    let bs = n.to_le_bytes();
+    IOp {
+        op: IOP_INT,
+        a: d,
+        b: bs[0],
+        c: bs[1],
+        fk: bs[2],
+        flags: bs[3],
+        imm: i16::from_le_bytes([bs[4], bs[5]]),
+        clear_mask: u16::from_le_bytes([bs[6], bs[7]]),
+        deopt_pc,
+    }
+}
+
+/// Lower one candidate `[entry..=end]` region into fused 12-byte `IOp`s (`None` if non-scalar op found).
+/// Reuses upper bits of `is_target[pc]` for `pc -> iop_idx` mapping to avoid a second `Vec<Pc>`.
+#[inline(never)]
+fn lower_iloop(
+    cx: &LowerCx<'_>,
+    is_target: &mut [Pc],
+    entry: Pc,
+    end: Pc,
+) -> Result<Option<ILoop>> {
+    let e0 = entry as usize;
+    let e1 = end as usize;
+    let rlen = e1 - e0 + 1;
+    let mut iops: Vec<IOp> = mem::with_capacity(rlen)?;
+
+    let mut pc = e0;
+    while pc <= e1 {
+        if let Some(slot) = is_target.get_mut(pc) {
+            *slot = (*slot & 1) | ((iops.len() as Pc) << 1);
+        }
+
+        let (x, step) = if let Some(fused) = try_fuse_fast(cx, is_target, pc, e1) {
+            fused
+        } else {
+            let p16 = pc as Pc;
+            let mut x = iop_zero(IOP_DEOPT, p16);
+            let Some(&op) = cx.ops.get(pc) else { return Ok(None) };
+            match op {
+                Op::Small(d, n) => x = iop_int(d, i64::from(n), p16),
+                Op::Const(d, k) => match cx.link.get(k as usize).and_then(|l| cx.consts.get(l.1 as usize)) {
+                    Some(Value::Nil) => {
+                        x.op = IOP_SCALAR;
+                        x.a = d;
+                    }
+                    Some(Value::Bool(b)) => {
+                        x.op = IOP_SCALAR;
+                        x.a = d;
+                        x.b = if *b { 2 } else { 1 };
+                    }
+                    Some(Value::Int(n)) => x = iop_int(d, *n, p16),
+                    _ => {} // non-scalar Const -> IOP_DEOPT
+                },
+                Op::Move(d, s) | Op::Take(d, s) => {
+                    x.op = IOP_COPY;
+                    x.a = d;
+                    x.b = s;
+                    x.flags = u8::from(matches!(op, Op::Take(..)));
+                }
+                Op::Drop(a, b) => {
+                    x.op = IOP_DROP;
+                    x.a = a;
+                    x.b = b;
+                }
+                Op::Jump(t) => {
+                    x.op = IOP_BR;
+                    x.flags = 8;
+                    set_iop_target(&mut x, t);
+                }
+                Op::Test(r, when, t) => {
+                    x.op = IOP_BR;
+                    x.b = r;
+                    x.flags = u8::from(when) | 4;
+                    set_iop_target(&mut x, t);
+                }
+                Op::JumpF(r, t) | Op::JumpT(r, t) => {
+                    x.op = IOP_BR;
+                    x.b = r;
+                    x.flags = u8::from(matches!(op, Op::JumpT(..)));
+                    set_iop_target(&mut x, t);
+                }
+                Op::Recur { to, from, n, pc: target } if target == entry => {
+                    x.op = IOP_RECUR;
+                    x.a = to;
+                    x.b = from;
+                    x.c = n;
+                }
+                Op::Ret(r) => {
+                    x.op = IOP_RET;
+                    x.a = r;
+                }
+                _ => return Ok(None),
+            }
+            (x, 1)
+        };
+        if iops.len() < iops.capacity() {
+            iops.push(x);
+        }
+        pc += step;
+    }
+
+    // Pass 2: Patch internal vs external jump targets (uniform 10-bit target encoding).
+    for op in iops.iter_mut() {
+        if (op.op == IOP_BR || op.op == IOP_CMP) && (op.flags & 2 == 0) {
+            let t = iop_target(op);
+            if t >= entry && t <= end {
+                let mapped = is_target.get(t as usize).copied().unwrap_or(0) >> 1;
+                set_iop_target(op, mapped);
+            } else {
+                op.flags |= 2;
+            }
+        }
+    }
+
+    // Pass 3: Compute `header_int_mask` from entry basic block of lowered `IOp`s (with copy tracing).
+    let mut header_int_mask: u16 = 0;
+    let mut origin: [u8; MAX_UNBOXED_REGS] = core::array::from_fn(|r| r as u8);
+    for (i, op) in iops.iter().enumerate() {
+        if i > 0 && (is_target.get(op.deopt_pc as usize).copied().unwrap_or(0) & 1) != 0 {
+            break;
+        }
+        let d = (op.a & 15) as usize;
+        let s = (op.b & 15) as usize;
+        let mut kill: u16 = 0;
+        match op.op {
+            IOP_COPY => {
+                origin[d] = origin[s];
+                if op.flags & 1 != 0 && d != s {
+                    origin[s] = 0xFF;
+                }
+            }
+            IOP_INT | IOP_SCALAR => kill = 1u16 << d,
+            IOP_DROP => kill = range_mask16(op.a, op.b),
+            IOP_BIN | IOP_CMP => {
+                if origin[s] < MAX_UNBOXED_REGS as u8 {
+                    header_int_mask |= 1u16 << origin[s];
+                }
+                let is_imm = if op.op == IOP_BIN { op.flags & 1 != 0 } else { op.flags & 4 != 0 };
+                if !is_imm {
+                    let s2 = (op.c & 15) as usize;
+                    if origin[s2] < MAX_UNBOXED_REGS as u8 {
+                        header_int_mask |= 1u16 << origin[s2];
+                    }
+                }
+                if op.op == IOP_CMP {
+                    break;
+                }
+                kill = op.clear_mask | (1u16 << d);
+            }
+            _ => break,
+        }
+        while kill != 0 {
+            origin[kill.trailing_zeros() as usize] = 0xFF;
+            kill &= kill - 1;
+        }
+    }
+
+    Ok(Some(ILoop { entry_pc: entry, header_int_mask, ops: to_boxed(iops)? }))
+}
+
+/// Unified single-pass fusion for 0-2 dead-scratch staging loads + `Op::Fast` + optional trailing `Op::Test`.
+#[inline(never)]
+fn try_fuse_fast(cx: &LowerCx<'_>, is_target: &[Pc], pc: usize, e1: usize) -> Option<(IOp, usize)> {
+    let tail = cx.ops.get(pc..=e1)?;
+    let tgts = is_target.get(pc..=e1)?;
+    let not_tgt = |off: usize| tgts.get(off).copied().unwrap_or(1) & 1 == 0;
+
+    // Try 2-load prefix, then 1-load prefix, then 0-load `Op::Fast` (falling through cleanly on
+    // adjacent `Op::Fast` pairs or alias mismatches so every `Op::Fast` is always lowered).
+    let mut cand: Option<(usize, R, u8, R, R, bool, i16, u16, u16)> = None;
+
+    if not_tgt(1)
+        && not_tgt(2)
+        && let [op0, op1, Op::Fast(dst, fk, b, _), ..] = *tail
+        && fk < F_INC
+        && let Some((s1, t0)) = staged_reg_load(op0, b)
+    {
+        let sm = (1u16 << b) | (1u16 << (b + 1));
+        let cm0 = sm | if t0 { 1u16 << s1 } else { 0 };
+        if let Op::Small(d, v) = op1
+            && d == b + 1
+        {
+            cand = Some((2, dst, fk, s1, 0, true, v, cm0, sm));
+        } else if let Some((s2, t1)) = staged_reg_load(op1, b + 1)
+            && s2 != b
+            && !(t0 && s1 != b && s2 == s1)
+        {
+            cand = Some((2, dst, fk, s1, s2, false, 0, cm0 | if t1 { 1u16 << s2 } else { 0 }, sm));
+        }
+    }
+
+    if cand.is_none()
+        && not_tgt(1)
+        && let [op0, Op::Fast(dst, fk, b, _), ..] = *tail
+        && fk <= F_NEG
+    {
+        if fk >= F_INC {
+            if let Some((s1, t0)) = staged_reg_load(op0, b) {
+                let (bfk, v) = unary_as_binimm(fk);
+                let sm = 1u16 << b;
+                cand = Some((1, dst, bfk, s1, 0, true, v, sm | if t0 { 1u16 << s1 } else { 0 }, sm));
+            }
+        } else {
+            let sm = 1u16 << (b + 1);
+            if let Op::Small(d, v) = op0
+                && d == b + 1
+            {
+                cand = Some((1, dst, fk, b, 0, true, v, sm, sm));
+            } else if let Some((s2, t1)) = staged_reg_load(op0, b + 1)
+                && !(t1 && s2 == b)
+            {
+                cand = Some((1, dst, fk, b, s2, false, 0, sm | if t1 { 1u16 << s2 } else { 0 }, sm));
+            }
+        }
+    }
+
+    if cand.is_none()
+        && let [Op::Fast(dst, fk, b, _), ..] = *tail
+        && fk <= F_NEG
+    {
+        cand = if fk >= F_INC {
+            let (bfk, v) = unary_as_binimm(fk);
+            Some((0, dst, bfk, b, 0, true, v, 0, 0))
+        } else {
+            Some((0, dst, fk, b, b + 1, false, 0, 0, 0))
+        };
+    }
+
+    let (fast_off, dst, fk, s1, s2, is_imm, imm, mut cm, sm) = cand?;
+
+    let test = if (F_LT..=F_EQ).contains(&fk)
+        && not_tgt(fast_off + 1)
+        && let Some(&Op::Test(r, when, t)) = tail.get(fast_off + 1)
+        && r == dst
+    {
+        Some((when, t))
+    } else {
+        None
+    };
+
+    let last_off = fast_off + usize::from(test.is_some());
+    if sm != 0 && ((after(cx.ops, pc + last_off, cx.live, cx.m).0 as u16) & sm & !(1u16 << dst)) != 0 {
+        // If a multi-op window failed liveness on a trailing Fast, falling through on `fast_off > 0`
+        // lets `lower_iloop` emit `tail[0]` and try shorter prefixes at `pc + 1`.
+        return None;
+    }
+
+    let mut x = iop_zero(IOP_BIN, pc as Pc);
+    x.b = s1;
+    x.c = s2;
+    x.fk = fk;
+    x.imm = imm;
+    if let Some((when, t)) = test {
+        cm |= 1u16 << dst;
+        x.op = IOP_CMP;
+        x.flags = u8::from(when) | if is_imm { 4 } else { 0 };
+        set_iop_target(&mut x, t);
+    } else {
+        x.a = dst;
+        x.flags = u8::from(is_imm);
+    }
+    x.clear_mask = cm;
+    Some((x, last_off + 1))
 }
 
 /// What may be read after word `pc` has run.
@@ -914,6 +1622,11 @@ impl Comp<'_> {
     fn tree(&mut self, f: &Form, d: R, tail: bool) -> Result<()> {
         let scope = self.seen(f)?;
         let k = index(self.p.trees.len())?;
+        // REPL code is on the heap: its clone is checked, after the scope above is made, so a refusal
+        // leaves the heap as the tree evaluator's fallback needs it (a code image's forms are shared)
+        if crate::image::share(core::slice::from_ref(f)).is_none() {
+            mem::check(eval::forms_bytes(core::slice::from_ref(f)))?;
+        }
         push(&mut self.p.trees, (f.clone(), scope))?;
         push(&mut self.p.loops, if tail { self.target } else { None })?;
         self.op(Op::Tree(d, k, tail))
@@ -952,6 +1665,9 @@ impl Comp<'_> {
             push(&mut self.scope, x.clone())?;
         }
         let k = index(self.p.pats.len())?;
+        if crate::image::share(core::slice::from_ref(f)).is_none() {
+            mem::check(eval::forms_bytes(core::slice::from_ref(f)))?;
+        }
         push(&mut self.p.pats, Pat { form: f.clone(), scope, to })?;
         self.op(Op::Bind(r, k))?;
         Ok(true)
@@ -996,8 +1712,7 @@ impl Comp<'_> {
         for t in &mut tests {
             t.1 = starts[t.1 as usize];
         }
-        fit(&mut tests)?;
-        self.p.cases[k].tests = tests.into_boxed_slice();
+        self.p.cases[k].tests = to_boxed(tests)?;
         Ok(())
     }
 
@@ -1174,21 +1889,19 @@ impl Comp<'_> {
     fn form(&mut self, name: &str, f: &Form, a: &[Form], d: R, tail: bool) -> Result<()> {
         match (name, a) {
             ("do", _) => self.body(a, d, tail),
-            ("if" | "if-not", [t, y, n @ ..]) if n.len() < 2 => {
-                let j = self.branch(t, name == "if-not")?;
-                self.expr(y, d, tail)?;
+            ("if" | "if-not" | "when" | "when-not", [t, rest @ ..])
+                if matches!(name, "when" | "when-not") || (!rest.is_empty() && rest.len() <= 2) =>
+            {
+                let is_when = matches!(name, "when" | "when-not");
+                let j = self.branch(t, matches!(name, "if-not" | "when-not"))?;
+                if is_when {
+                    self.body(rest, d, tail)?;
+                } else {
+                    self.expr(&rest[0], d, tail)?;
+                }
                 let e = self.jump(Op::Jump(0))?;
                 self.patch(j);
-                self.body(n, d, tail)?;
-                self.patch(e);
-                Ok(())
-            }
-            ("when" | "when-not", [t, b @ ..]) => {
-                let j = self.branch(t, name == "when-not")?;
-                self.body(b, d, tail)?;
-                let e = self.jump(Op::Jump(0))?;
-                self.patch(j);
-                self.konst(d, Value::Nil)?;
+                self.body(if is_when { &[] } else { &rest[1..] }, d, tail)?;
                 self.patch(e);
                 Ok(())
             }
@@ -1305,6 +2018,7 @@ fn plain(b: &[Form]) -> bool {
     b.len() % 2 == 0 && b.chunks_exact(2).all(|p| matches!(&p[0], Form::Symbol(s) if s != "&" && !s.contains('/')))
 }
 
+#[inline(always)]
 fn take(v: &mut Value) -> Value {
     core::mem::replace(v, Value::Nil)
 }
@@ -1367,39 +2081,55 @@ fn fast_arity(f: u8) -> u8 {
     if f >= F_INC { 1 } else { 2 }
 }
 
+/// Integer comparison shared by `fast()` and `run_unboxed_loop()`.
+#[cfg_attr(target_os = "none", inline(never))]
+#[cfg_attr(not(target_os = "none"), inline(always))]
+fn fast_cmp(f: u8, x: i64, y: i64) -> bool {
+    match f {
+        F_LT => x < y,
+        F_GT => x > y,
+        F_LE => x <= y,
+        F_GE => x >= y,
+        _ => x == y,
+    }
+}
+
+/// Checked `i64` arithmetic shared by `fast()` and `run_unboxed_loop()`.
+#[cfg_attr(target_os = "none", inline(never))]
+#[cfg_attr(not(target_os = "none"), inline(always))]
+fn checked_bin_i64(f: u8, x: i64, y: i64) -> Option<i64> {
+    match f {
+        F_ADD => x.checked_add(y),
+        F_SUB => x.checked_sub(y),
+        F_MUL => x.checked_mul(y),
+        F_QUOT => x.checked_div(y),
+        _ => match x.checked_rem(y) {
+            Some(r) if f == F_MOD && r != 0 && (r < 0) != (y < 0) => Some(r + y),
+            r => r,
+        },
+    }
+}
+
 /// The row's result on integers, as the row gives it; `None`: the row must run (not integers,
 /// an overflow, a division by zero).
 #[inline(always)]
 fn fast(f: u8, a: &[Value]) -> Option<Value> {
     let Value::Int(x) = a[0] else { return None };
-    if f >= F_INC {
-        return match f {
-            F_INC => x.checked_add(1).map(Value::Int),
-            F_DEC => x.checked_sub(1).map(Value::Int),
-            F_ZERO => Some(Value::Bool(x == 0)),
-            F_POS => Some(Value::Bool(x > 0)),
-            _ => Some(Value::Bool(x < 0)),
-        };
-    }
-    let Value::Int(y) = a[1] else { return None };
-    match f {
-        F_ADD => x.checked_add(y).map(Value::Int),
-        F_SUB => x.checked_sub(y).map(Value::Int),
-        F_MUL => x.checked_mul(y).map(Value::Int),
-        F_LT => Some(Value::Bool(x < y)),
-        F_GT => Some(Value::Bool(x > y)),
-        F_LE => Some(Value::Bool(x <= y)),
-        F_GE => Some(Value::Bool(x >= y)),
-        F_EQ => Some(Value::Bool(x == y)),
-        F_QUOT => x.checked_div(y).map(Value::Int),
-        F_REM => x.checked_rem(y).map(Value::Int),
-        _ => match x.checked_rem(y) {
-            Some(r) if r != 0 && (r < 0) != (y < 0) => Some(Value::Int(r + y)),
-            r => r.map(Value::Int),
-        },
+    let (f, y) = if f >= F_INC {
+        let (bf, imm) = unary_as_binimm(f);
+        (bf, i64::from(imm))
+    } else {
+        let Value::Int(y) = a[1] else { return None };
+        (f, y)
+    };
+    if (F_LT..=F_EQ).contains(&f) {
+        Some(Value::Bool(fast_cmp(f, x, y)))
+    } else {
+        checked_bin_i64(f, x, y).map(Value::Int)
     }
 }
 
+#[inline(always)]
 fn truthy(v: &Value) -> bool {
     !matches!(v, Value::Nil | Value::Bool(false))
 }
@@ -1416,8 +2146,10 @@ pub(crate) fn run(p: &Proto, up: &Locals, args: &mut [Value], env: &Env, depth: 
         pool.spare.pop().unwrap_or_default()
     };
     let r = enter(p, up, args, env, depth, &mut regs);
-    // drop the values first: no pool borrow while they go
-    clear(&mut regs);
+    // drop the values first: no pool borrow while they go; keep Nil-filled length for reuse
+    let used = (p.regs as usize).min(regs.len());
+    nils(&mut regs[..used]);
+    debug_assert!(regs.iter().all(|v| matches!(v, Value::Nil)));
     let mut pool = p.pool.borrow_mut();
     pool.active -= 1;
     if pool.active == 0 {
@@ -1432,17 +2164,24 @@ pub(crate) fn run(p: &Proto, up: &Locals, args: &mut [Value], env: &Env, depth: 
 fn enter(p: &Proto, up: &Locals, args: &mut [Value], env: &Env, depth: usize, regs: &mut Vec<Value>) -> Result<Value> {
     let n = p.regs as usize;
     if regs.capacity() < n {
-        mem::reserve_exact(regs, n)?;
+        mem::reserve_exact(regs, n - regs.len())?;
     }
+    if regs.len() < n {
+        regs.resize_with(n, || Value::Nil);
+    }
+    let g = &mut regs[..n];
     match p.more().rest {
-        None => args.iter_mut().for_each(|a| regs.push(take(a))),
-        Some(n) => variadic(regs, args, n)?,
+        None => {
+            for (dst, a) in g.iter_mut().zip(args.iter_mut()) {
+                put(dst, take(a));
+            }
+        }
+        Some(req) => variadic(g, args, req)?,
     }
-    regs.resize_with(n, || Value::Nil);
     let mut pc = 0usize;
-    let r = step(p, up, regs, env, depth, &mut pc);
+    let r = step(p, up, g, env, depth, &mut pc);
     if r.is_err() {
-        failed(env, pc - 1);
+        failed(env, pc.saturating_sub(1));
     }
     r
 }
@@ -1453,22 +2192,12 @@ fn nils(a: &mut [Value]) {
     a.iter_mut().for_each(|x| put(x, Value::Nil));
 }
 
-/// Empty the buffer, with no call to drop a value that owns nothing.
-#[inline(always)]
-fn clear(regs: &mut Vec<Value>) {
-    while let Some(v) = regs.pop() {
-        if matches!(v, Value::Nil | Value::Bool(_) | Value::Int(_)) {
-            core::mem::forget(v)
-        } else {
-            drop(v)
-        }
-    }
-}
-
 /// `run`'s loop; `pc` stays past the word that ran last, for an error.
 #[inline(always)]
 fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &mut usize) -> Result<Value> {
     let ops: &[Op] = &p.ops;
+    let mut same_epoch = env.epoch() == p.epoch;
+    let mut deopted_mask: u32 = 0;
     loop {
         let op = &ops[*at];
         *at += 1;
@@ -1491,67 +2220,77 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
             }
             Op::Drop(a, b) => g[a as usize..b as usize].fill(Value::Nil),
             Op::Var(d, k) => {
-                if env.epoch() == p.epoch {
+                if same_epoch {
                     var(p, k, &mut g[d as usize], env)?
                 } else {
                     let name = p.pool.borrow().vars[p.link[k as usize] as usize].1.clone();
                     g[d as usize] = moved(&name, env, depth)?
                 }
             }
-            Op::Global(d, k) => global(p, k, &mut g[d as usize], env, depth)?,
+            Op::Global(d, k) => {
+                global(p, k, &mut g[d as usize], env, depth)?;
+                same_epoch = env.epoch() == p.epoch;
+            }
             Op::Up(d, i) => g[d as usize] = captured(up, i),
-            Op::Closure(d, k) => closure(p, up, g, d, k, env)?,
-            Op::Bind(r, k) => bind(p, up, g, r, k, env, depth)?,
+            Op::Closure(d, k) => {
+                closure(p, up, g, d, k, env)?;
+                same_epoch = env.epoch() == p.epoch;
+            }
+            Op::Bind(r, k) => {
+                bind(p, up, g, r, k, env, depth)?;
+                same_epoch = env.epoch() == p.epoch;
+            }
             Op::Case(r, k) => *at = case(p, g, r, k)? as usize,
             Op::Jump(t) => *at = t as usize,
-            Op::Test(r, when, t) => {
-                if truthy(&g[r as usize]) == when {
-                    *at = t as usize
+            Op::Test(r, _, t) | Op::JumpF(r, t) | Op::JumpT(r, t) => {
+                let (is_test, when) = match *op {
+                    Op::Test(_, w, _) => (true, w),
+                    Op::JumpT(..) => (false, true),
+                    _ => (false, false),
+                };
+                let taken = truthy(&g[r as usize]) == when;
+                if is_test || !taken {
+                    put(&mut g[r as usize], Value::Nil);
                 }
-                put(&mut g[r as usize], Value::Nil);
-            }
-            Op::JumpF(r, t) => {
-                if truthy(&g[r as usize]) {
-                    put(&mut g[r as usize], Value::Nil)
-                } else {
-                    *at = t as usize
-                }
-            }
-            Op::JumpT(r, t) => {
-                if truthy(&g[r as usize]) {
-                    *at = t as usize
-                } else {
-                    put(&mut g[r as usize], Value::Nil)
+                if taken {
+                    *at = t as usize;
                 }
             }
             // No tick: a row is no loop, and a row that loops ticks for each item itself. The
             // steps are counted at each call and each backward jump (`run`, `Recur`, `Tree`).
-            Op::Core(d, row, b, n) => {
+            Op::Core(d, row, b, _) | Op::Fast(d, _, b, row) => {
+                let n = match *op {
+                    Op::Fast(_, f, _, _) => {
+                        if same_epoch
+                            && let Some(v) = fast(f, &g[b as usize..])
+                        {
+                            put(&mut g[d as usize], v);
+                            continue;
+                        }
+                        fast_arity(f)
+                    }
+                    Op::Core(_, _, _, n) => n,
+                    _ => 0,
+                };
                 let row = p.pool.borrow().rows[p.link[row as usize] as usize];
-                if env.epoch() == p.epoch {
+                if same_epoch {
                     core_call(row, g, d, b, n, env, depth)?
                 } else {
                     core_moved(row, g, d, b, n, env, depth)?
                 }
+                same_epoch = env.epoch() == p.epoch;
             }
-            Op::Fast(d, f, b, row) => match fast(f, &g[b as usize..]) {
-                Some(v) if env.epoch() == p.epoch => put(&mut g[d as usize], v),
-                _ => {
-                    let row = p.pool.borrow().rows[p.link[row as usize] as usize];
-                    let n = fast_arity(f);
-                    if env.epoch() == p.epoch {
-                        core_call(row, g, d, b, n, env, depth)?
-                    } else {
-                        core_moved(row, g, d, b, n, env, depth)?
-                    }
-                }
-            },
             // The callee's `run` (or the evaluator it calls) counts the step.
-            Op::Call(d, b, n) => call(g, d, b, n, env, depth)?,
+            Op::Call(d, b, n) => {
+                call(g, d, b, n, env, depth)?;
+                same_epoch = env.epoch() == p.epoch;
+            }
             Op::Vec(d, b, n) => vector(g, d, b, n)?,
             Op::Map(d, b, n) => map(g, d, b, n)?,
             Op::Tree(d, k, tail) => {
-                if let Some(t) = tree(p, up, g, d, k, tail, env, depth)? {
+                let jump = tree(p, up, g, d, k, tail, env, depth)?;
+                same_epoch = env.epoch() == p.epoch;
+                if let Some(t) = jump {
                     eval::tick(env)?;
                     *at = t as usize;
                 }
@@ -1563,10 +2302,468 @@ fn step(p: &Proto, up: &Locals, g: &mut [Value], env: &Env, depth: usize, at: &m
                     put(&mut g[to as usize + i], v);
                 }
                 *at = t as usize;
+                if same_epoch
+                    && let Some(m) = p.more.as_deref()
+                    && !m.iloops.is_empty()
+                    && UNBOXED.load(portable_atomic::Ordering::Relaxed)
+                {
+                    match dispatch_unboxed(&m.iloops, g, env, t, &mut deopted_mask) {
+                        UnboxedExit::Ret(r) => return Ok(take(&mut g[r as usize])),
+                        UnboxedExit::Jump(pc) | UnboxedExit::Deopt(pc) => *at = pc as usize,
+                    }
+                }
             }
             Op::Ret(r) => return Ok(take(&mut g[r as usize])),
         }
     }
+}
+
+/// Out-of-line entry gate for `run_unboxed_loop`: checks per-call `deopted_mask` and
+/// `header_int_mask` without growing `vm::run`'s stack frame.
+#[inline(never)]
+fn dispatch_unboxed(
+    iloops: &[ILoop],
+    g: &mut [Value],
+    env: &Env,
+    entry_pc: Pc,
+    deopted_mask: &mut u32,
+) -> UnboxedExit {
+    let Some((idx, iloop)) = iloops.iter().enumerate().find(|(_, l)| l.entry_pc == entry_pc) else {
+        return UnboxedExit::Jump(entry_pc);
+    };
+    if idx >= MAX_ILOOPS || (*deopted_mask >> idx) & 1 != 0 {
+        return UnboxedExit::Jump(entry_pc);
+    }
+    let mut mask = iloop.header_int_mask;
+    while mask != 0 {
+        let r = mask.trailing_zeros() as usize;
+        if !matches!(g.get(r), Some(Value::Int(_))) {
+            return UnboxedExit::Jump(entry_pc);
+        }
+        mask &= mask - 1;
+    }
+    let exit = run_unboxed_loop(iloop, g, &env.hooks().steps);
+    if matches!(exit, UnboxedExit::Deopt(_)) {
+        *deopted_mask |= 1u32 << idx;
+    }
+    exit
+}
+
+/// Register file state for `run_unboxed_loop` (136 B, passed by single pointer to helpers).
+struct UState {
+    vals: [i64; MAX_UNBOXED_REGS],
+    int_m: u16,
+    bool_m: u16,
+    true_m: u16,
+    boxed_m: u16,
+}
+
+#[cfg_attr(target_os = "none", inline(never))]
+fn unbox_init(g: &[Value], st: &mut UState) {
+    for (r, slot) in g.iter().take(MAX_UNBOXED_REGS).enumerate() {
+        let bit = 1u16 << r;
+        match *slot {
+            Value::Int(x) => {
+                st.vals[r] = x;
+                st.int_m |= bit;
+            }
+            Value::Bool(b) => {
+                st.bool_m |= bit;
+                if b {
+                    st.true_m |= bit;
+                }
+            }
+            Value::Nil => {}
+            _ => st.boxed_m |= bit,
+        }
+    }
+}
+
+#[cfg_attr(target_os = "none", inline(never))]
+fn materialize(g: &mut [Value], st: &UState) {
+    for (r, slot) in g.iter_mut().take(MAX_UNBOXED_REGS).enumerate() {
+        let bit = 1u16 << r;
+        if st.boxed_m & bit == 0 {
+            let v = if st.int_m & bit != 0 {
+                Value::Int(st.vals[r])
+            } else if st.bool_m & bit != 0 {
+                Value::Bool(st.true_m & bit != 0)
+            } else {
+                Value::Nil
+            };
+            put(slot, v);
+        }
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn boxed_move_take(g: &mut [Value], d: usize, s: usize, is_take: bool) {
+    if d != s && d < g.len() && s < g.len() {
+        let v = if is_take { take(&mut g[s]) } else { g[s].clone() };
+        g[d] = v;
+    }
+}
+
+#[cfg(not(target_os = "none"))]
+#[cold]
+#[inline(never)]
+fn clear_boxed(g: &mut [Value], boxed_m: &mut u16, mask: u16) {
+    let mut cb = *boxed_m & mask;
+    *boxed_m &= !cb;
+    while cb != 0 {
+        if let Some(slot) = g.get_mut(cb.trailing_zeros() as usize) {
+            put(slot, Value::Nil);
+        }
+        cb &= cb - 1;
+    }
+}
+
+/// Clear all bits in `mask` to `Nil`, dropping any boxed slots in `g` (`r0..r3` = 0 stack args).
+#[cfg_attr(target_os = "none", inline(never))]
+#[cfg_attr(not(target_os = "none"), inline(always))]
+fn clear_regs(g: &mut [Value], st: &mut UState, mask: u16) {
+    #[cfg(not(target_os = "none"))]
+    if st.boxed_m & mask != 0 {
+        clear_boxed(g, &mut st.boxed_m, mask);
+    }
+    #[cfg(target_os = "none")]
+    {
+        let mut cb = st.boxed_m & mask;
+        if cb != 0 {
+            st.boxed_m &= !cb;
+            while cb != 0 {
+                if let Some(slot) = g.get_mut(cb.trailing_zeros() as usize) {
+                    put(slot, Value::Nil);
+                }
+                cb &= cb - 1;
+            }
+        }
+    }
+    st.int_m &= !mask;
+    st.bool_m &= !mask;
+    st.true_m &= !mask;
+}
+
+/// Copy or take register `s` into `d` (`packed = d | (s << 4) | (is_take << 8)`, `r0..r3` = 0 stack args).
+#[cfg_attr(target_os = "none", inline(never))]
+#[cfg_attr(not(target_os = "none"), inline(always))]
+fn unboxed_copy_reg(g: &mut [Value], st: &mut UState, packed: u16) {
+    let d = (packed & 15) as usize;
+    let s = ((packed >> 4) & 15) as usize;
+    if d == s {
+        return;
+    }
+    let is_take = (packed >> 8) != 0;
+    let db = 1u16 << d;
+    let sb = 1u16 << s;
+    if st.boxed_m & sb != 0 {
+        boxed_move_take(g, d, s, is_take);
+        st.boxed_m |= db;
+        if is_take {
+            st.boxed_m &= !sb;
+        }
+        st.int_m &= !db;
+        st.bool_m &= !db;
+        st.true_m &= !db;
+    } else {
+        if st.boxed_m & db != 0 {
+            clear_regs(g, st, db);
+        }
+        st.vals[d] = st.vals[s];
+        #[cfg(target_os = "none")]
+        for m in [&mut st.int_m, &mut st.bool_m, &mut st.true_m] {
+            *m = (*m & !db) | if *m & sb != 0 { db } else { 0 };
+            if is_take {
+                *m &= !sb;
+            }
+        }
+        #[cfg(not(target_os = "none"))]
+        {
+            st.int_m = (st.int_m & !db) | if st.int_m & sb != 0 { db } else { 0 };
+            st.bool_m = (st.bool_m & !db) | if st.bool_m & sb != 0 { db } else { 0 };
+            st.true_m = (st.true_m & !db) | if st.true_m & sb != 0 { db } else { 0 };
+            if is_take {
+                st.int_m &= !sb;
+                st.bool_m &= !sb;
+                st.true_m &= !sb;
+            }
+        }
+    }
+}
+
+/// Execute `IOP_BIN` or `IOP_CMP` (`0 = deopt, 1 = fallthrough, 2 = branch taken`).
+/// Outlined on `target_os = "none"` (`4 words in r0..r3`) so `run_unboxed_loop` has zero `i64` spills.
+#[cfg(target_os = "none")]
+#[inline(never)]
+fn step_bin_cmp(g: &mut [Value], st: &mut UState, op: &IOp) -> u8 {
+    let is_cmp_op = op.op == IOP_CMP;
+    let is_imm = if is_cmp_op { op.flags & 4 != 0 } else { op.flags & 1 != 0 };
+    let s1 = (op.b & 15) as usize;
+    let y = if is_imm {
+        if (st.int_m >> s1) & 1 == 0 {
+            return 0;
+        }
+        i64::from(op.imm)
+    } else {
+        let s2 = (op.c & 15) as usize;
+        if ((st.int_m >> s1) & (st.int_m >> s2)) & 1 == 0 {
+            return 0;
+        }
+        st.vals[s2]
+    };
+    let x = st.vals[s1];
+    if is_cmp_op {
+        let res = fast_cmp(op.fk, x, y);
+        if op.clear_mask != 0 {
+            clear_regs(g, st, op.clear_mask);
+        }
+        if res == ((op.flags & 1) != 0) { 2 } else { 1 }
+    } else {
+        let d = (op.a & 15) as usize;
+        let db = 1u16 << d;
+        if (F_LT..=F_EQ).contains(&op.fk) {
+            let res = fast_cmp(op.fk, x, y);
+            clear_regs(g, st, op.clear_mask | db);
+            st.bool_m |= db;
+            if res {
+                st.true_m |= db;
+            }
+        } else {
+            let Some(res) = checked_bin_i64(op.fk, x, y) else {
+                return 0;
+            };
+            clear_regs(g, st, op.clear_mask | db);
+            st.vals[d] = res;
+            st.int_m |= db;
+        }
+        1
+    }
+}
+
+/// Pure leaf AOT unboxed `i64` micro-op executor (`#[inline(never)]` so `vm::run` stack stays `<= 256 B`).
+#[inline(never)]
+fn run_unboxed_loop(iloop: &ILoop, g: &mut [Value], steps_cell: &core::cell::Cell<u32>) -> UnboxedExit {
+    stat_entry();
+    let mut st = UState {
+        vals: [0i64; MAX_UNBOXED_REGS],
+        int_m: 0,
+        bool_m: 0,
+        true_m: 0,
+        boxed_m: 0,
+    };
+    unbox_init(g, &mut st);
+    #[cfg(not(target_os = "none"))]
+    let mut steps = steps_cell.get();
+    let mut pc = 0usize;
+
+    let exit = loop {
+        let Some(op) = iloop.ops.get(pc) else {
+            break UnboxedExit::Jump(iloop.entry_pc);
+        };
+        pc += 1;
+        match op.op {
+            IOP_INT => {
+                let d = (op.a & 15) as usize;
+                let db = 1u16 << d;
+                clear_regs(g, &mut st, db);
+                let [i0, i1] = op.imm.to_le_bytes();
+                let [c0, c1] = op.clear_mask.to_le_bytes();
+                st.vals[d] = i64::from_le_bytes([op.b, op.c, op.fk, op.flags, i0, i1, c0, c1]);
+                st.int_m |= db;
+            }
+            IOP_SCALAR => {
+                let db = 1u16 << (op.a & 15);
+                clear_regs(g, &mut st, db);
+                if op.b != 0 {
+                    st.bool_m |= db;
+                    if op.b == 2 {
+                        st.true_m |= db;
+                    }
+                }
+            }
+            IOP_COPY => {
+                let p = u16::from(op.a & 15)
+                    | (u16::from(op.b & 15) << 4)
+                    | (u16::from(op.flags & 1) << 8);
+                unboxed_copy_reg(g, &mut st, p);
+            }
+            IOP_DROP => {
+                let mask = range_mask16(op.a, op.b);
+                if mask != 0 {
+                    clear_regs(g, &mut st, mask);
+                }
+            }
+            IOP_BR => {
+                let taken = if op.flags & 8 != 0 {
+                    true
+                } else {
+                    let bit = 1u16 << (op.b & 15);
+                    let cond = ((st.int_m | st.boxed_m | st.true_m) & bit) != 0;
+                    let t = cond == ((op.flags & 1) != 0);
+                    if (op.flags & 4 != 0) || !t {
+                        clear_regs(g, &mut st, bit);
+                    }
+                    t
+                };
+                if taken {
+                    let target = iop_target(op);
+                    if op.flags & 2 != 0 {
+                        break UnboxedExit::Jump(target);
+                    }
+                    pc = target as usize;
+                }
+            }
+            IOP_BIN => {
+                #[cfg(target_os = "none")]
+                if step_bin_cmp(g, &mut st, op) == 0 {
+                    break UnboxedExit::Deopt(op.deopt_pc);
+                }
+                #[cfg(not(target_os = "none"))]
+                {
+                    let s1 = (op.b & 15) as usize;
+                    let d = (op.a & 15) as usize;
+                    let db = 1u16 << d;
+                    let is_imm = op.flags & 1 != 0;
+                    let y = if is_imm {
+                        if (st.int_m >> s1) & 1 == 0 {
+                            break UnboxedExit::Deopt(op.deopt_pc);
+                        }
+                        i64::from(op.imm)
+                    } else {
+                        let s2 = (op.c & 15) as usize;
+                        if ((st.int_m >> s1) & (st.int_m >> s2)) & 1 == 0 {
+                            break UnboxedExit::Deopt(op.deopt_pc);
+                        }
+                        st.vals[s2]
+                    };
+                    let x = st.vals[s1];
+                    if (F_LT..=F_EQ).contains(&op.fk) {
+                        let res = fast_cmp(op.fk, x, y);
+                        clear_regs(g, &mut st, op.clear_mask | db);
+                        st.bool_m |= db;
+                        if res {
+                            st.true_m |= db;
+                        }
+                    } else {
+                        let Some(res) = checked_bin_i64(op.fk, x, y) else {
+                            break UnboxedExit::Deopt(op.deopt_pc);
+                        };
+                        let kill = op.clear_mask | db;
+                        if st.boxed_m & kill != 0 {
+                            clear_regs(g, &mut st, kill);
+                        } else {
+                            st.int_m &= !kill;
+                            st.bool_m &= !kill;
+                            st.true_m &= !kill;
+                        }
+                        st.vals[d] = res;
+                        st.int_m |= db;
+                    }
+                }
+            }
+            IOP_CMP => {
+                #[cfg(target_os = "none")]
+                match step_bin_cmp(g, &mut st, op) {
+                    0 => break UnboxedExit::Deopt(op.deopt_pc),
+                    2 => {
+                        let target = iop_target(op);
+                        if op.flags & 2 != 0 {
+                            break UnboxedExit::Jump(target);
+                        }
+                        pc = target as usize;
+                    }
+                    _ => {}
+                }
+                #[cfg(not(target_os = "none"))]
+                {
+                    let s1 = (op.b & 15) as usize;
+                    let y = if op.flags & 4 != 0 {
+                        if (st.int_m >> s1) & 1 == 0 {
+                            break UnboxedExit::Deopt(op.deopt_pc);
+                        }
+                        i64::from(op.imm)
+                    } else {
+                        let s2 = (op.c & 15) as usize;
+                        if ((st.int_m >> s1) & (st.int_m >> s2)) & 1 == 0 {
+                            break UnboxedExit::Deopt(op.deopt_pc);
+                        }
+                        st.vals[s2]
+                    };
+                    let res = fast_cmp(op.fk, st.vals[s1], y);
+                    if op.clear_mask != 0 {
+                        clear_regs(g, &mut st, op.clear_mask);
+                    }
+                    if res == ((op.flags & 1) != 0) {
+                        let target = iop_target(op);
+                        if op.flags & 2 != 0 {
+                            break UnboxedExit::Jump(target);
+                        }
+                        pc = target as usize;
+                    }
+                }
+            }
+            IOP_RECUR => {
+                #[cfg(target_os = "none")]
+                {
+                    let next_steps = steps_cell.get().wrapping_add(1);
+                    if mem::low() || next_steps % crate::env::CANCEL_EVERY == 0 {
+                        break UnboxedExit::Jump(op.deopt_pc);
+                    }
+                    steps_cell.set(next_steps);
+                }
+                #[cfg(not(target_os = "none"))]
+                {
+                    let next_steps = steps.wrapping_add(1);
+                    if mem::low() || next_steps % crate::env::CANCEL_EVERY == 0 {
+                        break UnboxedExit::Jump(op.deopt_pc);
+                    }
+                    steps = next_steps;
+                }
+                let to = op.a as usize;
+                let from = op.b as usize;
+                let n = op.c as usize;
+                #[cfg(not(target_os = "none"))]
+                if st.boxed_m == 0 && to + n <= MAX_UNBOXED_REGS && from + n <= MAX_UNBOXED_REGS {
+                    let has_bool = st.bool_m != 0;
+                    let mut i = 0;
+                    while i < n {
+                        let d = to + i;
+                        let s = from + i;
+                        if d != s {
+                            let clr = (1u16 << d) | (1u16 << s);
+                            st.vals[d] = st.vals[s];
+                            st.int_m = (st.int_m & !clr) | (((st.int_m >> s) & 1) << d);
+                            if has_bool {
+                                st.bool_m = (st.bool_m & !clr) | (((st.bool_m >> s) & 1) << d);
+                                st.true_m = (st.true_m & !clr) | (((st.true_m >> s) & 1) << d);
+                            }
+                        }
+                        i += 1;
+                    }
+                    pc = 0;
+                    continue;
+                }
+                for i in 0..n {
+                    let p = (((to + i) & 15) as u16) | ((((from + i) & 15) as u16) << 4) | 256;
+                    unboxed_copy_reg(g, &mut st, p);
+                }
+                pc = 0;
+            }
+            IOP_RET => break UnboxedExit::Ret(op.a & 15),
+            _ => break UnboxedExit::Deopt(op.deopt_pc),
+        }
+    };
+
+    #[cfg(not(target_os = "none"))]
+    steps_cell.set(steps);
+    materialize(g, &st);
+    if matches!(exit, UnboxedExit::Deopt(_)) {
+        stat_deopt();
+    } else {
+        stat_exit();
+    }
+    exit
 }
 
 /// For the generator and its test only: it compiles everything, unmetered, into the `Env`'s pool.
@@ -1642,15 +2839,27 @@ pub fn census(env: &Env) -> [usize; 11] {
             }
             let Some(m) = &p.more else { continue };
             out[4] += b(core::mem::size_of::<More>());
-            out[5] += b(m.sites.len() * core::mem::size_of::<Site>())
-                + m.sites.iter().map(|x| b(x.captures.len() * core::mem::size_of::<(Name, Src)>())).sum::<usize>();
-            out[6] += b(m.pats.len() * core::mem::size_of::<Pat>())
-                + m.pats.iter().map(|x| b(x.scope.len() * 12) + b(x.to.len() * 12)).sum::<usize>();
-            out[7] += b(m.cases.len() * core::mem::size_of::<Case>())
-                + m.cases.iter().map(|x| b(x.tests.len() * 4)).sum::<usize>();
-            out[8] += b(m.trees.len() * core::mem::size_of::<(Form, Vec<(Name, R, bool)>)>())
-                + m.trees.iter().map(|x| b(x.1.len() * core::mem::size_of::<(Name, R, bool)>())).sum::<usize>();
-            out[9] += b(m.loops.len() * core::mem::size_of::<Option<(R, u8, Pc)>>());
+            out[5] += b(m.sites.len() * core::mem::size_of::<Site>());
+            for x in m.sites.iter() {
+                out[5] += b(x.captures.len() * core::mem::size_of::<(Name, Src)>());
+            }
+            out[6] += b(m.pats.len() * core::mem::size_of::<Pat>());
+            for x in m.pats.iter() {
+                out[6] += b(x.scope.len() * 12) + b(x.to.len() * 12);
+            }
+            out[7] += b(m.cases.len() * core::mem::size_of::<Case>());
+            for x in m.cases.iter() {
+                out[7] += b(x.tests.len() * 4);
+            }
+            out[8] += b(m.trees.len() * core::mem::size_of::<(Form, Vec<(Name, R, bool)>)>());
+            for x in m.trees.iter() {
+                out[8] += b(x.1.len() * core::mem::size_of::<(Name, R, bool)>());
+            }
+            out[9] += b(m.loops.len() * core::mem::size_of::<Option<(R, u8, Pc)>>())
+                + b(m.iloops.len() * core::mem::size_of::<ILoop>());
+            for l in m.iloops.iter() {
+                out[9] += b(l.ops.len() * core::mem::size_of::<IOp>());
+            }
             for site in m.sites.iter() {
                 if let Some(t) = site.template.get() {
                     todo.push(t.arities.clone());
@@ -1668,16 +2877,19 @@ pub fn census(env: &Env) -> [usize; 11] {
 
 /// The arguments of a variadic call: the fixed ones, then the rest as one list (or nil).
 #[inline(never)]
-fn variadic(regs: &mut Vec<Value>, args: &mut [Value], n: usize) -> Result<()> {
-    let (fixed, rest) = args.split_at_mut(n.min(args.len()));
-    regs.extend(fixed.iter_mut().map(take));
-    regs.push(if rest.is_empty() {
+fn variadic(g: &mut [Value], args: &mut [Value], req: usize) -> Result<()> {
+    let (fixed, rest) = args.split_at_mut(req.min(args.len()));
+    for (dst, a) in g[..fixed.len()].iter_mut().zip(fixed.iter_mut()) {
+        put(dst, take(a));
+    }
+    let tail = if rest.is_empty() {
         Value::Nil
     } else {
         let mut items = mem::with_capacity(rest.len())?;
         items.extend(rest.iter_mut().map(take));
         Value::list(items)?
-    });
+    };
+    put(&mut g[req], tail);
     Ok(())
 }
 

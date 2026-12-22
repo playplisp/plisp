@@ -31,6 +31,48 @@ pub const AMBER: u8 = 11;
 pub const RED: u8 = 13;
 pub const DIM: u8 = 5;
 
+/// A framebuffer's shape: pixels, depth and bytes a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FbFormat {
+    pub w: i32,
+    pub h: i32,
+    pub bpp: i32,
+    pub stride: i32,
+}
+
+impl FbFormat {
+    /// The CM5's SPI panel (CADR-0214): 480 x 320, 16 bits, used when the kernel gives no numbers.
+    pub const TFT: FbFormat = FbFormat {
+        w: 480,
+        h: 320,
+        bpp: 16,
+        stride: 960,
+    };
+
+    /// Read `/sys/class/graphics/<fb>/` (`bits_per_pixel`, `virtual_size` as `w,h`, `stride` in
+    /// bytes), so a DSI panel on KMS (normally 32 bits) is written in its own depth. `dir` is that
+    /// folder; a test points it at a temp folder.
+    pub fn from_sysfs(dir: &std::path::Path) -> Result<FbFormat, String> {
+        let get = |n: &str| {
+            std::fs::read_to_string(dir.join(n)).map_err(|e| format!("{}/{n}: {e}", dir.display()))
+        };
+        let num = |s: &str| {
+            s.trim()
+                .parse::<i32>()
+                .map_err(|_| format!("not a number: {s:?}"))
+        };
+        let bpp = num(&get("bits_per_pixel")?)?;
+        let size = get("virtual_size")?;
+        let (w, h) = size.trim().split_once(',').ok_or("virtual_size is `w,h`")?;
+        let (w, h) = (num(w)?, num(h)?);
+        let stride = num(&get("stride")?)?;
+        if w <= 0 || h <= 0 || stride < w * (bpp / 8) {
+            return Err(format!("odd framebuffer {w}x{h} {bpp} bit stride {stride}"));
+        }
+        Ok(FbFormat { w, h, bpp, stride })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame16 {
     pub w: i32,
@@ -92,6 +134,43 @@ impl Frame16 {
             }
         }
         out
+    }
+    /// The frame as the panel's framebuffer wants it: scaled, centred in `fb.w` x `fb.h`, the rest
+    /// black, `fb.stride` bytes a row. 16 bits is RGB565, 32 bits is XRGB8888 (both little-endian,
+    /// so a 32-bit pixel is the bytes B, G, R, 0). Any other depth is an error, never a guess.
+    pub fn to_fb(&self, scale: i32, fb: &FbFormat) -> Result<Vec<u8>, String> {
+        let bytes = match fb.bpp {
+            16 => 2,
+            32 => 4,
+            n => {
+                return Err(format!(
+                    "framebuffer depth {n} bits: only 16 and 32 are written"
+                ));
+            }
+        };
+        let (iw, ih) = (self.w * scale, self.h * scale);
+        if iw > fb.w || ih > fb.h || fb.stride < fb.w * bytes {
+            return Err(format!(
+                "frame {iw}x{ih} does not fit the {}x{} panel",
+                fb.w, fb.h
+            ));
+        }
+        let (ox, oy) = ((fb.w - iw) / 2, (fb.h - ih) / 2);
+        let mut out = vec![0u8; (fb.stride * fb.h) as usize];
+        for y in 0..ih {
+            for x in 0..iw {
+                let c = PALETTE[self.get(x / scale, y / scale) as usize & 15];
+                let (r, g, b) = ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+                let at = ((oy + y) * fb.stride + (ox + x) * bytes) as usize;
+                if bytes == 2 {
+                    let v = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u16;
+                    out[at..at + 2].copy_from_slice(&v.to_le_bytes());
+                } else {
+                    out[at..at + 4].copy_from_slice(&[b as u8, g as u8, r as u8, 0]);
+                }
+            }
+        }
+        Ok(out)
     }
     /// A binary PPM at `scale` (for tests and pictures; no image crate).
     pub fn to_ppm(&self, scale: i32) -> Vec<u8> {
@@ -278,5 +357,52 @@ mod tests {
         assert!(f.px[..(16 * W) as usize].iter().any(|p| *p == INK));
         assert!(f.px[(20 * W) as usize..].iter().all(|p| *p == PAPER));
         assert_eq!(f.to_rgb565(SCALE).len(), (480 * 320 * 2) as usize);
+    }
+
+    #[test]
+    fn the_frame_is_written_in_the_panels_own_depth_and_centred() {
+        let mut f = Frame16::new(W, H);
+        f.fill_index(0, 0, 1, 1, GREEN);
+        let g = PALETTE[GREEN as usize];
+        let big = FbFormat {
+            w: 800,
+            h: 480,
+            bpp: 32,
+            stride: 3200,
+        };
+        let o = f.to_fb(3, &big).unwrap();
+        assert_eq!(o.len(), 3200 * 480);
+        // 240 x 160 at 3x is 720 x 480: 40 px of black each side, the first pixel at (40, 0).
+        assert_eq!(&o[0..4], &[0, 0, 0, 0]);
+        let at = 40 * 4;
+        assert_eq!(
+            &o[at..at + 4],
+            &[g as u8, (g >> 8) as u8, (g >> 16) as u8, 0]
+        );
+        // 16 bits agrees with `to_rgb565` on the CM5's panel.
+        assert_eq!(f.to_fb(SCALE, &FbFormat::TFT).unwrap(), f.to_rgb565(SCALE));
+        let bad = FbFormat { bpp: 24, ..big };
+        assert!(f.to_fb(3, &bad).is_err());
+        assert!(f.to_fb(3, &FbFormat { w: 700, ..big }).is_err());
+    }
+
+    #[test]
+    fn the_framebuffer_shape_comes_from_sysfs() {
+        let d = std::env::temp_dir().join(format!("calc-linux-fb-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("bits_per_pixel"), "32\n").unwrap();
+        std::fs::write(d.join("virtual_size"), "800,480\n").unwrap();
+        std::fs::write(d.join("stride"), "3200\n").unwrap();
+        assert_eq!(
+            FbFormat::from_sysfs(&d),
+            Ok(FbFormat {
+                w: 800,
+                h: 480,
+                bpp: 32,
+                stride: 3200
+            })
+        );
+        std::fs::write(d.join("virtual_size"), "800;480").unwrap();
+        assert!(FbFormat::from_sysfs(&d).is_err());
     }
 }

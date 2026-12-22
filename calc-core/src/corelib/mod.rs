@@ -22,6 +22,7 @@ pub mod coll;
 pub mod collmore;
 pub mod errors;
 pub mod fns;
+mod fuse;
 pub mod html;
 pub mod lazy;
 pub mod maps;

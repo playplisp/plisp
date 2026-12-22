@@ -1,0 +1,17 @@
+# The bench rig's boot config (Pi 4B, official 7-inch DSI screen). Verified: the overlay names and
+# parameters are in raspberrypi/linux rpi-6.12.y overlays/README (vc4-kms-dsi-7inch: sizex, sizey,
+# invx, invy, swapxy, disable_touch; "requires vc4-kms-v3d"). Unverified until a real Pi boots it.
+arm_64bit=1
+kernel=Image
+disable_splash=1
+boot_delay=0
+camera_auto_detect=0
+# The DSI overlay is named by hand, so no automatic display detection.
+display_auto_detect=0
+auto_initramfs=0
+disable_overscan=1
+dtoverlay=vc4-kms-v3d
+# The ORIGINAL 7-inch, Touch Display V1.1 (800 x 480, Toshiba bridge, ATTINY power chip, FT5406 touch):
+# the maintainer's screen. The 2023 "Touch Display 2" (720 x 1280) needs a different overlay: not supported.
+# Add ,invx,invy if the glass sits upside down in the housing.
+dtoverlay=vc4-kms-dsi-7inch

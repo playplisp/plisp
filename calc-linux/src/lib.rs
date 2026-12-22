@@ -20,4 +20,5 @@ pub mod log;
 pub mod pins;
 pub mod services;
 pub mod stations;
+pub mod touch;
 pub mod vfs;

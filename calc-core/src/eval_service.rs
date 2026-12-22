@@ -35,6 +35,7 @@ impl Evaluator {
     /// is called once if it runs long.
     pub fn new(cancel: CancelHook, busy: BusyHook) -> Evaluator {
         let env = Env::with_prelude();
+        env.compile_user_code();
         env.enter_repl();
         let stopped = Gc::new(Cell::new(false));
         let s = stopped.clone();

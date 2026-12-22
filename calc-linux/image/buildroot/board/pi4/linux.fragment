@@ -1,0 +1,12 @@
+# What the stock Pi 4 kernel config lacks for the bench rig. Everything else it needs (DRM_VC4, the
+# panel, bridge, regulator and touch drivers, I2C) is already built as a module there, and `start`
+# loads those from the devices' modaliases (this image has no udev). DRM_VC4 cannot be built in:
+# it depends on SND_SOC, which is a module in that config. Read in raspberrypi/linux at the commit
+# Buildroot 2025.02 pins (576cc10e), 2026-12-22.
+CONFIG_USB_ACM=m
+CONFIG_INPUT_EVDEV=y
+CONFIG_USB_STORAGE=y
+CONFIG_VFAT_FS=y
+CONFIG_FAT_FS=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y

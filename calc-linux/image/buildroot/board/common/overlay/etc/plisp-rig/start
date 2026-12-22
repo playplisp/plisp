@@ -46,5 +46,24 @@ esac
 
 PINS=""
 [ -f /etc/plisp-rig/pins.edn ] && PINS="--pins /etc/plisp-rig/pins.edn"
+# The bench rig (a file `bench` on PLISPLOGS, written once like `role`): the bench tool table, and the
+# touch screen's evdev device, found by its name (the number changes between boots).
+BENCH=""
+if [ -f "$STATE/bench" ]; then
+  BENCH="--bench"
+  # No udev here: load the drivers the devices ask for (their modaliases), three rounds because the
+  # I2C bus must be up before the screen's power chip and touch show. cdc_acm is for the unit's port.
+  modprobe -q cdc_acm 2>/dev/null
+  for _ in 1 2 3; do
+    find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs modprobe -a -q 2>/dev/null
+    sleep 1
+  done
+  for d in /sys/class/input/event*; do
+    case "$(cat "$d/device/name" 2>/dev/null)" in
+      *[Ff][Tt]5*|*raspberrypi-ts*) BENCH="$BENCH --touch /dev/input/${d##*/}"; break ;;
+    esac
+  done
+  case "$BENCH" in *--touch*) ;; *) halt_with "bench rig: no touch screen found" ;; esac
+fi
 exec /usr/bin/plisp-rig --app "$APP" --var "$VAR" --state "$STATE" $PINS --station "$ROLE" --codes "$CODES" \
-  --fb /dev/fb0
+  --fb /dev/fb0 $BENCH

@@ -32,8 +32,8 @@ const SEQ: CoreFn = CoreFn {
 /// args array and the vector that fills it; each is about 100 B, so this is generous).
 const CELL: usize = 384;
 
-const N_MAP: &str = "plisp.lazy/map-step";
-const N_FILTER: &str = "plisp.lazy/filter-step";
+pub(super) const N_MAP: &str = "plisp.lazy/map-step";
+pub(super) const N_FILTER: &str = "plisp.lazy/filter-step";
 const N_TAKE: &str = "plisp.lazy/take-step";
 const N_DROP: &str = "plisp.lazy/drop-step";
 const N_TAKE_WHILE: &str = "plisp.lazy/take-while-step";
@@ -43,7 +43,7 @@ const N_CONCAT: &str = "plisp.lazy/concat-step";
 const N_ITERATE: &str = "plisp.lazy/iterate-step";
 const N_REPEAT: &str = "plisp.lazy/repeat-step";
 const N_REPEAT_INF: &str = "plisp.lazy/repeat-inf-step";
-const N_RANGE: &str = "plisp.lazy/range-step";
+pub(super) const N_RANGE: &str = "plisp.lazy/range-step";
 
 macro_rules! row {
     ($name:expr, $f:ident) => {
@@ -102,7 +102,7 @@ fn seq_fn(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 
 // ---- helpers --------------------------------------------------------------------------------------
 
-fn truthy(v: &Value) -> bool {
+pub(super) fn truthy(v: &Value) -> bool {
     !matches!(v, Value::Nil | Value::Bool(false))
 }
 
@@ -164,17 +164,17 @@ fn head(cx: &mut Cx<'_>, coll: &Value) -> Result<Option<(Value, Value)>> {
 
 /// A run of realised items at the head of a seq that Clojure chunks (CADR-0175): the rest of a
 /// chunk, or a vector's items up to the next multiple of `CHUNK` (as a vector's chunked seq).
-struct Run {
+pub(super) struct Run {
     /// The vector or the chunk that holds the items.
     holder: Value,
     from: usize,
     to: usize,
     /// The seq after the run: `nil` or a lazy seq.
-    after: Value,
+    pub(super) after: Value,
 }
 
 impl Run {
-    fn items(&self) -> &[Value] {
+    pub(super) fn items(&self) -> &[Value] {
         match &self.holder {
             Value::Vector(v) => &v.items()[self.from..self.to],
             h => h.as_chunk().map_or(&[], |c| &c.items[self.from..self.to]),
@@ -185,7 +185,7 @@ impl Run {
 /// The run at the head of `s` (a value from `seq::seq`), or `None` when `s` is not chunked: a
 /// list, a map, a set, a string, a cons cell, an unchunked producer. Allocates at most the cursor
 /// after a vector's run.
-fn run_of(s: &Value) -> Result<Option<Run>> {
+pub(super) fn run_of(s: &Value) -> Result<Option<Run>> {
     let Value::Lazy(l) = s else {
         return Ok(None);
     };
@@ -220,7 +220,7 @@ fn run_of(s: &Value) -> Result<Option<Run>> {
 }
 
 /// `f` applied to one item.
-fn call1(cx: &mut Cx<'_>, f: &Value, x: Value) -> Result<Value> {
+pub(super) fn call1(cx: &mut Cx<'_>, f: &Value, x: Value) -> Result<Value> {
     let mut a = [x];
     cx.call(f, &mut a)
 }
@@ -277,7 +277,7 @@ fn range_cell(start: i64, end: Option<i64>, step: i64) -> Result<Value> {
 }
 
 /// Whether the range at `cur` is over (a zero step never ends unless `cur == end`).
-fn range_done(cur: i64, end: Option<i64>, step: i64) -> bool {
+pub(super) fn range_done(cur: i64, end: Option<i64>, step: i64) -> bool {
     match end {
         None => false,
         Some(e) if step > 0 => cur >= e,

@@ -1,0 +1,15 @@
+[package]
+name = "plisp-mod-dll"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Example: a Rust cdylib mod plugin that hosts p'lisp (plisp-embed) behind a small C ABI"
+
+# Standalone on purpose: not a member of the root workspace, so root `cargo test` does not build it.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+plisp-embed = { path = "../../plisp-embed" }

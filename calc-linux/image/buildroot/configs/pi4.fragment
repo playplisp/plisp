@@ -1,0 +1,7 @@
+# The bench rig: a Raspberry Pi 4B (BCM2711, 64-bit) on microSD or USB with the official 7-inch DSI
+# touch screen (over raspberrypi4_64_defconfig; WS-RT, docs/workstreams/WS-FK/pi4-rig-recipe.md).
+# The stock defconfig builds the DRM, touch and regulator drivers as modules, and this image has no
+# udev to load them, so linux.fragment builds them in. The root stays read-only as on the CM5.
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_PLISP_RIG_PATH)/board/pi4/config.txt"
+BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_PLISP_RIG_PATH)/board/pi4/cmdline.txt"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_PLISP_RIG_PATH)/board/pi4/linux.fragment"

@@ -196,6 +196,11 @@ fn reduce(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         [f, init, coll] => (f, Some(take(init)), coll),
         _ => return Err(arity_err("reduce", args.len())),
     };
+    // A range/map/filter pipeline that nobody else holds runs without its intermediate seqs.
+    let mut init = init;
+    if let Some(v) = super::fuse::reduce(cx, f, &mut init, coll)? {
+        return Ok(v);
+    }
     let mut walk = seq::Walk::new(cx, take(coll))?;
     let mut acc = match init {
         Some(v) => v,

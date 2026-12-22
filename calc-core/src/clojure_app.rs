@@ -2805,6 +2805,8 @@ fn call(
 ) -> Result<Value, String> {
     crate::mem::rearm();
     budget.set(0);
+    // the one reader of the error trace: it records while this call runs, and is forgotten when it returns
+    let _trace = env.trace_scope();
     env.trace().borrow_mut().clear();
     let msg = |e| {
         let text = err_text(e);

@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 /// One GPIO line, by its offset on the chip.
 pub type Line = u32;
 
+const NO_POGO: &str = "no pogo sense lines: the contact check would check nothing";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RigPins {
     pub chip: String,
@@ -126,15 +128,25 @@ impl RigPins {
         if let Some(n) = v.get("release") {
             p.release = line(n)?;
         }
-        p.check()?;
+        // The bench rig has no pogo bed: `:bench true` allows an empty `:pogo []`. Every other
+        // station still needs sense lines, or its contact check would check nothing.
+        let bench = matches!(v.get("bench"), Some(Edn::Bool(true)));
+        p.check_lines()?;
+        if p.pogo.is_empty() && !bench {
+            return Err(NO_POGO.into());
+        }
         Ok(p)
     }
 
     /// No line has two jobs.
     pub fn check(&self) -> Result<(), String> {
         if self.pogo.is_empty() {
-            return Err("no pogo sense lines: the contact check would check nothing".into());
+            return Err(NO_POGO.into());
         }
+        self.check_lines()
+    }
+
+    fn check_lines(&self) -> Result<(), String> {
         let mut seen = std::collections::BTreeSet::new();
         let all = self
             .lamps
@@ -298,6 +310,11 @@ mod tests {
         assert!(p.app_may_drive(3) && !p.app_may_drive(7));
         assert!(RigPins::from_edn("{:lamps {:green 26}}").is_err()); // 26 is `seated`
         assert!(RigPins::from_edn("{:buttons {:jump 4}}").is_err());
+        // An empty :pogo is the bench's, and only when it says so.
+        assert!(RigPins::from_edn("{:pogo []}").is_err());
+        let b = RigPins::from_edn("{:bench true :pogo []}").unwrap();
+        assert!(b.pogo.is_empty());
+        assert!(RigPins::from_edn("{:bench true :pogo [5]}").is_err()); // 5 is a button
         RigPins::default().check().unwrap();
     }
 }

@@ -21,6 +21,12 @@ install -d /etc/plisp-rig /var/lib/plisp-rig/images /var/lib/plisp-rig/bundles
 install -m 0644 "$HERE/station.clj" "$HERE/pins.edn" "$HERE/codes.toml" /etc/plisp-rig/
 [ -f "$HERE/otp-rows.json" ] && install -m 0644 "$HERE/otp-rows.json" /etc/plisp-rig/
 install -m 0644 "$HERE"/images/*.uf2 /var/lib/plisp-rig/images/
+# The S2 bench rig (WS-RT-25): its two USB scripts; the service runs `plisp-rig --bench`.
+# bench-chip-id.sh is WS-FK's (hw/factory/station/); put it on the stick next to this script.
+if [ -f "$HERE/bench-flash-uf2.sh" ] && [ -f "$HERE/bench-chip-id.sh" ]; then
+  install -d /usr/local/lib/plisp-rig
+  install -m 0755 "$HERE/bench-flash-uf2.sh" "$HERE/bench-chip-id.sh" /usr/local/lib/plisp-rig/
+fi
 echo "$ROLE" > /etc/plisp-rig/role
 echo "ROLE=$ROLE" > /etc/plisp-rig/rig.env
 

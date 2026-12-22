@@ -26,6 +26,7 @@ static HEAP: Metered<std::alloc::System> = Metered::new(std::alloc::System);
 /// The env for `--eval` and the REPL: the language plus the prelude (`m`, `m+`, `m-`, `mc`).
 fn calc_env() -> Env {
     let env = Env::with_prelude();
+    env.compile_user_code();
     // What the program prints goes to stdout (CADR-0129).
     env.set_out(Some(Rc::new(|t: &str| {
         mem::uncounted(|| {

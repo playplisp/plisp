@@ -4,8 +4,14 @@
 //! ```text
 //! plisp-rig --app <file.clj>... --var <ns/app> [--state /var/lib/plisp-rig] [--pins pins.edn]
 //!           [--fb /dev/fb0] [--fake] [--ppm out.ppm --ticks N] [--station S3]
-//!           [--codes /etc/plisp-rig/codes.toml]
+//!           [--codes /etc/plisp-rig/codes.toml] [--bench] [--touch /dev/input/eventN [--touch-range 800x480]]
 //! ```
+//! `--bench` loads the bench tool table (read-only id, flash by id; WS-RT-25), writes `:tools :bench`
+//! into the `host` file, and binds `unit` to `/run/plisp-rig/unit`, which the flash script points
+//! at the board it flashed. `--fb` is written in the framebuffer's own depth and centred (16 or 32
+//! bits, from `/sys/class/graphics/<fb>/`); `--touch` turns touches in the right-hand 80 px column
+//! into the station's buttons (`docs/workstreams/WS-FK/pi4-rig-recipe.md`).
+//!
 //! `--fake` runs on the fakes (no rig needed): a unit that passes, the buttons pressed by
 //! `--press <tick>:<line>`; `--ppm` writes the last frame, with the lamp strip, after `--ticks`.
 use calc_linux::fake::Unit;
@@ -33,6 +39,11 @@ struct Args {
     station: String,
     /// WS-FK's codes (`hw/factory/codes.toml`); `--fake` uses the copy built in when none is given.
     codes: Option<PathBuf>,
+    /// The bench tool table (WS-RT-25).
+    bench: bool,
+    /// The touch panel's evdev device and its raw range (the official 7-inch: 800 x 480).
+    touch: Option<PathBuf>,
+    touch_range: (i32, i32),
 }
 
 fn args() -> Result<Args, String> {
@@ -49,7 +60,11 @@ fn args() -> Result<Args, String> {
         press: vec![],
         station: "S3".into(),
         codes: None,
+        bench: false,
+        touch: None,
+        touch_range: (800, 480),
     };
+    let mut unit_given = false;
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut v = || it.next().ok_or(format!("{k} needs a value"));
@@ -61,9 +76,20 @@ fn args() -> Result<Args, String> {
             "--fb" => a.fb = Some(v()?.into()),
             "--fake" => a.fake = true,
             "--station" => a.station = v()?,
+            "--bench" => a.bench = true,
+            "--touch" => a.touch = Some(v()?.into()),
+            "--touch-range" => {
+                let s = v()?;
+                let bad = || format!("--touch-range is WxH, not {s}");
+                let (w, h) = s.split_once('x').ok_or_else(bad)?;
+                a.touch_range = (w.parse().map_err(|_| bad())?, h.parse().map_err(|_| bad())?);
+            }
             "--codes" => a.codes = Some(v()?.into()),
             "--ppm" => a.ppm = Some(v()?.into()),
-            "--unit-tty" => a.unit_tty = v()?.into(),
+            "--unit-tty" => {
+                a.unit_tty = v()?.into();
+                unit_given = true;
+            }
             "--ticks" => a.ticks = v()?.parse().map_err(|_| "--ticks is a number")?,
             // `<tick>:<line>[:<ticks held>]`
             "--press" => {
@@ -83,6 +109,10 @@ fn args() -> Result<Args, String> {
     }
     if a.app.is_empty() || a.var.is_empty() {
         return Err("needs --app and --var".into());
+    }
+    if a.bench && !unit_given {
+        // The flash script links this to the board it flashed, so `unit` is bound to that id.
+        a.unit_tty = "/run/plisp-rig/unit".into();
     }
     Ok(a)
 }
@@ -113,6 +143,28 @@ fn key(state: &std::path::Path) -> std::io::Result<ed25519_dalek::SigningKey> {
     ))
 }
 
+/// The framebuffer's shape from `/sys/class/graphics/<name>/`; the CM5's SPI panel when the kernel
+/// shows none (a fake run).
+fn fb_format(fb: &std::path::Path) -> Result<calc_linux::frame::FbFormat, String> {
+    let name = fb.file_name().and_then(|n| n.to_str()).unwrap_or("fb0");
+    let dir = PathBuf::from("/sys/class/graphics").join(name);
+    if dir.is_dir() {
+        calc_linux::frame::FbFormat::from_sysfs(&dir)
+    } else {
+        Ok(calc_linux::frame::FbFormat::TFT)
+    }
+}
+
+/// 2x on the 480 x 320 TFT, 3x where the panel is 720 or more wide (the 800 x 480 bench screen).
+#[allow(non_snake_case)]
+fn SCALE_FOR(fmt: &calc_linux::frame::FbFormat) -> i32 {
+    if fmt.w >= 720 && fmt.h >= 480 {
+        3
+    } else {
+        SCALE
+    }
+}
+
 fn run_with<L: Lines>(
     a: &Args,
     lines: L,
@@ -139,6 +191,9 @@ fn run_with<L: Lines>(
     if let Err(e) = codes.and_then(|t| host.serve_codes(&t, &a.station)) {
         eprintln!("plisp-rig: no station codes: {e}");
     }
+    if a.bench {
+        host.use_bench_tools();
+    }
     host.serve_host(&a.station, false);
     svc.host = Some(host);
     let mut st = Station::start(source("rig/station", "Station", files, &a.var), svc);
@@ -152,8 +207,9 @@ fn run_with<L: Lines>(
             told = true;
         }
         if let Some(fb) = &a.fb {
-            std::fs::write(fb, st.frame().to_rgb565(SCALE))
-                .map_err(|e| format!("{}: {e}", fb.display()))?;
+            let fmt = fb_format(fb)?;
+            let bytes = st.frame().to_fb(SCALE_FOR(&fmt), &fmt)?;
+            std::fs::write(fb, bytes).map_err(|e| format!("{}: {e}", fb.display()))?;
         }
         if tick == 0 {
             // The boot-time mark: seconds since the kernel started (the boot test and a stopwatch on
@@ -270,6 +326,11 @@ fn main() -> ExitCode {
         },
         None => RigPins::default(),
     };
+    // Touch and a pogo-less pin file belong to the bench rig alone: another station must not take either.
+    if (a.touch.is_some() || pins.pogo.is_empty()) && !a.bench {
+        eprintln!("plisp-rig: --touch and an empty :pogo need --bench");
+        return ExitCode::from(2);
+    }
     let r = if a.fake {
         let mut lines = FakeLines::default();
         // A unit seated, the arm closed, every pogo pin touching.
@@ -300,14 +361,43 @@ fn main() -> ExitCode {
             let lines = calc_linux::pins::CdevLines::new(&pins.chip);
             let ports =
                 calc_linux::hosted::TtyPorts([("unit".to_string(), a.unit_tty.clone())].into());
-            run_with(
-                &a,
-                lines,
-                pins,
-                Box::new(ports),
-                Box::new(calc_linux::hosted::ThreadRunner),
-                |_, _| {},
-            )
+            match &a.touch {
+                None => run_with(
+                    &a,
+                    lines,
+                    pins,
+                    Box::new(ports),
+                    Box::new(calc_linux::hosted::ThreadRunner),
+                    |_, _| {},
+                ),
+                Some(dev) => {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    // O_NONBLOCK (0o4000 on Linux): a read with no touch waiting returns at once.
+                    let f = std::fs::OpenOptions::new()
+                        .read(true)
+                        .custom_flags(0o4000)
+                        .open(dev)
+                        .map_err(|e| format!("{}: {e}", dev.display()));
+                    f.and_then(|f| {
+                        let zones = calc_linux::touch::bench_zones(&pins, 800, 480);
+                        let lines = calc_linux::touch::TouchLines::new(
+                            lines,
+                            f,
+                            zones,
+                            a.touch_range,
+                            (800, 480),
+                        );
+                        run_with(
+                            &a,
+                            lines,
+                            pins,
+                            Box::new(ports),
+                            Box::new(calc_linux::hosted::ThreadRunner),
+                            |_, _| {},
+                        )
+                    })
+                }
+            }
         }
         #[cfg(not(all(feature = "hw", target_os = "linux")))]
         Err("built without the rig's GPIO (--features hw); use --fake".to_string())

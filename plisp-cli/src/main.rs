@@ -60,7 +60,7 @@ fn main() -> ExitCode {
     // The message for a panic is below, with no backtrace.
     std::panic::set_hook(Box::new(|_| {}));
     // For benchmarks (docs/perf/stacks/METHOD.md): `PLISP_VM=all` runs every function on the VM, as
-    // baked app code runs; `off` keeps all code on the tree evaluator. Unset: the default (CADR-0097).
+    // baked app code runs; `off` keeps all code on the tree evaluator. Unset: the default (CADR-0097, CADR-0334).
     let vm = match std::env::var("PLISP_VM").as_deref() {
         Ok("all") => Some(calc_core::vm::ALL),
         Ok("off") => Some(calc_core::vm::OFF),
