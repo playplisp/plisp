@@ -34,10 +34,24 @@
 //!   (`calc_device::display_caps`, CADR-0048). Nothing uses I2C0 or GP4/GP5 as I2C.
 //! * `panel-test` (implies `board-pb1`): the display test image and a contrast cycle, nothing else
 //!   (PANEL-TEST.md). It never touches the flash store, the keys or the wheel.
+//! * `board-frankenplisp` (WS-FW-24, `calc_fw_rp2350::frankenplisp`): the RP2350B board with the Sharp
+//!   LS027B7DH01A on SPI0 (SCK GP22, SI GP23, SCS GP21, DISP GP9) and UART0 on GP28/GP29. The shell
+//!   is drawn at 200x120 and doubled. No keys, wheel, I2C or pads are started (unwired keys read as
+//!   no keys; `uart-keys` still types). The amp's shutdown (GP11) is held low. `fwsvc::alive` keeps
+//!   the panel's VCOM moving. TEMPORARY until run 2 (USB key input): auto-off does not blank the
+//!   panel (`render_sharp`). The screen has not been seen working on hardware.
 #![no_std]
 #![no_main]
 // The panel test has its own `main`; the calculator's tasks and helpers are not used there.
 #![cfg_attr(feature = "panel-test", allow(dead_code, unused_imports))]
+
+#[cfg(all(feature = "board-pb1", feature = "board-frankenplisp"))]
+compile_error!("choose one board: `board-pb1` or `board-frankenplisp`");
+// `sleep::enter` drives GP6..GP10 (GP9 is the panel's DISP here) and stops the clocks.
+#[cfg(all(feature = "true-sleep", feature = "board-frankenplisp"))]
+compile_error!("`true-sleep` does not support `board-frankenplisp`");
+#[cfg(all(feature = "fw1-savestorm", feature = "board-frankenplisp"))]
+compile_error!("`fw1-savestorm` does not support `board-frankenplisp`");
 
 extern crate alloc;
 
@@ -52,14 +66,16 @@ use calc_core::shell::Shell;
 use calc_core::wheel::{FRAME_MS, Gesture, Side};
 use calc_core::services::Services as _;
 use calc_core::{Input, Key};
-use calc_device::{SCAN_PERIOD_MS, WheelRecognizer, pins, press_input, release_input};
-#[cfg(not(feature = "board-pb1-two-wheels"))]
+use calc_device::{SCAN_PERIOD_MS, pins, press_input, release_input};
+#[cfg(not(feature = "board-frankenplisp"))]
+use calc_device::WheelRecognizer;
+#[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
 use calc_device::Keypad;
 use calc_fw_rp2350::tca8418::KeyEvent;
 #[cfg(feature = "board-pb1-two-wheels")]
 use calc_fw_rp2350::tca8418::{KeyQueue, Tca8418};
 use calc_fw_rp2350::sleep;
-#[cfg(not(feature = "board-pb1"))]
+#[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
 use calc_device::render_shell_status;
 #[cfg(feature = "board-pb1")]
 use calc_device::{DisplayCaps, render_shell_status_caps};
@@ -68,19 +84,29 @@ use calc_fw_rp2350::pb1;
 #[cfg(feature = "board-pb1")]
 use calc_fw_rp2350::st7565::St7565;
 use calc_fw_rp2350::gestures::GestureQueue;
-#[cfg(not(feature = "board-pb1-two-wheels"))]
+#[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
 use calc_fw_rp2350::rowpin;
+#[cfg(feature = "board-frankenplisp")]
+use calc_fw_rp2350::frankenplisp::{self, FrankenScreen};
 use core::cell::RefCell;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};
-use embassy_executor::{InterruptExecutor, Spawner};
+#[cfg(not(feature = "board-frankenplisp"))]
+use embassy_executor::InterruptExecutor;
+use embassy_executor::Spawner;
 use embassy_rp::flash::Flash;
+#[cfg(not(feature = "board-frankenplisp"))]
 use embassy_rp::gpio::{Input as GpioInput, Pull};
-#[cfg(feature = "board-pb1")]
+#[cfg(any(feature = "board-pb1", feature = "board-frankenplisp"))]
 use embassy_rp::gpio::{Level, Output};
-#[cfg(any(not(feature = "board-pb1"), feature = "board-pb1-two-wheels"))]
+#[cfg(all(
+    any(not(feature = "board-pb1"), feature = "board-pb1-two-wheels"),
+    not(feature = "board-frankenplisp")
+))]
 use embassy_rp::i2c::{self, I2c};
+#[cfg(not(feature = "board-frankenplisp"))]
 use embassy_rp::interrupt;
+#[cfg(not(feature = "board-frankenplisp"))]
 use embassy_rp::interrupt::{InterruptExt, Priority};
 use embassy_rp::uart::{self, Uart, UartTx};
 use embassy_rp::watchdog::Watchdog;
@@ -91,22 +117,22 @@ use calc_core::mem::{HEAP_BUDGET, Metered};
 use embedded_alloc::LlffHeap as Heap;
 #[cfg(feature = "uart-keys")]
 use embedded_hal_nb::serial::Read as _;
-#[cfg(not(feature = "board-pb1-two-wheels"))]
+#[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
 use fwsvc::CScan;
 use fwsvc::{BUSY, CANCEL, FlashServices, LONG_PENDING, Shared};
-#[cfg(not(feature = "board-pb1"))]
+#[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
 use ssd1306::mode::BufferedGraphicsMode;
-#[cfg(not(feature = "board-pb1"))]
+#[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
 use ssd1306::prelude::*;
-#[cfg(not(feature = "board-pb1"))]
+#[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
 use ssd1306::{I2CDisplayInterface, Ssd1306};
-// The PB1 build has no SSD1306; the dependency stays (the default build needs it), so mark it
+// The PB1 and FRANKENPLISP builds have no SSD1306; the dependency stays (the default build needs it), so mark it
 // used rather than warn (`cargo::unused_dependencies`).
-#[cfg(feature = "board-pb1")]
+#[cfg(any(feature = "board-pb1", feature = "board-frankenplisp"))]
 use ssd1306 as _;
 
 /// The frame buffer at the board's display size (CADR-0046: the profile states it).
-#[cfg(not(feature = "board-pb1"))]
+#[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
 type Fb = calc_fw_rp2350::framebuf::FrameBuf128x32;
 #[cfg(feature = "board-pb1")]
 type Fb = calc_fw_rp2350::framebuf::FrameBuf128x64;
@@ -153,6 +179,79 @@ fn pb1_display(
     let mut display = St7565::new(bus, cs, a0, rst, pb1::PANEL_CONFIG);
     display.init(&mut embassy_time::Delay).ok();
     display
+}
+
+/// The FRANKENPLISP screen: the Sharp panel on blocking SPI0, SCS and DISP as GPIO outputs.
+#[cfg(feature = "board-frankenplisp")]
+type RpFrankenScreen = FrankenScreen<
+    embassy_rp::spi::Spi<'static, embassy_rp::peripherals::SPI0, embassy_rp::spi::Blocking>,
+    Output<'static>,
+    Output<'static>,
+>;
+
+/// A static that only thread mode may touch. No critical section: a screen write takes up to
+/// 100 ms, and interrupts (the time driver `Delay` reads) must stay on through it.
+#[cfg(feature = "board-frankenplisp")]
+struct ThreadSlot<T>(RefCell<T>);
+
+// SAFETY: single core, and `with` refuses every caller but thread mode, so there is never a second
+// context that reaches the `RefCell` (which itself refuses re-entry).
+#[cfg(feature = "board-frankenplisp")]
+unsafe impl<T> Sync for ThreadSlot<T> {}
+
+#[cfg(feature = "board-frankenplisp")]
+impl<T> ThreadSlot<T> {
+    fn with<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        use cortex_m::peripheral::{SCB, scb::VectActive};
+        assert!(SCB::vect_active() == VectActive::ThreadMode);
+        f(&mut self.0.borrow_mut())
+    }
+}
+
+/// The screen, from `install_sharp` on (about 18 KB).
+#[cfg(feature = "board-frankenplisp")]
+static SHARP: ThreadSlot<Option<RpFrankenScreen>> = ThreadSlot(RefCell::new(None));
+
+#[cfg(feature = "board-frankenplisp")]
+fn install_sharp(screen: RpFrankenScreen) {
+    SHARP.with(|s| *s = Some(screen));
+}
+
+/// The VCOM duty (`FrankenScreen::keep_alive`), through `fwsvc::alive`. Nothing before
+/// `install_sharp`.
+#[cfg(feature = "board-frankenplisp")]
+pub(crate) fn franken_keepalive() {
+    SHARP.with(|s| {
+        if let Some(screen) = s {
+            screen
+                .keep_alive(Instant::now().as_micros(), &mut embassy_time::Delay)
+                .ok();
+            fwsvc::feed_watchdog();
+        }
+    });
+}
+
+/// Draws the shell on the Sharp panel; true when lines were sent.
+#[cfg(feature = "board-frankenplisp")]
+fn render_sharp(shell: &Shell) -> bool {
+    // TEMPORARY until run 2 (USB key input): no key is wired, so nothing could wake the device.
+    // When the shell goes off (auto-off), do not draw its blank view: the last picture stays lit,
+    // and `franken_keepalive` keeps VCOM moving. Remove this with the first real keys.
+    if shell.is_off() {
+        return false;
+    }
+    let view = shell.view();
+    let status = shell.status();
+    let sent = SHARP.with(|s| {
+        s.as_mut().is_some_and(|screen| {
+            let now = Instant::now().as_micros();
+            screen
+                .render_shell(&view, &status, now, &mut embassy_time::Delay)
+                .is_ok_and(|lines| lines > 0)
+        })
+    });
+    fwsvc::feed_watchdog();
+    sent
 }
 
 #[global_allocator]
@@ -215,7 +314,7 @@ static GQ: Mutex<CriticalSectionRawMutex, RefCell<GestureQueue>> =
 fn clojure_shell(svc: &Shared<FlashServices>) -> Shell {
     use calc_core::eval_service::Evaluator;
     // Every app's step budget feeds the watchdog, its load included (WS-PL, PR 563).
-    calc_core::clojure_app::set_keepalive(Some(fwsvc::feed_watchdog));
+    calc_core::clojure_app::set_keepalive(Some(fwsvc::alive));
     let (c, b, mut s) = (svc.clone(), svc.clone(), svc.clone());
     let cancel = move || c.clone().cancel_requested();
     let busy = move || b.clone().busy();
@@ -236,14 +335,17 @@ fn clojure_shell(svc: &Shared<FlashServices>) -> Shell {
 static USES_DCLICK: AtomicBool = AtomicBool::new(true);
 
 /// Runs above the thread-mode executor, so the blocking ~12 ms display flush cannot starve it.
+#[cfg(not(feature = "board-frankenplisp"))]
 static HIGH: InterruptExecutor = InterruptExecutor::new();
 
+#[cfg(not(feature = "board-frankenplisp"))]
 #[interrupt]
 unsafe fn SWI_IRQ_1() {
     unsafe { HIGH.on_interrupt() }
 }
 
 /// One wheel: its pins and its recognizer.
+#[cfg(not(feature = "board-frankenplisp"))]
 struct WheelIn {
     side: Side,
     a: GpioInput<'static>,
@@ -254,6 +356,7 @@ struct WheelIn {
     rec: WheelRecognizer,
 }
 
+#[cfg(not(feature = "board-frankenplisp"))]
 impl WheelIn {
     fn new(
         side: Side,
@@ -291,6 +394,7 @@ impl WheelIn {
 /// debounce the switch over 5 ms and decode full detents; fast spins skip states at 5 ms). Also
 /// watches the keys: C while an evaluation runs cancels it (`KeySource`). Allocation here is the
 /// recognizers' small `Vec`s only; the heap's critical section makes that safe from an interrupt.
+#[cfg(not(feature = "board-frankenplisp"))]
 #[embassy_executor::task]
 async fn wheel_task(mut left: Option<WheelIn>, mut right: WheelIn, mut keys: KeySource) {
     let mut dclick = true;
@@ -317,7 +421,7 @@ async fn wheel_task(mut left: Option<WheelIn>, mut right: WheelIn, mut keys: Key
 
 /// What watches the keys from the 1 ms task: on a matrix board the C key alone, while an evaluation
 /// runs (`CScan`); C, or SHIFT then C, cancels it (the physical key, not the SHIFT latch).
-#[cfg(not(feature = "board-pb1-two-wheels"))]
+#[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
 type KeySource = CScan;
 
 /// On the two-wheel handheld: the key chip, all the time. Its events go to `KEYS`.
@@ -381,7 +485,7 @@ impl KeySource {
 /// watchdog must not run out while it is written.
 fn say(tx: &mut UartTx<'_, uart::Blocking>, line: &str) {
     for chunk in line.as_bytes().chunks(32) {
-        fwsvc::feed_watchdog();
+        fwsvc::alive();
         tx.blocking_write(chunk).ok();
     }
     tx.blocking_write(b"\r\n").ok();
@@ -411,6 +515,7 @@ async fn main(_spawner: Spawner) {
     // Boot-time check, before the pins are consumed: the peripheral each `p.PIN_n` below really
     // is GP`n`, so a changed literal below is caught as well as a changed table (the const
     // asserts above tie `FW_*` to `calc_device::pins`; this ties the literals to `FW_*`).
+    #[cfg(not(feature = "board-frankenplisp"))]
     {
         use embassy_rp::gpio::Pin;
         let rows = [
@@ -440,11 +545,31 @@ async fn main(_spawner: Spawner) {
         );
     }
 
+    // The same check for FRANKENPLISP, against `frankenplisp::*` (tied to the board profile there).
+    #[cfg(feature = "board-frankenplisp")]
+    {
+        use embassy_rp::gpio::Pin;
+        use frankenplisp::{SHARP_DISP, SHARP_SCLK, SHARP_SCS, SHARP_SI, UART_RX, UART_TX};
+        assert!(p.PIN_28.pin() == UART_TX && p.PIN_29.pin() == UART_RX);
+        assert!(p.PIN_22.pin() == SHARP_SCLK && p.PIN_23.pin() == SHARP_SI);
+        assert!(p.PIN_21.pin() == SHARP_SCS && p.PIN_9.pin() == SHARP_DISP);
+        assert!(p.PIN_11.pin() == frankenplisp::AMP_SD);
+    }
+
+    // The amp stays in shutdown: no sound in this build. A named binding, so the output lives as
+    // long as `main`. GP12 to GP14 (its I2S pins) are not touched.
+    #[cfg(feature = "board-frankenplisp")]
+    let _amp_sd = Output::new(p.PIN_11, Level::Low);
+
     // Serial.
     let mut ucfg = uart::Config::default();
     ucfg.baudrate = 115_200;
     #[cfg_attr(not(feature = "uart-keys"), allow(unused_variables, unused_mut))]
+    #[cfg(not(feature = "board-frankenplisp"))]
     let (mut tx, mut rx) = Uart::new_blocking(p.UART0, p.PIN_0, p.PIN_1, ucfg).split();
+    #[cfg(feature = "board-frankenplisp")]
+    #[cfg_attr(not(feature = "uart-keys"), allow(unused_variables, unused_mut))]
+    let (mut tx, mut rx) = Uart::new_blocking(p.UART0, p.PIN_28, p.PIN_29, ucfg).split();
 
     // Every busy-wait cycle count assumes this clock (`rowpin::SYS_CLK_HZ`: the key-row pulse,
     // the cancel scan's settle). The check runs here, once the UART is up and before the keys
@@ -462,8 +587,8 @@ async fn main(_spawner: Spawner) {
         panic!("clk_sys {clk} Hz, expected {}", calc_fw_rp2350::rowpin::SYS_CLK_HZ);
     }
 
-    // Keypad matrix.
-    #[cfg(not(feature = "board-pb1-two-wheels"))]
+    // Keypad matrix. (FRANKENPLISP: none; no key is wired.)
+    #[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
     let (mut keypad, keys, left) = {
     // Pins per calc_device::pins (rows GP6-GP10, cols GP11-GP16, encoder A/B/SW GP17-GP19).
     // Rows start released (inputs with pull-up), never `Output … Level::High`: the matrix has no
@@ -508,7 +633,9 @@ async fn main(_spawner: Spawner) {
         ];
         (keys, Some(WheelIn::new(Side::Left, left, pins)))
     };
+    #[cfg(not(feature = "board-frankenplisp"))]
     interrupt::SWI_IRQ_1.set_priority(Priority::P2);
+    #[cfg(not(feature = "board-frankenplisp"))]
     HIGH.start(interrupt::SWI_IRQ_1).spawn(
         wheel_task(
             left,
@@ -547,7 +674,7 @@ async fn main(_spawner: Spawner) {
     let mut healthy_cleared = boots == 0;
 
     // Display: blocking I2C0, SSD1306 128x32 at 0x3C.
-    #[cfg(not(feature = "board-pb1"))]
+    #[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
     let mut display = {
         let mut icfg = i2c::Config::default();
         icfg.frequency = 400_000;
@@ -563,9 +690,35 @@ async fn main(_spawner: Spawner) {
     #[cfg(feature = "board-pb1")]
     let mut display = pb1_display(p.SPI0, p.PIN_2, p.PIN_3, p.PIN_4, p.PIN_5, p.PIN_28);
 
+    // Display (board-frankenplisp): the Sharp panel on SPI0 (mode 0), SCS and DISP low first. It
+    // is installed before the store opens, so `fwsvc::alive` keeps VCOM moving from the first
+    // flash call. No data write follows the clear until `render_sharp` sends the first screen.
+    #[cfg(feature = "board-frankenplisp")]
+    {
+        use embassy_rp::spi;
+        let mut cfg = spi::Config::default();
+        cfg.frequency = frankenplisp::SPI_HZ;
+        cfg.polarity = spi::Polarity::IdleLow;
+        cfg.phase = spi::Phase::CaptureOnFirstTransition;
+        let bus = spi::Spi::new_blocking_txonly(p.SPI0, p.PIN_22, p.PIN_23, cfg);
+        let scs = Output::new(p.PIN_21, Level::Low);
+        let disp = Output::new(p.PIN_9, Level::Low);
+        let mut screen = FrankenScreen::new(bus, scs, disp, frankenplisp::SPI_HZ);
+        fwsvc::feed_watchdog();
+        let on = screen.power_on(Instant::now().as_micros(), &mut embassy_time::Delay);
+        fwsvc::feed_watchdog();
+        install_sharp(screen);
+        if on.is_err() {
+            say(&mut tx, "!! screen power-on failed");
+        }
+    }
+
     // FW-1 power pulls (PPL1-T2): the save-storm test build runs its own loop from here and never
     // comes back (see `savestorm_run` for why it has a return type).
-    #[cfg(all(feature = "fw1-savestorm", not(feature = "board-pb1")))]
+    #[cfg(all(
+        feature = "fw1-savestorm",
+        not(any(feature = "board-pb1", feature = "board-frankenplisp"))
+    ))]
     let flash = savestorm_run(&mut tx, flash, skip_state, healthy_cleared, &mut display).await;
     #[cfg(all(feature = "fw1-savestorm", feature = "board-pb1"))]
     let flash = {
@@ -578,7 +731,12 @@ async fn main(_spawner: Spawner) {
     let services = FlashServices::new(flash, skip_state);
     // The owner pads (CADR-0137): GPIO 35 to 43 exist on the RP2350B only. The two-wheel handheld
     // has its key chip on I2C1, the pads' bus, so it gets no pads.
-    #[cfg(all(feature = "rp235xb", not(feature = "board-pb1-two-wheels")))]
+    // FRANKENPLISP starts no pads.
+    #[cfg(all(
+        feature = "rp235xb",
+        not(feature = "board-pb1-two-wheels"),
+        not(feature = "board-frankenplisp")
+    ))]
     let services = services.with_pads(calc_fw_rp2350::io_hw::Pads::new(
         calc_fw_rp2350::io_hw::PadPeris {
             i2c: p.I2C1,
@@ -607,9 +765,14 @@ async fn main(_spawner: Spawner) {
     USES_DCLICK.store(shell.uses_double_click(), Ordering::Release);
 
     // `shown` is what the panel shows; `fb` is the next picture. Flush only when they differ.
+    // (FRANKENPLISP keeps its frames in `FrankenScreen`.)
+    #[cfg(not(feature = "board-frankenplisp"))]
     let mut fb = Fb::default();
+    #[cfg(not(feature = "board-frankenplisp"))]
     let mut shown = Fb::default();
-    #[cfg(not(feature = "board-pb1"))]
+    #[cfg(feature = "board-frankenplisp")]
+    render_sharp(&shell);
+    #[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
     {
         render_shell_status(&shell.view(), &shell.status(), &mut fb).ok();
         render_shell_status(&shell.view(), &shell.status(), &mut display).ok();
@@ -620,6 +783,7 @@ async fn main(_spawner: Spawner) {
         render_shell_status_caps(&shell.view(), &shell.status(), pb1_caps(), &mut fb).ok();
         display.flush(&fb).ok();
     }
+    #[cfg(not(feature = "board-frankenplisp"))]
     shown.clone_from(&fb);
 
     say(&mut tx, "BOOT");
@@ -645,13 +809,15 @@ async fn main(_spawner: Spawner) {
     let mut last_app = shell.current_id();
 
     // The panel is lit; auto-off (the editor's `off` state) turns it off until any key.
+    // (FRANKENPLISP: it stays lit, see `render_sharp`.)
+    #[cfg_attr(feature = "board-frankenplisp", allow(unused_mut))]
     let mut lit = true;
     let mut sleep_gate = sleep::SleepGate::default();
     let mut last_tick = Instant::now().as_millis();
     let mut ticker = Ticker::every(Duration::from_millis(SCAN_PERIOD_MS as u64));
     loop {
         ticker.next().await;
-        fwsvc::feed_watchdog();
+        fwsvc::alive();
         let now_ms = Instant::now().as_millis();
         if !healthy_cleared && now_ms >= fwsvc::HEALTHY_AFTER_MS {
             healthy_cleared = true;
@@ -693,8 +859,10 @@ async fn main(_spawner: Spawner) {
         for pass in 0..2u8 {
             let mut evs: Vec<Ev> = Vec::new();
             if pass == 0 {
+                // FRANKENPLISP: no key is wired, so this stays empty.
+                #[cfg_attr(feature = "board-frankenplisp", allow(unused_mut))]
                 let mut key_events: Vec<KeyEvent> = Vec::new();
-                #[cfg(not(feature = "board-pb1-two-wheels"))]
+                #[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
                 {
                     key_events.extend(keypad.scan().map(KeyEvent::Down));
                     key_events.extend(core::iter::from_fn(|| keypad.take_release()).map(KeyEvent::Up));
@@ -770,7 +938,7 @@ async fn main(_spawner: Spawner) {
                     Ev::G(side, g) => shell.gesture(*g, *side, &mut svc),
                 }
                 BUSY.store(false, Ordering::Release);
-                fwsvc::feed_watchdog();
+                fwsvc::alive();
                 if fwsvc::C_CANCELLED.swap(false, Ordering::AcqRel) {
                     swallow_c_until = Some(Instant::now().as_millis() + 600);
                 }
@@ -837,8 +1005,16 @@ async fn main(_spawner: Spawner) {
             continue;
         }
 
+        #[cfg(feature = "board-frankenplisp")]
+        if render_sharp(&shell) {
+            // As below: drop the scan periods the blocking write took.
+            ticker.reset();
+        }
+
         // Any key wakes the device: light the panel again before drawing the restored screen.
+        #[cfg(not(feature = "board-frankenplisp"))]
         let off = shell.is_off();
+        #[cfg(not(feature = "board-frankenplisp"))]
         if off == lit {
             lit = !off;
             #[cfg(not(feature = "board-pb1"))]
@@ -846,11 +1022,13 @@ async fn main(_spawner: Spawner) {
             #[cfg(feature = "board-pb1")]
             display.set_power_save(!lit).ok();
         }
+        #[cfg(not(feature = "board-frankenplisp"))]
         fb.clear();
-        #[cfg(not(feature = "board-pb1"))]
+        #[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
         render_shell_status(&shell.view(), &shell.status(), &mut fb).ok();
         #[cfg(feature = "board-pb1")]
         render_shell_status_caps(&shell.view(), &shell.status(), pb1_caps(), &mut fb).ok();
+        #[cfg(not(feature = "board-frankenplisp"))]
         if fb != shown {
             #[cfg(not(feature = "board-pb1"))]
             {
@@ -954,7 +1132,10 @@ fn draw_counter<D: embedded_graphics::draw_target::DrawTarget<Color = embedded_g
         .ok();
 }
 
-#[cfg(all(feature = "fw1-savestorm", not(feature = "board-pb1")))]
+#[cfg(all(
+    feature = "fw1-savestorm",
+    not(any(feature = "board-pb1", feature = "board-frankenplisp"))
+))]
 impl<DI: WriteOnlyDataCommand> CounterDisplay
     for Ssd1306<DI, DisplaySize128x32, BufferedGraphicsMode<DisplaySize128x32>>
 {

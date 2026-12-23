@@ -16,7 +16,9 @@ pub mod panel_data;
 /// 3: `BoardPins::power`. 4: `clock` and `pads`. 5: `usb`; no volume slider (CADR-0157); the power
 /// part's charge and cradle signals, and `usb_present` is active low (WS-FW-11). 6: `DisplayPins::Sharp`
 /// (`SharpPanelPins`): the calc board's Sharp memory LCD and its on/off circuit (CADR-0197, CADR-0200, WS-HW-11).
-pub const PROFILE_FORMAT: u32 = 6;
+/// 7: the `FRANKENPLISP` board (WS-FW-24): `SharpPanelPins::control` (`SharpControl`, a latch or one DISP pin),
+/// `WheelPins::buttons` and `BoardPins::key_c`.
+pub const PROFILE_FORMAT: u32 = 7;
 
 /// The panel technology: the word for `:display/tech`. A closed list. The name is WS-CL's
 /// proposal; WS-PL decides whether it joins the registry.
@@ -158,7 +160,8 @@ const fn profile(
 }
 
 /// One scroll wheel's GPIOs: phases A and B and the push switch (inputs, pull-up, switch active
-/// low). `swap` is the wheel's direction (CADR-0106 decision 2): true = exchange A and B before the
+/// low). With `buttons` there is no quadrature: the three are push buttons to ground (inputs,
+/// pull-up, active low), `a` is UP, `b` is DOWN and `sw` is PUSH. `swap` is the wheel's direction (CADR-0106 decision 2): true = exchange A and B before the
 /// recognizer, so that `+` is the rim rolled toward the top. `None` = the real part was never wired,
 /// so nobody knows.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -167,6 +170,8 @@ pub struct WheelPins {
     pub b: u8,
     pub sw: u8,
     pub swap: Option<bool>,
+    /// True: three buttons, not a quadrature wheel (WS-FW-24).
+    pub buttons: bool,
 }
 
 /// How the keys reach the MCU. Rows and columns are `KEYMAP`'s (CONTRACTS §12.4).
@@ -178,10 +183,7 @@ pub enum Keys {
     Tca8418 { sda: u8, scl: u8, int: u8, reset: u8 },
 }
 
-/// The Sharp LS027B7DH01A memory LCD of the calc board and the circuit that keeps it on while the RP2350 has no power
-/// (`hw/calc-board/calc_board.py`, "Display"; CADR-0197, CADR-0200, WS-HW-11). The panel has no DISP pin and no
-/// EXTCOMIN pin here: one bit on the cell's rail turns its 5 V, DISP and EXTCOMIN on and off, and EXTCOMIN is the
-/// clock chip's CLKOUT (EXTMODE is high). The bit is off after the cell was out or under 3.08 V.
+/// The pins of a Sharp LS027B7DH01A memory LCD. `control` is how the board turns the panel on and keeps VCOM moving.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SharpPanelPins {
     /// SPI clock, write only (SPI0 SCK).
@@ -190,15 +192,31 @@ pub struct SharpPanelPins {
     pub si: u8,
     /// Chip select, active HIGH.
     pub scs: u8,
-    /// Output, low at rest: a HIGH pulse turns the panel on, at the pulse's END. Only after the clock chip's CLKOUT is
-    /// 1 Hz (it starts at 32.768 kHz, and EXTCOMIN takes 20 Hz at most). The 5 V is up about 1 ms later and DISP about
-    /// 10 ms later: then send the panel's memory clear (M2). The pulse does nothing while the cell is under 3.08 V.
-    pub set: u8,
-    /// Output, low at rest: a HIGH pulse turns the panel off. Send the memory clear and wait one frame before it.
-    pub clr: u8,
-    /// Input, MCU pull-up: LOW while the panel is on. A dip of the cell under 3.08 V turns the panel off and it stays
-    /// off: read this. Hold `sclk`, `si` and `scs` low while the panel is off.
-    pub sense_n: u8,
+    pub control: SharpControl,
+}
+
+/// The panel's on/off wiring.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum SharpControl {
+    /// The calc board's circuit that keeps the panel on while the RP2350 has no power (`hw/calc-board/calc_board.py`,
+    /// "Display"; CADR-0197, CADR-0200, WS-HW-11). The MCU has no DISP pin and no EXTCOMIN pin here: one bit on the
+    /// cell's rail turns the panel's 5 V, DISP and EXTCOMIN on and off, and EXTCOMIN is the clock chip's CLKOUT
+    /// (EXTMODE is high). The bit is off after the cell was out or under 3.08 V.
+    Latch {
+        /// Output, low at rest: a HIGH pulse turns the panel on, at the pulse's END. Only after the clock chip's
+        /// CLKOUT is 1 Hz (it starts at 32.768 kHz, and EXTCOMIN takes 20 Hz at most). The 5 V is up about 1 ms later
+        /// and DISP about 10 ms later: then send the panel's memory clear (M2). The pulse does nothing while the cell
+        /// is under 3.08 V.
+        set: u8,
+        /// Output, low at rest: a HIGH pulse turns the panel off. Send the memory clear and wait one frame before it.
+        clr: u8,
+        /// Input, MCU pull-up: LOW while the panel is on. A dip of the cell under 3.08 V turns the panel off and it
+        /// stays off: read this. Hold `sclk`, `si` and `scs` low while the panel is off.
+        sense_n: u8,
+    },
+    /// The panel's own DISP pin on this GPIO (output, HIGH = on). EXTMODE is tied low, so the firmware moves VCOM
+    /// with the M1 bit of its commands, at least once a second. No latch and no sense line.
+    Disp(u8),
 }
 
 /// The display's bus and pins.
@@ -279,8 +297,11 @@ pub struct BoardPins {
     pub left: Option<WheelPins>,
     pub right: WheelPins,
     pub sound: SoundPins,
-    /// `None` on a board with no power latch (CADR-0112 decision 5): C is then one of `keys`.
+    /// `None` on a board with no power latch (CADR-0112 decision 5): C is then `key_c`, or else one of `keys`.
     pub power: Option<PowerPins>,
+    /// The C key on its own pin to ground (active low, MCU pull-up), on a board with no power latch. A board with
+    /// the latch has `None` here: its C key is `PowerPins::key_c`.
+    pub key_c: Option<u8>,
     /// `None`: the board has no clock, so it has no time of day.
     pub clock: Option<ClockPins>,
     pub pads: Option<PadPins>,
@@ -291,7 +312,7 @@ pub struct BoardPins {
 const SPI_DISPLAY: DisplayPins = DisplayPins::Spi { sck: 2, tx: 3, a0: 4, cs: 5, res: 28 };
 const MATRIX: Keys = Keys::Matrix { rows: [6, 7, 8, 9, 10], cols: [11, 12, 13, 14, 15, 16] };
 const SOUND: SoundPins = SoundPins { bclk: 20, lrclk: 21, din: 22, amp_sd: 27 };
-const RIGHT: WheelPins = WheelPins { a: 17, b: 18, sw: 19, swap: None };
+const RIGHT: WheelPins = WheelPins { a: 17, b: 18, sw: 19, swap: None, buttons: false };
 
 /// The SSD1306 development board (128x32 OLED on I2C0).
 pub const SSD1306_DEV: BoardPins = BoardPins {
@@ -303,6 +324,7 @@ pub const SSD1306_DEV: BoardPins = BoardPins {
     right: RIGHT,
     sound: SOUND,
     power: None,
+    key_c: None,
     clock: None,
     pads: None,
     usb: None,
@@ -315,25 +337,45 @@ pub const PB1: BoardPins = BoardPins { display: SPI_DISPLAY, ..SSD1306_DEV };
 /// WS-HW's proposal, 2026-11-24: not drawn yet. GP13..GP16 are spare.
 pub const PB1_TWO_WHEELS: BoardPins = BoardPins {
     keys: Keys::Tca8418 { sda: 6, scl: 7, int: 8, reset: 9 },
-    left: Some(WheelPins { a: 10, b: 11, sw: 12, swap: None }),
+    left: Some(WheelPins { a: 10, b: 11, sw: 12, swap: None, buttons: false }),
     ..PB1
 };
 
 /// The calc board, RP2350B, revision 2 (`hw/calc-board/check.py`, a draft). The order follows the board's floor plan
 /// (`hw/calc-board/route2/pins_rev2.py`): each net is on the side of the chip that looks at its parts, so the key
 /// matrix's pins are not in a row. UART0 is on GPIO 28 and 29, the panel on SPI0 (SCK 22, TX 23).
+#[rustfmt::skip] // `hw/calc-board/check.py` reads this block: one top field a line.
 pub const CALC_RP2350B: BoardPins = BoardPins {
     uart_tx: 28,
     uart_rx: 29,
-    display: DisplayPins::Sharp(SharpPanelPins { sclk: 22, si: 23, scs: 21, set: 9, clr: 10, sense_n: 8 }),
+    display: DisplayPins::Sharp(SharpPanelPins { sclk: 22, si: 23, scs: 21, control: SharpControl::Latch { set: 9, clr: 10, sense_n: 8 } }),
     keys: Keys::Matrix { rows: [20, 25, 19, 24, 26], cols: [30, 18, 27, 17, 16, 15] },
-    left: Some(WheelPins { a: 44, b: 45, sw: 46, swap: None }),
-    right: WheelPins { a: 5, b: 6, sw: 7, swap: None },
+    left: Some(WheelPins { a: 44, b: 45, sw: 46, swap: None, buttons: false }),
+    right: WheelPins { a: 5, b: 6, sw: 7, swap: None, buttons: false },
     sound: SoundPins { bclk: 13, lrclk: 14, din: 12, amp_sd: 11 },
     power: Some(PowerPins { key_c: 31, hold: 3, usb_present: 34, charging: 1, cradle: 4 }),
+    key_c: None,
     clock: Some(ClockPins { sda: 32, scl: 33, int: 47 }),
     pads: Some(PadPins { sda: 38, scl: 39, gpio: [35, 36, 37], adc: [42, 43] }),
     usb: Some(UsbPins { alert: 40, boost_en: 2 }),
+};
+
+/// FRANKENPLISP: a hand-wired RP2350B board (WeAct) with the Sharp panel on SPI0, a key matrix, the C key on its own
+/// pin, three buttons where the right wheel is, and an I2S amp (WS-FW-24). No left wheel, power latch, clock, pads or
+/// USB chip.
+pub const FRANKENPLISP: BoardPins = BoardPins {
+    uart_tx: 28,
+    uart_rx: 29,
+    display: DisplayPins::Sharp(SharpPanelPins { sclk: 22, si: 23, scs: 21, control: SharpControl::Disp(9) }),
+    keys: Keys::Matrix { rows: [0, 1, 2, 3, 4], cols: [5, 6, 7, 8, 10, 15] },
+    left: None,
+    right: WheelPins { a: 17, b: 18, sw: 19, swap: None, buttons: true },
+    sound: SoundPins { bclk: 13, lrclk: 14, din: 12, amp_sd: 11 },
+    power: None,
+    key_c: Some(16),
+    clock: None,
+    pads: None,
+    usb: None,
 };
 
 #[cfg(test)]
@@ -354,7 +396,13 @@ mod tests {
         match b.display {
             DisplayPins::Spi { sck, tx, a0, cs, res } => add(&[sck, tx, a0, cs, res]),
             DisplayPins::I2c { sda, scl } => add(&[sda, scl]),
-            DisplayPins::Sharp(p) => add(&[p.sclk, p.si, p.scs, p.set, p.clr, p.sense_n]),
+            DisplayPins::Sharp(p) => {
+                add(&[p.sclk, p.si, p.scs]);
+                match p.control {
+                    SharpControl::Latch { set, clr, sense_n } => add(&[set, clr, sense_n]),
+                    SharpControl::Disp(disp) => add(&[disp]),
+                }
+            }
         }
         match b.keys {
             Keys::Matrix { rows, cols } => {
@@ -370,6 +418,9 @@ mod tests {
         add(&[s.bclk, s.lrclk, s.din, s.amp_sd]);
         if let Some(p) = b.power {
             add(&[p.key_c, p.hold, p.usb_present, p.charging, p.cradle]);
+        }
+        if let Some(k) = b.key_c {
+            add(&[k]);
         }
         if let Some(c) = b.clock {
             add(&[c.sda, c.scl, c.int]);
@@ -392,6 +443,7 @@ mod tests {
             (PB1, 25, 30),
             (PB1_TWO_WHEELS, 21, 30),
             (CALC_RP2350B, 46, 48),
+            (FRANKENPLISP, 25, 48),
         ] {
             let (g, n) = gpios(&b);
             assert_eq!(n, want, "{b:?}");
@@ -409,16 +461,19 @@ mod tests {
     /// CADR-0112 decision 5: only a board with the latch has C on its own pin.
     #[test]
     fn only_the_calc_board_cuts_its_own_power() {
-        for b in [SSD1306_DEV, PB1, PB1_TWO_WHEELS] {
+        for b in [SSD1306_DEV, PB1, PB1_TWO_WHEELS, FRANKENPLISP] {
             assert_eq!(b.power, None);
         }
         assert!(CALC_RP2350B.power.is_some());
+        for b in [SSD1306_DEV, PB1, PB1_TWO_WHEELS, CALC_RP2350B] {
+            assert_eq!(b.key_c, None, "{b:?}");
+        }
     }
 
     /// I2S on PIO with side-set: LRCLK is the pin after BCLK (CONTRACTS §19.13).
     #[test]
     fn the_i2s_clocks_are_neighbours() {
-        for b in [SSD1306_DEV, PB1, PB1_TWO_WHEELS, CALC_RP2350B] {
+        for b in [SSD1306_DEV, PB1, PB1_TWO_WHEELS, CALC_RP2350B, FRANKENPLISP] {
             assert_eq!(b.sound.lrclk, b.sound.bclk + 1, "{b:?}");
         }
     }
@@ -437,16 +492,36 @@ mod tests {
     }
 
     #[test]
-    fn profile_format_is_six() {
-        assert_eq!(PROFILE_FORMAT, 6);
+    fn profile_format_is_seven() {
+        assert_eq!(PROFILE_FORMAT, 7);
     }
 
     /// SPI0: SCK on GPIO 4n+2 and TX on 4n+3 (the RP2350's function table), as the perfboard's display.
     #[test]
     fn the_sharp_panel_is_on_spi0() {
-        let DisplayPins::Sharp(p) = CALC_RP2350B.display else { panic!() };
-        assert_eq!((p.sclk % 4, p.si % 4), (2, 3));
-        assert_eq!((p.sclk, p.si), (22, 23));
+        for b in [CALC_RP2350B, FRANKENPLISP] {
+            let DisplayPins::Sharp(p) = b.display else { panic!() };
+            assert_eq!((p.sclk % 4, p.si % 4), (2, 3));
+            assert_eq!((p.sclk, p.si), (22, 23));
+        }
+    }
+
+    #[test]
+    fn frankenplisp_profile_matches_wiring() {
+        let b = FRANKENPLISP;
+        assert_eq!((b.uart_tx, b.uart_rx), (28, 29));
+        let DisplayPins::Sharp(p) = b.display else { panic!() };
+        assert_eq!((p.sclk, p.si, p.scs), (22, 23, 21));
+        assert_eq!(p.control, SharpControl::Disp(9));
+        assert_eq!(b.keys, Keys::Matrix { rows: [0, 1, 2, 3, 4], cols: [5, 6, 7, 8, 10, 15] });
+        assert_eq!(b.key_c, Some(16));
+        assert_eq!(b.left, None);
+        assert_eq!((b.right.a, b.right.b, b.right.sw), (17, 18, 19));
+        assert!(b.right.buttons);
+        assert_eq!(b.right.swap, None);
+        let s = b.sound;
+        assert_eq!((s.amp_sd, s.din, s.bclk, s.lrclk), (11, 12, 13, 14));
+        assert_eq!((b.power, b.clock, b.pads, b.usb), (None, None, None, None));
     }
 
     #[test]

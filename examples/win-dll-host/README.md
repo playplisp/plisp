@@ -31,7 +31,7 @@ XWIN_ACCEPT_LICENSE=1 cargo xwin build --release --target x86_64-pc-windows-msvc
 
 The DLL is `target/x86_64-pc-windows-msvc/release/plisp_mod_dll.dll` (about 3 MB). `.cargo/config.toml` links the C runtime
 statically, so it needs no `VCRUNTIME140.dll`. On Windows with Visual Studio, plain `cargo build --release` should work (not tested).
-`./run.sh` builds the GNU target and runs `host/loader.c` under wine (needs `gcc-mingw-w64-x86-64` and `wine64`).
+`bash run.sh` builds the GNU target and runs `host/loader.c` under wine (needs `gcc-mingw-w64-x86-64` and `wine64`).
 `cargo test` on Linux runs `tests/native.rs`, the same exports without wine.
 
 ## Use it in your own plugin

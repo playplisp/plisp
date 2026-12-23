@@ -4,10 +4,11 @@
 //! * State: `calc_fw_rp2350::lstore`, littlefs2 over the last 1 MB of flash (reserved in
 //!   memory.x). embassy-rp's blocking flash driver erases and programs from RAM inside a critical
 //!   section, so interrupts (the 1 ms encoder/C sampler) pause for the ~50 ms one 4 KB erase takes.
-//!   `RpStore` feeds the watchdog at each flash call.
+//!   `RpStore` calls `alive` at each flash call.
 //! * Watchdog: started in `main`, fed by the main loop every pass and by `cancel_requested`
 //!   (long evaluations poll it), so a long but live evaluation does not reset the chip while a
 //!   hung one does.
+//! * `alive`: the watchdog feed, plus, on `board-frankenplisp`, the Sharp panel's VCOM keep-alive.
 //! * C cancel: see `CScan`.
 use alloc::rc::Rc;
 use alloc::string::String;
@@ -64,6 +65,14 @@ pub fn feed_watchdog() {
     wd.feed(WATCHDOG_TIMEOUT);
 }
 
+/// "The main loop is alive": feed the watchdog and, on `board-frankenplisp`, keep the panel's VCOM
+/// moving (`crate::franken_keepalive`; WS-FW-24). Call it from thread mode only.
+pub fn alive() {
+    feed_watchdog();
+    #[cfg(feature = "board-frankenplisp")]
+    crate::franken_keepalive();
+}
+
 /// Saves that failed (flash error or a snapshot over `MAX_PAYLOAD`). The main loop prints
 /// `!! save failed` over UART whenever this grows.
 pub static SAVE_ERRORS: AtomicU32 = AtomicU32::new(0);
@@ -89,14 +98,14 @@ impl Storage for RpStore {
     type LOOKAHEAD_SIZE = U4;
 
     fn read(&mut self, off: usize, buf: &mut [u8]) -> LfsResult<usize> {
-        feed_watchdog();
+        alive();
         self.0
             .blocking_read(REGION_OFFSET + off as u32, buf)
             .map_err(|_| LfsError::IO)?;
         Ok(buf.len())
     }
     fn write(&mut self, off: usize, data: &[u8]) -> LfsResult<usize> {
-        feed_watchdog();
+        alive();
         self.0
             .blocking_write(REGION_OFFSET + off as u32, data)
             .map_err(|_| LfsError::IO)?;
@@ -104,12 +113,13 @@ impl Storage for RpStore {
     }
     /// littlefs erases one 4 KB block per call (~50 ms with interrupts off).
     fn erase(&mut self, off: usize, len: usize) -> LfsResult<usize> {
-        feed_watchdog();
+        // Before and after: the panel must be polled between two erases (`frankenplisp`).
+        alive();
         let from = REGION_OFFSET + off as u32;
         self.0
             .blocking_erase(from, from + len as u32)
             .map_err(|_| LfsError::IO)?;
-        feed_watchdog();
+        alive();
         Ok(len)
     }
 }
@@ -154,6 +164,7 @@ impl FlashServices {
 
     /// Give the pads to apps: `io` then drives them.
     #[cfg(feature = "rp235xb")]
+    #[cfg_attr(feature = "board-frankenplisp", allow(dead_code))]
     pub fn with_pads(mut self, pads: calc_fw_rp2350::io_hw::Pads) -> Self {
         self.pads = Some(pads);
         self
@@ -174,9 +185,9 @@ impl FlashServices {
         let since = *self.prefs_since.get_or_insert(now_ms);
         if off || now_ms.saturating_sub(since) >= SAVE_IDLE_MS {
             self.prefs_since = None;
-            feed_watchdog();
+            alive();
             Self::count(self.store.flush_prefs());
-            feed_watchdog();
+            alive();
         }
     }
 
@@ -195,9 +206,9 @@ impl Services for FlashServices {
     }
 
     fn save_state(&mut self, bytes: &[u8]) {
-        feed_watchdog();
+        alive();
         Self::count(self.store.save_state(bytes));
-        feed_watchdog();
+        alive();
     }
 
     fn now_ms(&mut self) -> u64 {
@@ -206,7 +217,7 @@ impl Services for FlashServices {
 
     fn cancel_requested(&mut self) -> bool {
         // Long evaluations poll this, which proves the main loop is alive.
-        feed_watchdog();
+        alive();
         let c = CANCEL.load(Ordering::Acquire);
         if c {
             C_CANCELLED.store(true, Ordering::Release);
@@ -258,9 +269,9 @@ impl Services for FlashServices {
         app: &str,
         writes: &mut dyn Iterator<Item = Result<StoreWrite, SaveError>>,
     ) -> Result<(), SaveError> {
-        feed_watchdog();
+        alive();
         let r = self.store.app_commit(app, writes);
-        feed_watchdog();
+        alive();
         r
     }
 
@@ -413,7 +424,10 @@ pub fn clear_watchdog_boots() {
 /// configured); pulls and functions are not changed. The output level is left HIGH; the main
 /// loop's `RowPin` always writes the level before it enables the output, so that does not matter.
 /// It reads the physical key, so C and SHIFT then C both cancel.
-#[cfg_attr(feature = "board-pb1-two-wheels", allow(dead_code))]
+#[cfg_attr(
+    any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp"),
+    allow(dead_code)
+)]
 pub struct CScan {
     row: SioRow<RawSio>,
     col_bit: u32,
@@ -422,13 +436,19 @@ pub struct CScan {
 }
 
 /// Consecutive low samples (ms) that make a cancel; one sample is a bounce.
-#[cfg_attr(feature = "board-pb1-two-wheels", allow(dead_code))]
+#[cfg_attr(
+    any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp"),
+    allow(dead_code)
+)]
 const C_DEBOUNCE: u8 = 3;
 /// CPU cycles to let the column settle after the row goes low: 10 us at `rowpin::SYS_CLK_HZ`.
 const SETTLE_CYCLES: u32 = (10 * calc_fw_rp2350::rowpin::SYS_CLK_HZ as u64 / 1_000_000) as u32;
 const _: () = assert!(SETTLE_CYCLES == 1500);
 
-#[cfg_attr(feature = "board-pb1-two-wheels", allow(dead_code))]
+#[cfg_attr(
+    any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp"),
+    allow(dead_code)
+)]
 impl CScan {
     /// Finds the C key in `KEYMAP`, so a keymap change needs no edit here.
     pub fn new() -> Self {

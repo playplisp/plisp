@@ -60,6 +60,9 @@ board-pb1 = []
 # The perfboard handheld with two wheels (ASK-0090): the keys on a TCA8418, pins from
 # `calc_board::PB1_TWO_WHEELS`.
 board-pb1-two-wheels = ["board-pb1"]
+# WS-FW-24: the FRANKENPLISP board (RP2350B): the Sharp LS027B7DH01A on SPI0, UART0 on GP28/GP29, no
+# keys wired yet. Build it with `--no-default-features --features board-frankenplisp`.
+board-frankenplisp = ["rp235xb"]
 # WS-FW-2: the display test build for the perfboard (PANEL-TEST.md). Test image and contrast cycle
 # only; never touches the flash store.
 panel-test = ["board-pb1"]

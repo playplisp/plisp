@@ -7,6 +7,11 @@
 compile_error!("one chip package only: add --no-default-features to build with rp235xb");
 #[cfg(all(target_os = "none", not(any(feature = "rp235xa", feature = "rp235xb"))))]
 compile_error!("no chip package: enable the feature rp235xa or rp235xb");
+#[cfg(all(target_os = "none", feature = "board-pb1", feature = "board-frankenplisp"))]
+compile_error!("one board only: board-pb1 and board-frankenplisp exclude each other");
+// True sleep drives GP6 to GP10, and GP9 is the FRANKENPLISP panel's DISP.
+#[cfg(all(feature = "true-sleep", feature = "board-frankenplisp"))]
+compile_error!("true-sleep does not work with board-frankenplisp (it drives GP9, the panel's DISP)");
 
 /// Sound: PIO I2S and the engine on core 1 (CONTRACTS §19.13, SND1-T12). Builds on the host too;
 /// the PIO and DMA parts inside it are `#[cfg(target_os = "none")]`.
@@ -15,6 +20,9 @@ pub mod audio;
 pub use calc_board as board;
 pub mod cancel;
 pub mod framebuf;
+/// The FRANKENPLISP board's screen: the shell on the Sharp panel (feature `board-frankenplisp`).
+/// Built without the feature too, so the host tests always run it.
+pub mod frankenplisp;
 #[cfg(test)]
 mod fuzz;
 pub mod gestures;
