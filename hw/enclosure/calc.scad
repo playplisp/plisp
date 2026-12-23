@@ -89,6 +89,7 @@ panel_y0 = row0_y + row0_h / 2 + flange + 0.1;   // the module's lower edge: as 
 win_y = panel_y0 + panel_h / 2 + win_dy;
 panel_cx = board_w / 2 - win_dx; panel_cy = win_y - win_dy;   // the module's centre
 // The black frame is the same width all round the image (the maintainer, 2026-11-27: "It looks thick and lopsided").
+// NOT FINAL (PLI-361): win_w/win_h (panel.scad) are now the whole 200 x 120 active area, 5.9 mm taller than the shell printed so far. Inset, glass lip and key-row clearance are open: do not print or quote a mould from this until PLI-361 closes.
 bezel_b = 2.0; bezel_w = win_w + 2 * bezel_b; bezel_h = win_h + 2 * bezel_b; bezel_r = 10 * U; bezel_t = 0.2;   // a black label on the face: a recess for an inlay would print in the air (2026-11-25)
 panel_gap = 1.3;   // ASSUMED: module back above the board, on a frame or foam tape: room for a flat-cable connector 1.2 high on the board's front, under the module (its cable leaves at the lower edge and folds back under it)
 // How much thicker the front is than revision 1's (13.2 mm in all). The TFT was 4.55 thick and needed 1.7 (CADR-0193);

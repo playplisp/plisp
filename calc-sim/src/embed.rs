@@ -3833,8 +3833,9 @@ mod tests {
     fn picture(app: &mut CalcSimApp) -> String {
         app.redraw();
         let mut s = String::new();
-        for y in 0..64 {
-            for x in 0..128 {
+        let (w, h) = app.framebuffer().size_px();
+        for y in 0..h {
+            for x in 0..w {
                 s.push(if app.shown_darkness(x, y) > 0.5 { 'X' } else { '.' });
             }
             s.push('\n');
@@ -5447,8 +5448,8 @@ mod tests {
         assert!(frames(&mut app).is_empty(), "nobody asked");
         config(&mut app, true);
         let first = frames(&mut app);
-        assert_eq!((first.len(), first[0].0, first[0].1), (1, 128, 64));
-        assert_eq!(first[0].2.len(), 1368, "1024 bytes in base64");
+        assert_eq!((first.len(), first[0].0, first[0].1), (1, 200, 120));
+        assert_eq!(first[0].2.len(), 4000, "3000 bytes in base64");
         assert!(frames(&mut app).is_empty(), "no change");
         app.inject_str("3", 0.0);
         let next = frames(&mut app);
@@ -6315,10 +6316,5 @@ mod tests {
         assert_eq!(app.framebuffer().size_px(), crate::panel::FRAME);
         assert_eq!(crate::builtin_apps::screen(), crate::builtin_apps::SCREEN);
 
-        // Off (the default until SCR1-T9): the frame, and the same app fills it from (0, 0).
-        let (mut app, mut t) = attached_app();
-        assert_eq!(app.framebuffer().size_px(), crate::panel::FRAME);
-        install(&mut app, &mut t, "boxed", "", corner);
-        assert!(app.framebuffer().lit(0, 0));
     }
 }

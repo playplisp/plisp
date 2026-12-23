@@ -13,7 +13,8 @@ use crate::panel::PanelProfile;
 pub struct FrameBuffer {
     w: u32,
     h: u32,
-    px: Vec<bool>,
+    /// One bit a pixel, row-major (the sim's host buffer is counted by the 256 KB meter: 3 KB, not 24 KB, at 200 x 120).
+    px: Vec<u8>,
 }
 
 impl FrameBuffer {
@@ -21,7 +22,7 @@ impl FrameBuffer {
         Self {
             w,
             h,
-            px: vec![false; (w * h) as usize],
+            px: vec![0; (w * h).div_ceil(8) as usize],
         }
     }
 
@@ -30,11 +31,15 @@ impl FrameBuffer {
     }
 
     pub fn lit(&self, x: u32, y: u32) -> bool {
-        x < self.w && y < self.h && self.px[(y * self.w + x) as usize]
+        if x >= self.w || y >= self.h {
+            return false;
+        }
+        let i = (y * self.w + x) as usize;
+        self.px[i / 8] >> (i % 8) & 1 == 1
     }
 
     pub fn lit_count(&self) -> usize {
-        self.px.iter().filter(|p| **p).count()
+        self.px.iter().map(|b| b.count_ones() as usize).sum()
     }
 }
 
@@ -68,7 +73,12 @@ impl DrawTarget for FrameBuffer {
     {
         for Pixel(p, c) in pixels {
             if p.x >= 0 && p.y >= 0 && (p.x as u32) < self.w && (p.y as u32) < self.h {
-                self.px[(p.y as u32 * self.w + p.x as u32) as usize] = c == BinaryColor::On;
+                let i = (p.y as u32 * self.w + p.x as u32) as usize;
+                if c == BinaryColor::On {
+                    self.px[i / 8] |= 1 << (i % 8);
+                } else {
+                    self.px[i / 8] &= !(1 << (i % 8));
+                }
             }
         }
         Ok(())

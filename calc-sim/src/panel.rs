@@ -386,10 +386,12 @@ mod tests {
     }
 
     #[test]
-    fn every_calc_panel_is_128_by_64() {
+    fn every_panel_draws_its_own_logical_screen() {
+        // SCR1-T9: the frame the sim draws is the panel's logical screen, from panel.json, on every panel.
         for p in PANELS {
-            assert_eq!(p.res, (128, 64), "{}", p.id);
+            assert_eq!(p.res, p.logical, "{}", p.id);
         }
+        assert_eq!(LS027B7DH01A.res, (200, 120), "the calc: 200 x 120 at 2x (CADR-0197)");
     }
 
     #[test]

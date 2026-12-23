@@ -4202,8 +4202,6 @@ mod tests {
             ((r.width() / r.height()) - lw as f32 / lh as f32).abs() < 0.02,
             "{r:?}"
         );
-        // Taller than the shell's 2:1 window, which the frame keeps.
-        assert!(r.height() > face::window(body).height(), "{r:?}");
     }
 
     /// the maintainer, 2026-11-22: the dots were "weird shapes and sizes". Every lit dot is a square of
@@ -4284,7 +4282,7 @@ mod tests {
     #[test]
     fn the_framebuffer_takes_the_panel_resolution() {
         let mut app = CalcSimApp::new();
-        assert_eq!(app.framebuffer().size_px(), (128, 64), "CADR-0046: 128x64");
+        assert_eq!(app.framebuffer().size_px(), (200, 120), "CADR-0197: the Sharp at 200x120");
         assert_eq!(app.framebuffer().size_px(), app.panel().res);
         for p in crate::panel::PANELS {
             app.set_panel(p);
@@ -4307,6 +4305,7 @@ mod tests {
                 .any(|(x, y)| app.framebuffer().lit(x, y))
         };
         let mut app = CalcSimApp::new();
+        app.set_panel(crate::panel::NHD_C12864FA); // the Newhaven first: the calc's own Sharp is 200 x 120
         // The same path as `tests/budget.rs`: inject the form, then `=` through the matrix.
         let forms = [
             (1.0, "(+ 1 1)"),
@@ -4373,8 +4372,8 @@ mod tests {
         app.set_panel(crate::panel::NHD_C12864FA);
         frame(&mut app, 0.0, "");
         frame(&mut app, 0.05, "8");
-        let (w, h) = app.framebuffer().size_px();
         let dark = |app: &CalcSimApp| {
+            let (w, h) = app.framebuffer().size_px();
             (0..h)
                 .flat_map(|y| (0..w).map(move |x| (x, y)))
                 .find(|&(x, y)| app.framebuffer().lit(x, y))
@@ -4396,6 +4395,7 @@ mod tests {
         );
         frame(&mut app, 0.20, "");
         assert!(app.fading, "the 9 is still fading in");
+        let (w, h) = app.framebuffer().size_px();
         let newest = (0..h)
             .flat_map(|y| (0..w).map(move |x| (x, y)))
             .filter(|&(x, y)| app.framebuffer().lit(x, y) && !before.lit(x, y))

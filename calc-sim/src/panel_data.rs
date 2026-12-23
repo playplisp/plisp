@@ -7,7 +7,7 @@ pub const LOGICAL: (u32, u32) = (200, 120);
 pub const LOGICAL_MIN: (u32, u32) = (160, 120);
 pub const CALC: &str = "ls027b7dh01a";
 /// The frame the code draws until SCR1-T9 (panel.json `frame`), else the calc's logical screen.
-pub const FRAME: (u32, u32) = (128, 64);
+pub const FRAME: (u32, u32) = (200, 120);
 
 /// Sharp LS027B7DH01A 2.7" memory LCD.
 pub mod ls027b7dh01a {
@@ -20,8 +20,8 @@ pub mod ls027b7dh01a {
     pub const SCALES: &[(f32, bool)] = &[(2.0, false)];
     pub const EMISSIVE: bool = false;
     pub const OUTLINE_UM: (u32, u32, u32) = (62800, 42820, 1640);
-    pub const WINDOW_UM: (u32, u32) = (58800, 29400);
-    pub const WINDOW_POS_UM: (u32, u32) = (2000, 4940);
+    pub const WINDOW_UM: (u32, u32) = (58800, 35280);
+    pub const WINDOW_POS_UM: (u32, u32) = (2000, 2000);
     pub const ACTIVE_UM: (u32, u32) = (58800, 35280);
     pub const ACTIVE_POS_UM: (u32, u32) = (2000, 2000);
     pub const PITCH_UM: (u32, u32) = (147, 147);

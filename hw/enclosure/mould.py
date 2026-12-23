@@ -60,7 +60,7 @@ def params():
     return dict(zip(["wall", "plate", "floor_t", "ins_boss", "ins_hole", "rib_t", "key_wall", "key_hollow_h", "screws"], vals))
 
 
-CHUNK = 4000   # rays at a time: all at once took over 13 GB on the back shell (a CI runner killed it)
+CHUNK = 500   # rays at a time: all at once took over 13 GB on the back shell; 4000 still peaked at 5.2 GB, which Fedora's oomd killed (12-23); 500 peaks at 1.9 GB, same output, same time
 
 
 def first_hit(mesh, origins, dirs, faces=False):
