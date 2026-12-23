@@ -41,6 +41,9 @@ fn the_hook_gets_what_is_printed_in_order() {
 
 #[test]
 fn guards_and_cancel_cannot_be_caught() {
+    // Another test runs every function on the VM for a while; in a debug build this recursion then
+    // overflows a test thread's stack.
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let env = Env::with_prelude();
     run(&env, "(def a (atom 0))");
     let wrap = |body: &str| {
@@ -155,6 +158,7 @@ fn a_long_chain_of_causes_drops_flat() {
 
 #[test]
 fn deep_try_is_a_stack_error_not_a_crash() {
+    let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner()); // as in `guards_and_cancel_cannot_be_caught`
     let env = Env::with_prelude();
     run(&env, "(defn t [n] (try (inc (t (inc n))) (catch Exception e (finally n)) (finally 1)))");
     assert!(run(&env, "(t 0)").starts_with("!! "));

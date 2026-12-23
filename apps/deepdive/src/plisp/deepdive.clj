@@ -256,27 +256,37 @@
 
 (def shade-steps 48)            ; the shade table: 48 quarter cells, 12 cells deep
 
+(def lamps
+  "The sub's own lamp in the shade table, for each light-of from 5 to 9: made once, not each frame."
+  (mapv (fn [near] (mapv (fn [i] (- near (quot (* 5 i) 4))) (range shade-steps))) (range 5 10)))
+
+(def unpinged
+  "The shade tables with no sonar ring: the lamps, never below 0."
+  (mapv (fn [lamp] (mapv (fn [l] (max 0 l)) lamp)) lamps))
+
 (defn- shade
   "The light at each quarter cell of distance, for g/raycast's :shade: the sub's own lamp,
   dimmer far away and deeper down, and the sonar ring. The ring's front is a band of full light
   for the first half of its life, then fading; behind the front the water glows for a few cells,
   a glow that shortens as the ring fades."
   [m]
-  (let [near (light-of m)
-        p (:ping m)
-        r (if p (* p ping-speed) -1000)
-        peak (if p (min 16 (quot (* 32 (- ping-life p)) ping-life)) 0)
-        tail (if p (+ 2 (quot p 6)) 0)]
-    (loop [i 0 out []]
-      (if (= i shade-steps)
-        out
-        (let [d (* i 64)
-              lamp (- near (quot (* 5 d) 256))
-              ring (cond
-                     (< (abs (- d r)) 120) peak
-                     (< d r) (- peak (quot (* (- r d) tail) 256))
-                     :else 0)]
-          (recur (inc i) (conj out (max lamp ring))))))))
+  (let [k (- (light-of m) 5)
+        p (:ping m)]
+    (if (nil? p)
+      (get unpinged k)
+      (let [lamp (get lamps k)
+            r (* p ping-speed)
+            peak (min 16 (quot (* 32 (- ping-life p)) ping-life))
+            tail (+ 2 (quot p 6))]
+        (loop [i 0 out []]
+          (if (= i shade-steps)
+            out
+            (let [d (* i 64)
+                  ring (cond
+                         (< (abs (- d r)) 120) peak
+                         (< d r) (- peak (quot (* (- r d) tail) 256))
+                         :else 0)]
+              (recur (inc i) (conj out (max (get lamp i) ring))))))))))
 
 (defn- hud
   "The strip at the top: the air bar, the dive and the treasure at the right edge (plisp.view)."

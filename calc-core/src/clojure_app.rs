@@ -180,6 +180,10 @@ pub struct ClojureApp {
     from_host: VecDeque<Value>,
     /// It failed: tell the host to release its ports and tools at the next call that can.
     release_due: bool,
+    /// `tick` is running: `:view` waits for its end, so several events cost one drawing.
+    view_waits: bool,
+    /// The model changed since the last `:view`.
+    view_due: bool,
     /// `(:eval cx)`: `:vars` as they are now. `Nil` until the shell says.
     vars: Value,
 }
@@ -380,6 +384,8 @@ impl ClojureApp {
             tool_jobs: Vec::new(),
             from_host: VecDeque::new(),
             release_due: false,
+            view_waits: false,
+            view_due: false,
             vars: Value::Nil,
         }
     }
@@ -984,8 +990,63 @@ impl ClojureApp {
         }
     }
 
+    fn tick_events(&mut self, svc: &mut dyn Services) {
+        let Some(st) = self.st.as_mut() else {
+            return;
+        };
+        // The app waits while its instructions show (CADR-0091).
+        if st.help.open {
+            return;
+        }
+        if self.saves.has_refused()
+            && let Some(e) = self.saves.take_refused()
+        {
+            self.deliver(e, svc);
+        }
+        // The results of `:init`'s effects, and what came over the link.
+        self.deliver_io(svc);
+        let Some(st) = self.st.as_mut() else {
+            return;
+        };
+        let now = svc.now_ms();
+        if st.timer_at.is_some_and(|t| t <= now) {
+            st.timer_fired = st.timer_at.take();
+            self.send(event("timer", None), svc);
+        }
+        let Some(st) = self.st.as_mut() else {
+            return;
+        };
+        if let (Some(at), f) = (st.next_frame_at, st.frames)
+            && f > 0
+            && at <= now
+        {
+            // At most one `[:frame]` per tick; the frame clock skips missed periods.
+            let period = 1000 / f as u64;
+            let mut next = at + period;
+            if next <= now {
+                next = now + period;
+            }
+            st.next_frame_at = Some(next);
+            self.send(event("frame", None), svc);
+        }
+        self.play_demo(svc);
+    }
+
     /// `:view` and `:subs` after the model changed.
     fn refresh(&mut self, now: u64) {
+        if self.view_waits {
+            self.view_due = true;
+        } else {
+            self.draw_view();
+        }
+        if self.error.is_none() {
+            self.read_subs(now);
+        }
+    }
+
+    /// `:view` of the model as it is now.
+    fn draw_view(&mut self) {
+        self.view_due = false;
         let screen = self.screen_map();
         let boxed = self.box_at();
         let Some(st) = self.st.as_mut() else {
@@ -1021,6 +1082,14 @@ impl ClojureApp {
             Ok(v) => v,
             Err(e) => return self.fail(&e),
         };
+        st.view = view;
+    }
+
+    /// `:subs` of the model as it is now.
+    fn read_subs(&mut self, now: u64) {
+        let Some(st) = self.st.as_mut() else {
+            return;
+        };
         let (frames, timer) = match st.subs.clone() {
             None => (0, None),
             Some(f) => match call(&self.src, &st.env, &st.budget, &f, vec![st.model.clone()]) {
@@ -1042,7 +1111,6 @@ impl ClojureApp {
         let Some(st) = self.st.as_mut() else {
             return;
         };
-        st.view = view;
         st.timer_at = timer.filter(|t| Some(*t) != st.timer_fired);
         if frames == 0 {
             st.next_frame_at = None;
@@ -1907,46 +1975,18 @@ impl App for ClojureApp {
         };
         self.send(e, svc);
     }
+    /// Delivers what is due. However many events that is, `:view` runs once, at the end.
     fn tick(&mut self, svc: &mut dyn Services) {
-        let Some(st) = self.st.as_mut() else {
-            return;
-        };
-        // The app waits while its instructions show (CADR-0091).
-        if st.help.open {
-            return;
-        }
-        if self.saves.has_refused()
-            && let Some(e) = self.saves.take_refused()
-        {
-            self.deliver(e, svc);
-        }
-        // The results of `:init`'s effects, and what came over the link.
-        self.deliver_io(svc);
-        let Some(st) = self.st.as_mut() else {
-            return;
-        };
-        let now = svc.now_ms();
-        if st.timer_at.is_some_and(|t| t <= now) {
-            st.timer_fired = st.timer_at.take();
-            self.send(event("timer", None), svc);
-        }
-        let Some(st) = self.st.as_mut() else {
-            return;
-        };
-        if let (Some(at), f) = (st.next_frame_at, st.frames)
-            && f > 0
-            && at <= now
-        {
-            // At most one `[:frame]` per tick; the frame clock skips missed periods.
-            let period = 1000 / f as u64;
-            let mut next = at + period;
-            if next <= now {
-                next = now + period;
+        self.view_waits = true;
+        self.tick_events(svc);
+        self.view_waits = false;
+        if self.view_due && self.error.is_none() {
+            self.draw_view();
+            if self.error.is_some() {
+                self.saves.retry(self.src.id.as_str(), svc);
+                self.saves.end();
             }
-            st.next_frame_at = Some(next);
-            self.send(event("frame", None), svc);
         }
-        self.play_demo(svc);
     }
     fn set_link(&mut self, link: Option<crate::link::Link>) {
         if let Some(old) = self.link.take() {

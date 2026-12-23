@@ -26,6 +26,17 @@ pub mod frankenplisp;
 #[cfg(test)]
 mod fuzz;
 pub mod gestures;
+/// The frankenp'lisp's hand-wired keys (feature `board-frankenplisp`; the host tests always run it).
+pub mod deck;
+/// Who has the screen of the demo image: the demo, the key test or the person at the keys (feature `demo-reel`).
+#[cfg(feature = "demo-reel")]
+pub mod front;
+/// The demo reel (feature `demo-reel`): random apps play themselves.
+#[cfg(feature = "demo-reel")]
+pub mod reel;
+/// The key test picture of the demo image (feature `demo-reel`).
+#[cfg(feature = "demo-reel")]
+pub mod keytest;
 /// The owner pads: operations and argument checks (CADR-0137).
 pub mod io;
 /// The owner pads on the RP2350B.

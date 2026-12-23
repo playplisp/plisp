@@ -36,10 +36,9 @@
 //!   (PANEL-TEST.md). It never touches the flash store, the keys or the wheel.
 //! * `board-frankenplisp` (WS-FW-24, `calc_fw_rp2350::frankenplisp`): the RP2350B board with the Sharp
 //!   LS027B7DH01A on SPI0 (SCK GP22, SI GP23, SCS GP21, DISP GP9) and UART0 on GP28/GP29. The shell
-//!   is drawn at 200x120 and doubled. No keys, wheel, I2C or pads are started (unwired keys read as
-//!   no keys; `uart-keys` still types). The amp's shutdown (GP11) is held low. `fwsvc::alive` keeps
-//!   the panel's VCOM moving. TEMPORARY until run 2 (USB key input): auto-off does not blank the
-//!   panel (`render_sharp`). The screen has not been seen working on hardware.
+//!   is drawn at 200x120 and doubled. The hand-wired keys and the three-button wheel are read in `keys`;
+//!   a key that is not wired reads as not pressed. No I2C or pads are started. The amp's shutdown (GP11)
+//!   is held low (not in the demo image, which has sound). `fwsvc::alive` keeps the panel's VCOM moving.
 #![no_std]
 #![no_main]
 // The panel test has its own `main`; the calculator's tasks and helpers are not used there.
@@ -55,7 +54,22 @@ compile_error!("`fw1-savestorm` does not support `board-frankenplisp`");
 
 extern crate alloc;
 
+#[cfg(all(feature = "demo-reel", not(feature = "board-frankenplisp")))]
+compile_error!("`demo-reel` is for `board-frankenplisp`");
+
 mod crash;
+#[cfg(feature = "board-frankenplisp")]
+mod keys;
+#[cfg(feature = "demo-reel")]
+mod panel_dma;
+#[cfg(feature = "profile")]
+mod profile;
+#[cfg(feature = "demo-reel")]
+mod sound;
+#[cfg(feature = "demo-reel")]
+mod usb;
+#[cfg(feature = "demo-reel")]
+mod xip;
 mod fwsvc;
 
 use alloc::format;
@@ -72,8 +86,10 @@ use calc_device::WheelRecognizer;
 #[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
 use calc_device::Keypad;
 use calc_fw_rp2350::tca8418::KeyEvent;
+#[cfg(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp"))]
+use calc_fw_rp2350::tca8418::KeyQueue;
 #[cfg(feature = "board-pb1-two-wheels")]
-use calc_fw_rp2350::tca8418::{KeyQueue, Tca8418};
+use calc_fw_rp2350::tca8418::Tca8418;
 use calc_fw_rp2350::sleep;
 #[cfg(not(any(feature = "board-pb1", feature = "board-frankenplisp")))]
 use calc_device::render_shell_status;
@@ -114,7 +130,11 @@ use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Ticker};
 use calc_core::mem::{HEAP_BUDGET, Metered};
+#[cfg(not(feature = "demo-reel"))]
 use embedded_alloc::LlffHeap as Heap;
+// Constant-time: `LlffHeap` walks a list of free blocks, which took a quarter of Deepdive's time.
+#[cfg(feature = "demo-reel")]
+use embedded_alloc::TlsfHeap as Heap;
 #[cfg(feature = "uart-keys")]
 use embedded_hal_nb::serial::Read as _;
 #[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
@@ -182,12 +202,15 @@ fn pb1_display(
 }
 
 /// The FRANKENPLISP screen: the Sharp panel on blocking SPI0, SCS and DISP as GPIO outputs.
-#[cfg(feature = "board-frankenplisp")]
+#[cfg(all(feature = "board-frankenplisp", not(feature = "demo-reel")))]
 type RpFrankenScreen = FrankenScreen<
     embassy_rp::spi::Spi<'static, embassy_rp::peripherals::SPI0, embassy_rp::spi::Blocking>,
     Output<'static>,
     Output<'static>,
 >;
+#[cfg(feature = "demo-reel")]
+type RpFrankenScreen =
+    FrankenScreen<panel_dma::PanelSpi, panel_dma::PanelScs, Output<'static>>;
 
 /// A static that only thread mode may touch. No critical section: a screen write takes up to
 /// 100 ms, and interrupts (the time driver `Delay` reads) must stay on through it.
@@ -221,44 +244,353 @@ fn install_sharp(screen: RpFrankenScreen) {
 /// `install_sharp`.
 #[cfg(feature = "board-frankenplisp")]
 pub(crate) fn franken_keepalive() {
+    #[cfg(feature = "demo-reel")]
+    {
+        let from = TICK_FROM.load(Ordering::Relaxed);
+        let ms = (Instant::now().as_millis() as u32).wrapping_sub(from);
+        assert!(from == 0 || ms < TICK_MAX_MS, "the reel is stuck");
+    }
     SHARP.with(|s| {
         if let Some(screen) = s {
             screen
-                .keep_alive(Instant::now().as_micros(), &mut embassy_time::Delay)
+                .keep_alive(Instant::now().as_micros(), &mut PanelDelay)
                 .ok();
             fwsvc::feed_watchdog();
         }
     });
 }
 
+/// The times of the app in play (`demo-reel`): sums and longest, microseconds.
+#[cfg(feature = "demo-reel")]
+#[derive(Clone, Copy, Default)]
+struct ReelStats {
+    from_ms: u64,
+    ticks: u32,
+    tick_us: u32,
+    tick_max: u32,
+    pictures: u32,
+    lines: u32,
+    /// Drawing the picture and doubling it for the panel; the picture may be one already shown.
+    draws: u32,
+    draw_us: u32,
+}
+
+#[cfg(feature = "demo-reel")]
+static REEL_STATS: Mutex<CriticalSectionRawMutex, core::cell::Cell<ReelStats>> =
+    Mutex::new(core::cell::Cell::new(ReelStats {
+        from_ms: 0,
+        ticks: 0,
+        tick_us: 0,
+        tick_max: 0,
+        pictures: 0,
+        lines: 0,
+        draws: 0,
+        draw_us: 0,
+    }));
+
+#[cfg(feature = "demo-reel")]
+fn reel_stats(f: impl FnOnce(&mut ReelStats)) {
+    REEL_STATS.lock(|c| {
+        let mut s = c.get();
+        f(&mut s);
+        c.set(s);
+    });
+}
+
+/// The settings the `b` command compares: fast flash reads, DMA to the screen.
+#[cfg(feature = "demo-reel")]
+const BENCH: [(bool, bool); 3] = [(false, false), (true, false), (true, true)];
+#[cfg(feature = "demo-reel")]
+const BENCH_APPS: [&str; 3] = ["plisp/flap", "plisp/snake", "plisp/paddle"];
+
+/// The times of the app that just ended, one line; then all start again.
+#[cfg(feature = "demo-reel")]
+fn reel_report(tx: &mut UartTx<'_, uart::Blocking>, id: &str) {
+    let s = REEL_STATS.lock(|c| c.get());
+    let ms = (Instant::now().as_millis() - s.from_ms).max(1) as u32;
+    let [send, wait] =
+        [&panel_dma::SEND_US, &panel_dma::WAIT_US].map(|a| a.load(Ordering::Relaxed));
+    let (sounds, render) = sound::stats();
+    let fps10 = s.pictures * 10_000 / ms;
+    let (t, d) = (s.ticks.max(1), s.draws.max(1));
+    say(
+        tx,
+        &format!(
+            "STATS {id}: {}.{} pictures/s ({} in {ms} ms, {} lines each), app {} us (max {}), draw {} us, \
+             send {} us, wait {} us, heap peak {}, sounds {sounds}, longest render {render} us, fast flash {}, dma {}",
+            fps10 / 10,
+            fps10 % 10,
+            s.pictures,
+            s.lines / s.pictures.max(1),
+            s.tick_us / t,
+            s.tick_max,
+            s.draw_us / d,
+            send / d,
+            wait / d,
+            calc_core::mem::peak(),
+            xip::regs()[0] & 0xff == 2,
+            panel_dma::ON.load(Ordering::Relaxed),
+        ),
+    );
+    reel_restart();
+}
+
+#[cfg(feature = "demo-reel")]
+fn reel_restart() {
+    calc_core::mem::reset_peak();
+    reel_stats(|s| *s = ReelStats { from_ms: Instant::now().as_millis(), ..Default::default() });
+    panel_dma::SEND_US.store(0, Ordering::Relaxed);
+    panel_dma::WAIT_US.store(0, Ordering::Relaxed);
+}
+
+/// One frame of the demo reel, the host's commands, and the log lines of each app.
+#[cfg(feature = "demo-reel")]
+fn reel_tick(
+    reel: &mut calc_fw_rp2350::reel::Reel,
+    shell: &mut Shell,
+    svc: &mut Shared<FlashServices>,
+    tx: &mut UartTx<'_, uart::Blocking>,
+    command: Option<u8>,
+) {
+    use calc_fw_rp2350::reel::Event;
+    let was = shell.current_id();
+    let from = Instant::now();
+    #[cfg(feature = "profile")]
+    profile::mark(profile::Part::App);
+    TICK_FROM.store(from.as_millis() as u32, Ordering::Relaxed);
+    let event = match command {
+        Some(b'n') => Some(reel.skip()),
+        Some(b'b') => {
+            for _ in BENCH {
+                reel.queue(&BENCH_APPS);
+            }
+            BENCH_AT.store(0, Ordering::Relaxed);
+            Some(reel.skip())
+        }
+        // Each app twice: without the profiler, to see what it costs, then with it.
+        #[cfg(feature = "profile")]
+        Some(b'p') => {
+            reel.queue(&PROFILE_APPS);
+            reel.queue(&PROFILE_APPS);
+            PROFILE_AT.store(0, Ordering::Relaxed);
+            Some(reel.skip())
+        }
+        _ => reel.tick(shell, svc),
+    };
+    let us = from.elapsed().as_micros() as u32;
+    while let Some(sound) = shell.take_app_sound() {
+        sound::play(sound);
+    }
+    match event {
+        Some(Event::Next(id)) => {
+            #[cfg(feature = "profile")]
+            profile::stop(was.0);
+            reel_report(tx, was.0);
+            say(tx, &format!("NEXT {}", id.0));
+            fwsvc::STORE_US.store(0, Ordering::Relaxed);
+        }
+        Some(Event::Show(id)) => {
+            let store = fwsvc::STORE_US.load(Ordering::Relaxed);
+            say(tx, &format!("SHOW {} loaded in {us} us, {store} us of it in the store", id.0));
+        }
+        Some(Event::Play(id)) => {
+            // The `b` command: the settings of this app. The load before it had the ones before.
+            let at = BENCH_AT.load(Ordering::Relaxed);
+            if at != usize::MAX {
+                let last = (true, true);
+                let (fast, dma) = BENCH.get(at / BENCH_APPS.len()).copied().unwrap_or(last);
+                BENCH_AT.store(if at / BENCH_APPS.len() < BENCH.len() { at + 1 } else { usize::MAX }, Ordering::Relaxed);
+                panel_dma::ON.store(dma, Ordering::Relaxed);
+                if !xip::set(fast) {
+                    say(tx, "!! fast flash refused");
+                }
+            }
+            say(tx, &format!("PLAY {}", id.0));
+            #[cfg(feature = "profile")]
+            {
+                calc_core::prof::clear();
+                let at = PROFILE_AT.load(Ordering::Relaxed);
+                if at < 2 * PROFILE_APPS.len() {
+                    PROFILE_AT.store(at + 1, Ordering::Relaxed);
+                    if at >= PROFILE_APPS.len() {
+                        profile::start();
+                    }
+                }
+            }
+            reel_restart();
+        }
+        Some(Event::Skip(id)) => say(tx, &format!("!! SKIP {}", id.0)),
+        None => reel_stats(|s| {
+            s.ticks += 1;
+            s.tick_us += us;
+            s.tick_max = s.tick_max.max(us);
+            // What the allocator adds to the meter's count. It walks every block, so not often.
+            #[cfg(feature = "profile")]
+            if s.ticks % 64 == 32 {
+                let live = calc_core::mem::in_use();
+                // Not `used()`: it borrows the heap twice and panics (embedded-alloc 0.7).
+                say(tx, &format!("HEAP {live} counted, {} taken", HEAP_SIZE - HEAP.inner().free()));
+            }
+        }),
+    }
+}
+
+/// The preference that says that this deck passed the key test.
+#[cfg(feature = "demo-reel")]
+const PREF_DECK_OK: &str = "deck_ok";
+
+/// Once a frame: what the keys did, for the key test and the log, and whose turn it is.
+#[cfg(feature = "demo-reel")]
+fn front_tick(
+    front: &mut calc_fw_rp2350::front::Front,
+    reel: &mut calc_fw_rp2350::reel::Reel,
+    shell: &Shell,
+    svc: &mut Shared<FlashServices>,
+    tx: &mut UartTx<'_, uart::Blocking>,
+) {
+    use calc_fw_rp2350::deck::{CONTACTS, touching};
+    use calc_fw_rp2350::front::Mode;
+    use calc_fw_rp2350::keytest::describe;
+    let now_ms = Instant::now().as_millis();
+    let was = front.mode;
+    let (now, closed) = keys::test::take();
+    let new = front.contacts(now_ms, now, closed);
+    // A game played by hand needs its time, so nothing is written then.
+    if front.mode != Mode::Hand {
+        for contact in (0..CONTACTS).filter(|n| new >> n & 1 != 0) {
+            let mut line = String::from("KEY ");
+            describe(contact, &mut line).ok();
+            say(tx, &line);
+        }
+    }
+    if let Some((idle, low)) = keys::test::wires() {
+        let mut found = Vec::new();
+        touching(idle, &low, |t| found.push(t));
+        if front.wires(now_ms, found.into_iter()) {
+            for n in 0..front.test.problems() {
+                let mut line = String::from("WIRES ");
+                front.test.problem(n, &mut line).ok();
+                say(tx, &line);
+            }
+        }
+    }
+    if front.mode == Mode::Test && !front.tested && front.test.passed() {
+        front.tested = true;
+        let by_host = keys::test::BY_HOST.load(Ordering::Relaxed);
+        if !by_host {
+            svc.pref_set(PREF_DECK_OK, 1);
+        }
+        say(tx, if by_host { "KEYS all work, some of them pressed by the host" } else { "KEYS all work" });
+    }
+    if front.frame(now_ms, shell.is_off()) {
+        reel.skip();
+    }
+    if front.tested || front.mode == Mode::Hand {
+        reel.leave_calculator();
+    }
+    if front.mode != was {
+        say(tx, &format!("MODE {:?}, {} keys have worked", front.mode, front.test.count()));
+    }
+}
+
+/// Draws the key test.
+#[cfg(feature = "demo-reel")]
+fn render_test(test: &calc_fw_rp2350::keytest::KeyTest) {
+    SHARP.with(|s| {
+        if let Some(screen) = s {
+            let draw = |f: &mut _| {
+                test.draw(f).ok();
+            };
+            screen.render(draw, || Instant::now().as_micros(), &mut PanelDelay).ok();
+        }
+    });
+    fwsvc::feed_watchdog();
+}
+
+/// What the panel shows, for the host's `s` command.
+#[cfg(feature = "demo-reel")]
+fn log_screen() {
+    let mut hex = String::with_capacity(6_100);
+    SHARP.with(|s| {
+        if let Some(s) = s {
+            for p in 0..15 {
+                for b in s.shown().page(p) {
+                    hex.push(char::from_digit(u32::from(b >> 4), 16).unwrap());
+                    hex.push(char::from_digit(u32::from(b & 15), 16).unwrap());
+                }
+            }
+        }
+    });
+    usb::log(&format!("SCREEN {hex}"));
+}
+
+/// When the last tick of the reel started (ms), and how long one may take: a load that never ends
+/// feeds the watchdog, so `franken_keepalive` ends it with a panic, and the demo starts again.
+#[cfg(feature = "demo-reel")]
+pub(crate) static TICK_FROM: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+#[cfg(feature = "demo-reel")]
+const TICK_MAX_MS: u32 = 30_000;
+
+/// The apps of the `p` command, and how far it is.
+#[cfg(feature = "profile")]
+const PROFILE_APPS: [&str; 8] = [
+    "plisp/flap", "plisp/paddle", "plisp/slipstream", "plisp/deepdive", "plisp/flameball", "plisp/runner", "plisp/snake",
+    "plisp/steps",
+];
+#[cfg(feature = "profile")]
+static PROFILE_AT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// The next app of the `b` command, or `MAX`.
+#[cfg(feature = "demo-reel")]
+static BENCH_AT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(usize::MAX);
+
 /// Draws the shell on the Sharp panel; true when lines were sent.
 #[cfg(feature = "board-frankenplisp")]
 fn render_sharp(shell: &Shell) -> bool {
-    // TEMPORARY until run 2 (USB key input): no key is wired, so nothing could wake the device.
-    // When the shell goes off (auto-off), do not draw its blank view: the last picture stays lit,
-    // and `franken_keepalive` keeps VCOM moving. Remove this with the first real keys.
-    if shell.is_off() {
-        return false;
-    }
+    #[cfg(feature = "demo-reel")]
+    let from = (Instant::now(), not_drawing_us());
     let view = shell.view();
     let status = shell.status();
     let sent = SHARP.with(|s| {
-        s.as_mut().is_some_and(|screen| {
-            let now = Instant::now().as_micros();
+        s.as_mut().map_or(0, |screen| {
             screen
-                .render_shell(&view, &status, now, &mut embassy_time::Delay)
-                .is_ok_and(|lines| lines > 0)
+                .render_shell(&view, &status, || Instant::now().as_micros(), &mut PanelDelay)
+                .unwrap_or(0)
         })
     });
     fwsvc::feed_watchdog();
-    sent
+    #[cfg(feature = "demo-reel")]
+    reel_stats(|s| {
+        let us = from.0.elapsed().as_micros() as u32;
+        s.draws += 1;
+        s.draw_us += us.saturating_sub(not_drawing_us().wrapping_sub(from.1));
+        s.pictures += u32::from(sent > 0);
+        s.lines += sent as u32;
+    });
+    sent > 0
+}
+
+#[cfg(all(feature = "board-frankenplisp", not(feature = "demo-reel")))]
+use embassy_time::Delay as PanelDelay;
+#[cfg(feature = "demo-reel")]
+use panel_dma::CountedDelay as PanelDelay;
+
+/// The time spent sending to the panel and waiting for it, so far.
+#[cfg(feature = "demo-reel")]
+fn not_drawing_us() -> u32 {
+    panel_dma::SEND_US.load(Ordering::Relaxed).wrapping_add(panel_dma::WAIT_US.load(Ordering::Relaxed))
 }
 
 #[global_allocator]
 static HEAP: Metered<Heap> = Metered::new(Heap::empty());
 
 /// Physical heap = the meter's budget (docs/CONTRACTS.md §18.3).
+#[cfg(not(feature = "demo-reel"))]
 const HEAP_SIZE: usize = HEAP_BUDGET;
+/// `TlsfHeap` puts 8 bytes in front of each block and rounds it to 16, which the meter does not
+/// count: this much more, so that the meter still refuses first for blocks of 60 bytes or so.
+#[cfg(feature = "demo-reel")]
+const HEAP_SIZE: usize = HEAP_BUDGET + 40 * 1024;
 
 // The pin table (`calc_device::pins`) is the single source of truth. embassy-rp names pins by
 // type (`p.PIN_6`), so the literals below are what this file actually passes; the asserts make a
@@ -437,8 +769,8 @@ struct KeySource {
     pulse: bool,
 }
 
-/// Key events from the chip to the main loop. 32 is three full chip queues.
-#[cfg(feature = "board-pb1-two-wheels")]
+/// Key events from the chip (or the hand-wired deck, `keys`) to the main loop. 32 is three full chip queues.
+#[cfg(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp"))]
 static KEYS: Mutex<CriticalSectionRawMutex, RefCell<KeyQueue>> =
     Mutex::new(RefCell::new(KeyQueue::new()));
 
@@ -489,6 +821,8 @@ fn say(tx: &mut UartTx<'_, uart::Blocking>, line: &str) {
         tx.blocking_write(chunk).ok();
     }
     tx.blocking_write(b"\r\n").ok();
+    #[cfg(feature = "demo-reel")]
+    usb::log(line);
 }
 
 /// What the main loop hands the shell.
@@ -501,7 +835,10 @@ enum Ev {
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
     {
-        static mut HEAP_MEM: [MaybeUninit<u8>; HEAP_SIZE] = [MaybeUninit::uninit(); HEAP_SIZE];
+        // Aligned: `TlsfHeap::free` reads the blocks from the first byte on, and fails otherwise.
+        #[repr(C, align(32))]
+        struct Memory([MaybeUninit<u8>; HEAP_SIZE]);
+        static mut HEAP_MEM: Memory = Memory([MaybeUninit::uninit(); HEAP_SIZE]);
         // Through `inner()`, never through the meter (§18.3).
         unsafe { HEAP.inner().init(&raw mut HEAP_MEM as usize, HEAP_SIZE) }
     }
@@ -511,6 +848,32 @@ async fn main(_spawner: Spawner) {
     crash::arm();
 
     let p = embassy_rp::init(Default::default());
+
+    // The demo image: a crash or a hang restarts it, and after three such starts in a row the fourth
+    // starts USB and nothing else, so the 1200-baud touch can bring a new image. It does not go to
+    // the ROM loader itself: on the board (2026-12-23) that start was never seen on USB again.
+    #[cfg(feature = "demo-reel")]
+    {
+        let starts = crash::count_start();
+        usb::start(p.USB);
+        if starts >= 3 {
+            let (line, file) = crash::panic_at();
+            let (kind, file) = (crash::take(), String::from_utf8_lossy(&file));
+            loop {
+                usb::log(&format!("SAFE after {starts} crashes, the last {kind:?}, panic at {file}:{line}"));
+                embassy_time::Timer::after_secs(5).await;
+            }
+        }
+        // A flash that cannot be read stops everything, USB too: only the watchdog ends that, and
+        // the count above then keeps the image to USB. The 1 s watchdog replaces this one below.
+        // SAFETY: the second `Watchdog` below takes over; both run on this thread.
+        let mut wd = Watchdog::new(unsafe { embassy_rp::peripherals::WATCHDOG::steal() });
+        wd.start(Duration::from_secs(5));
+        fwsvc::fix_watchdog_reset_mask();
+        let slow = xip::regs();
+        let ok = xip::set(true);
+        usb::log(&format!("FLASH {slow:x?}, now {:x?}, fast {ok}", xip::regs()));
+    }
 
     // Boot-time check, before the pins are consumed: the peripheral each `p.PIN_n` below really
     // is GP`n`, so a changed literal below is caught as well as a changed table (the const
@@ -556,8 +919,8 @@ async fn main(_spawner: Spawner) {
         assert!(p.PIN_11.pin() == frankenplisp::AMP_SD);
     }
 
-    // The amp stays in shutdown: no sound in this build. A named binding, so the output lives as
-    // long as `main`. GP12 to GP14 (its I2S pins) are not touched.
+    // The amp starts in shutdown, and stays there without `demo-reel`: no sound in that build. A
+    // named binding, so the output lives as long as `main`; GP12 to GP14 are then not touched.
     #[cfg(feature = "board-frankenplisp")]
     let _amp_sd = Output::new(p.PIN_11, Level::Low);
 
@@ -587,7 +950,7 @@ async fn main(_spawner: Spawner) {
         panic!("clk_sys {clk} Hz, expected {}", calc_fw_rp2350::rowpin::SYS_CLK_HZ);
     }
 
-    // Keypad matrix. (FRANKENPLISP: none; no key is wired.)
+    // Keypad matrix. (FRANKENPLISP: `keys`, below.)
     #[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
     let (mut keypad, keys, left) = {
     // Pins per calc_device::pins (rows GP6-GP10, cols GP11-GP16, encoder A/B/SW GP17-GP19).
@@ -695,17 +1058,31 @@ async fn main(_spawner: Spawner) {
     // flash call. No data write follows the clear until `render_sharp` sends the first screen.
     #[cfg(feature = "board-frankenplisp")]
     {
+        #[cfg(not(feature = "demo-reel"))]
         use embassy_rp::spi;
-        let mut cfg = spi::Config::default();
-        cfg.frequency = frankenplisp::SPI_HZ;
-        cfg.polarity = spi::Polarity::IdleLow;
-        cfg.phase = spi::Phase::CaptureOnFirstTransition;
-        let bus = spi::Spi::new_blocking_txonly(p.SPI0, p.PIN_22, p.PIN_23, cfg);
+        // The demo image drives the panel at its limit: a full picture takes half the time.
+        const HZ: u32 = if cfg!(feature = "demo-reel") {
+            calc_fw_rp2350::ls027::SPI_MAX_HZ
+        } else {
+            frankenplisp::SPI_HZ
+        };
+        #[cfg(feature = "demo-reel")]
+        let bus = panel_dma::PanelSpi::new(p.PIO1, p.PIN_22, p.PIN_23, HZ);
+        #[cfg(not(feature = "demo-reel"))]
+        let bus = {
+            let mut cfg = spi::Config::default();
+            cfg.frequency = HZ;
+            cfg.polarity = spi::Polarity::IdleLow;
+            cfg.phase = spi::Phase::CaptureOnFirstTransition;
+            spi::Spi::new_blocking_txonly(p.SPI0, p.PIN_22, p.PIN_23, cfg)
+        };
         let scs = Output::new(p.PIN_21, Level::Low);
         let disp = Output::new(p.PIN_9, Level::Low);
-        let mut screen = FrankenScreen::new(bus, scs, disp, frankenplisp::SPI_HZ);
+        #[cfg(feature = "demo-reel")]
+        let scs = panel_dma::PanelScs(scs);
+        let mut screen = FrankenScreen::new(bus, scs, disp, HZ);
         fwsvc::feed_watchdog();
-        let on = screen.power_on(Instant::now().as_micros(), &mut embassy_time::Delay);
+        let on = screen.power_on(Instant::now().as_micros(), &mut PanelDelay);
         fwsvc::feed_watchdog();
         install_sharp(screen);
         if on.is_err() {
@@ -755,12 +1132,34 @@ async fn main(_spawner: Spawner) {
     ));
     let mut svc = Shared::new(services);
     let mut shell = clojure_shell(&svc);
+    #[cfg(feature = "demo-reel")]
+    let mut reel = {
+        sound::start(p.PIO0, p.DMA_CH0, p.PIN_12, p.PIN_13, p.PIN_14, _amp_sd);
+        let seed = u32::from_le_bytes(core::array::from_fn(|_| embassy_rp::clocks::RoscRng::next_u8()));
+        calc_fw_rp2350::reel::Reel::new(&mut shell, seed)
+    };
+    #[cfg(feature = "demo-reel")]
+    let mut front = {
+        let tested = svc.pref_get(PREF_DECK_OK) == Some(1);
+        say(&mut tx, if tested { "DECK passed the key test" } else { "DECK not tested yet" });
+        calc_fw_rp2350::front::Front::new(tested)
+    };
+    #[cfg(feature = "board-frankenplisp")]
+    keys::start(keys::Pins {
+        rows: (p.PIN_0, p.PIN_1, p.PIN_2, p.PIN_3, p.PIN_4),
+        cols: (p.PIN_5, p.PIN_6, p.PIN_7, p.PIN_8, p.PIN_10, p.PIN_15),
+        c: p.PIN_16,
+        up: p.PIN_17,
+        enter: p.PIN_18,
+        down: p.PIN_19,
+    });
     // BOOT ANIMATION (§16.3): every reset is a cold power-on, so the shell's boot trigger is
     // called here, once, before the first render; the 20-frame animation then runs from the
     // `shell.tick` below (the first key or gesture ends it and is delivered). `power()` is
     // `None` on this board, so no power animation can start and no battery glyph shows.
     // The picture is picked by the ring oscillator (CADR-0108); `Services` is not involved.
-    shell.set_boot_art(embassy_rp::clocks::RoscRng::next_u8());
+    // The demo reel opens with picture 0, the p'lisp word.
+    shell.set_boot_art(if cfg!(feature = "demo-reel") { 0 } else { embassy_rp::clocks::RoscRng::next_u8() });
     shell.boot(&mut svc);
     USES_DCLICK.store(shell.uses_double_click(), Ordering::Release);
 
@@ -794,6 +1193,11 @@ async fn main(_spawner: Spawner) {
     // §18.7: once after BOOT, if the previous run ended in a crash; the note is cleared.
     if let Some(kind) = crash::take() {
         say(&mut tx, &format!("CRASH {kind}"));
+        #[cfg(feature = "demo-reel")]
+        if kind == "panic" {
+            let (line, file) = crash::panic_at();
+            say(&mut tx, &format!("AT {}:{line}", String::from_utf8_lossy(&file)));
+        }
     }
     if skip_state {
         say(
@@ -809,7 +1213,7 @@ async fn main(_spawner: Spawner) {
     let mut last_app = shell.current_id();
 
     // The panel is lit; auto-off (the editor's `off` state) turns it off until any key.
-    // (FRANKENPLISP: it stays lit, see `render_sharp`.)
+    // (FRANKENPLISP: a blank picture.)
     #[cfg_attr(feature = "board-frankenplisp", allow(unused_mut))]
     let mut lit = true;
     let mut sleep_gate = sleep::SleepGate::default();
@@ -823,6 +1227,10 @@ async fn main(_spawner: Spawner) {
             healthy_cleared = true;
             fwsvc::clear_watchdog_boots();
         }
+        #[cfg(feature = "demo-reel")]
+        if now_ms >= fwsvc::HEALTHY_AFTER_MS {
+            crash::clear_starts();
+        }
         // Anything that can change the picture sets this; the check at the bottom is the only
         // place that draws.
         let mut dirty = false;
@@ -832,8 +1240,38 @@ async fn main(_spawner: Spawner) {
         // Auto-off, the ignored-key cue, animation frames, the menu idle return and the idle
         // save run on the shell's clock, every `FRAME_MS`, not on input.
         if now_ms.saturating_sub(last_tick) >= FRAME_MS {
-            last_tick = now_ms;
+            // FRANKENPLISP: in step with the clock, not with when the last frame was done: 20 a second, not 18.
+            let in_step = cfg!(feature = "board-frankenplisp") && now_ms - last_tick < 2 * FRAME_MS;
+            last_tick = if in_step { last_tick + FRAME_MS } else { now_ms };
+            #[cfg(not(feature = "demo-reel"))]
             shell.tick(&mut svc);
+            #[cfg(feature = "demo-reel")]
+            {
+                use calc_fw_rp2350::front::Mode;
+                front_tick(&mut front, &mut reel, &shell, &mut svc, &mut tx);
+                let command = usb::command();
+                match command {
+                    Some(b's') => log_screen(),
+                    Some(b'k') => front.force_test(now_ms),
+                    Some(b'n' | b'b' | b'p') => front.mode = Mode::Demo,
+                    _ => {}
+                }
+                match front.mode {
+                    Mode::Demo => reel_tick(&mut reel, &mut shell, &mut svc, &mut tx, command),
+                    Mode::Hand => {
+                        TICK_FROM.store(Instant::now().as_millis() as u32, Ordering::Relaxed);
+                        shell.tick(&mut svc);
+                        while let Some(sound) = shell.take_app_sound() {
+                            sound::play(sound);
+                        }
+                    }
+                    Mode::Test => {}
+                }
+                if front.mode != Mode::Demo {
+                    // `franken_keepalive` watches the demo's ticks alone: a sum may take as long as it likes.
+                    TICK_FROM.store(0, Ordering::Relaxed);
+                }
+            }
             // Staged preference changes are written after the same idle time as the editor's
             // state, or when the device goes off (not inside the gesture that changed them).
             let off = shell.is_off();
@@ -859,18 +1297,18 @@ async fn main(_spawner: Spawner) {
         for pass in 0..2u8 {
             let mut evs: Vec<Ev> = Vec::new();
             if pass == 0 {
-                // FRANKENPLISP: no key is wired, so this stays empty.
-                #[cfg_attr(feature = "board-frankenplisp", allow(unused_mut))]
                 let mut key_events: Vec<KeyEvent> = Vec::new();
                 #[cfg(not(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp")))]
                 {
                     key_events.extend(keypad.scan().map(KeyEvent::Down));
                     key_events.extend(core::iter::from_fn(|| keypad.take_release()).map(KeyEvent::Up));
                 }
-                #[cfg(feature = "board-pb1-two-wheels")]
+                #[cfg(any(feature = "board-pb1-two-wheels", feature = "board-frankenplisp"))]
                 while let Some(e) = KEYS.lock(|q| q.borrow_mut().pop()) {
                     key_events.push(e);
                 }
+                #[cfg(feature = "demo-reel")]
+                key_events.retain(|e| front.takes(now_ms, calc_fw_rp2350::front::Act::Key(*e)));
                 for e in key_events {
                     let k = match e {
                         KeyEvent::Down(k) => k,
@@ -917,8 +1355,17 @@ async fn main(_spawner: Spawner) {
                     LONG_PENDING.store(q.has_long(), Ordering::Release);
                     g
                 }) {
+                    #[cfg(feature = "demo-reel")]
+                    if !front.takes(now_ms, calc_fw_rp2350::front::Act::Wheel(g.1)) {
+                        continue;
+                    }
                     evs.push(Ev::G(g.0, g.1));
                 }
+            }
+            // The person's, not the demo's: a sum may take longer than `franken_keepalive` allows a demo tick.
+            #[cfg(feature = "demo-reel")]
+            if !evs.is_empty() {
+                TICK_FROM.store(0, Ordering::Relaxed);
             }
             for ev in evs.iter() {
                 dirty = true;
@@ -1005,9 +1452,21 @@ async fn main(_spawner: Spawner) {
             continue;
         }
 
+        #[cfg(feature = "profile")]
+        profile::mark(profile::Part::Draw);
+        #[cfg(feature = "demo-reel")]
+        if front.mode == calc_fw_rp2350::front::Mode::Test {
+            render_test(&front.test);
+            continue;
+        }
         #[cfg(feature = "board-frankenplisp")]
-        if render_sharp(&shell) {
-            // As below: drop the scan periods the blocking write took.
+        let _sent = render_sharp(&shell);
+        #[cfg(feature = "profile")]
+        profile::mark(if _sent { profile::Part::Rest } else { profile::Part::Same });
+        // As below: drop the scan periods the blocking write took. Not in the demo: its keys are read elsewhere
+        // (`keys`), and a reset puts off the next picture by up to 5 ms.
+        #[cfg(all(feature = "board-frankenplisp", not(feature = "demo-reel")))]
+        if _sent {
             ticker.reset();
         }
 

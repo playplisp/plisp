@@ -369,7 +369,7 @@ pub const FRANKENPLISP: BoardPins = BoardPins {
     display: DisplayPins::Sharp(SharpPanelPins { sclk: 22, si: 23, scs: 21, control: SharpControl::Disp(9) }),
     keys: Keys::Matrix { rows: [0, 1, 2, 3, 4], cols: [5, 6, 7, 8, 10, 15] },
     left: None,
-    right: WheelPins { a: 17, b: 18, sw: 19, swap: None, buttons: true },
+    right: WheelPins { a: 17, b: 19, sw: 18, swap: None, buttons: true },
     sound: SoundPins { bclk: 13, lrclk: 14, din: 12, amp_sd: 11 },
     power: None,
     key_c: Some(16),
@@ -516,7 +516,7 @@ mod tests {
         assert_eq!(b.keys, Keys::Matrix { rows: [0, 1, 2, 3, 4], cols: [5, 6, 7, 8, 10, 15] });
         assert_eq!(b.key_c, Some(16));
         assert_eq!(b.left, None);
-        assert_eq!((b.right.a, b.right.b, b.right.sw), (17, 18, 19));
+        assert_eq!((b.right.a, b.right.b, b.right.sw), (17, 19, 18));
         assert!(b.right.buttons);
         assert_eq!(b.right.swap, None);
         let s = b.sound;

@@ -134,8 +134,71 @@ extern "C" fn usage_fault_report() -> ! {
     crash(KIND_FAULT)
 }
 
+/// Starts in a row that never got healthy (`demo-reel`): `[magic, count, magic ^ count]`. In RAM, not
+/// from the watchdog's reset reason, so a restart of any kind counts.
+#[cfg(feature = "demo-reel")]
+#[unsafe(link_section = ".uninit.STARTS")]
+static mut STARTS: MaybeUninit<[u32; 3]> = MaybeUninit::uninit();
+
+#[cfg(feature = "demo-reel")]
+fn write_starts(n: u32) {
+    let p = (&raw mut STARTS) as *mut u32;
+    // SAFETY: written only from `main`, or with interrupts off on the way to the ROM loader.
+    unsafe {
+        p.write_volatile(NOTE_MAGIC);
+        p.add(1).write_volatile(n);
+        p.add(2).write_volatile(NOTE_MAGIC ^ n);
+    }
+}
+
+/// Counts this start and returns how many came before it without a healthy run. Once, at boot.
+#[cfg(feature = "demo-reel")]
+pub fn count_start() -> u32 {
+    let p = (&raw const STARTS) as *const u32;
+    // SAFETY: plain words; the check refuses what a power-on left there.
+    let [m, n, c] = [0, 1, 2].map(|i| unsafe { p.add(i).read_volatile() });
+    let n = if m == NOTE_MAGIC && c == m ^ n { n } else { 0 };
+    write_starts(n + 1);
+    n
+}
+
+/// The run is healthy, or the ROM loader is next: forget the starts.
+#[cfg(feature = "demo-reel")]
+pub fn clear_starts() {
+    write_starts(0);
+}
+
+/// Where the last panic was (`demo-reel`): the line, and the end of the file's name.
+#[cfg(feature = "demo-reel")]
+#[unsafe(link_section = ".uninit.CRASH_AT")]
+static mut AT: MaybeUninit<(u32, [u8; 32])> = MaybeUninit::uninit();
+
+#[cfg(feature = "demo-reel")]
+fn write_at(info: &PanicInfo) {
+    let mut at = (0u32, [b' '; 32]);
+    if let Some(l) = info.location() {
+        at.0 = l.line();
+        let f = l.file().as_bytes();
+        let n = f.len().min(32);
+        for i in 0..n {
+            at.1[i] = f[f.len() - n + i];
+        }
+    }
+    // SAFETY: written only here, with interrupts off after it, and read at boot.
+    unsafe { ((&raw mut AT) as *mut (u32, [u8; 32])).write_volatile(at) }
+}
+
+/// The place `write_at` kept. Only meaningful after `take` gave `"panic"`.
+#[cfg(feature = "demo-reel")]
+pub fn panic_at() -> (u32, [u8; 32]) {
+    // SAFETY: plain bytes, any value is valid.
+    unsafe { ((&raw const AT) as *const (u32, [u8; 32])).read_volatile() }
+}
+
 #[panic_handler]
-fn panic(_: &PanicInfo) -> ! {
+fn panic(_info: &PanicInfo) -> ! {
+    #[cfg(feature = "demo-reel")]
+    write_at(_info);
     crash(KIND_PANIC)
 }
 

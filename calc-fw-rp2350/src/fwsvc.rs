@@ -32,7 +32,8 @@ use littlefs2::driver::Storage;
 use littlefs2::io::{Error as LfsError, Result as LfsResult};
 
 /// Pico 2 flash size.
-pub const FLASH_SIZE: usize = 4 * 1024 * 1024;
+pub const FLASH_SIZE: usize =
+    if cfg!(feature = "board-frankenplisp") { 16 * 1024 * 1024 } else { 4 * 1024 * 1024 };
 pub const WATCHDOG_TIMEOUT: Duration = Duration::from_millis(1000);
 
 pub type RpFlash = Flash<'static, FLASH, Blocking, FLASH_SIZE>;
@@ -82,6 +83,31 @@ pub static C_CANCELLED: AtomicBool = AtomicBool::new(false);
 /// The store region as a littlefs block device (the geometry of `fuzz/lfs_store.rs`).
 pub struct RpStore(RpFlash);
 
+/// Microseconds in the store's flash operations, for the demo's log.
+#[cfg(feature = "demo-reel")]
+pub static STORE_US: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+struct StoreTimer {
+    #[cfg(feature = "demo-reel")]
+    from: Instant,
+}
+
+impl StoreTimer {
+    fn start() -> Self {
+        StoreTimer {
+            #[cfg(feature = "demo-reel")]
+            from: Instant::now(),
+        }
+    }
+}
+
+#[cfg(feature = "demo-reel")]
+impl Drop for StoreTimer {
+    fn drop(&mut self) {
+        STORE_US.fetch_add(self.from.elapsed().as_micros() as u32, Ordering::Relaxed);
+    }
+}
+
 impl RpStore {
     pub fn new(flash: RpFlash) -> Self {
         RpStore(flash)
@@ -99,6 +125,7 @@ impl Storage for RpStore {
 
     fn read(&mut self, off: usize, buf: &mut [u8]) -> LfsResult<usize> {
         alive();
+        let _t = StoreTimer::start();
         self.0
             .blocking_read(REGION_OFFSET + off as u32, buf)
             .map_err(|_| LfsError::IO)?;
@@ -106,6 +133,7 @@ impl Storage for RpStore {
     }
     fn write(&mut self, off: usize, data: &[u8]) -> LfsResult<usize> {
         alive();
+        let _t = StoreTimer::start();
         self.0
             .blocking_write(REGION_OFFSET + off as u32, data)
             .map_err(|_| LfsError::IO)?;
@@ -115,6 +143,7 @@ impl Storage for RpStore {
     fn erase(&mut self, off: usize, len: usize) -> LfsResult<usize> {
         // Before and after: the panel must be polled between two erases (`frankenplisp`).
         alive();
+        let _t = StoreTimer::start();
         let from = REGION_OFFSET + off as u32;
         self.0
             .blocking_erase(from, from + len as u32)
@@ -378,7 +407,7 @@ const BOOT_COUNT_MAGIC: u32 = 0xCA1C_0000;
 /// After this many watchdog resets in a row, boot without the saved state.
 pub const MAX_WATCHDOG_BOOTS: u32 = 3;
 /// A run this long (ms) counts as healthy and clears the count.
-pub const HEALTHY_AFTER_MS: u64 = 5_000;
+pub const HEALTHY_AFTER_MS: u64 = if cfg!(feature = "demo-reel") { 20_000 } else { 5_000 };
 
 /// Call once at boot, before `Watchdog::start`. Returns the consecutive watchdog-reset count
 /// including this boot (0 after a power-on or any other reset).

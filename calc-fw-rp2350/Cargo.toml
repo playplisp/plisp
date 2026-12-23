@@ -60,12 +60,22 @@ board-pb1 = []
 # The perfboard handheld with two wheels (ASK-0090): the keys on a TCA8418, pins from
 # `calc_board::PB1_TWO_WHEELS`.
 board-pb1-two-wheels = ["board-pb1"]
-# WS-FW-24: the FRANKENPLISP board (RP2350B): the Sharp LS027B7DH01A on SPI0, UART0 on GP28/GP29, no
-# keys wired yet. Build it with `--no-default-features --features board-frankenplisp`.
+# WS-FW-24: the FRANKENPLISP board (RP2350B): the Sharp LS027B7DH01A on SPI0, UART0 on GP28/GP29, the
+# hand-wired keys (`src/keys.rs`). Build it with `--no-default-features --features board-frankenplisp`.
 board-frankenplisp = ["rp235xb"]
+# The demo reel for the FRANKENPLISP board (`src/reel.rs`): the boot picture, then random apps play
+# themselves for 10 s each. With USB (`src/usb.rs`) for the 1200-baud touch into the ROM loader.
+# Build it with `--no-default-features --features board-frankenplisp,demo-reel`.
+demo-reel = ["dep:calc-core", "dep:embassy-usb", "dep:heapless"]
+# The demo reel with a sampling profiler (`src/profile.rs`, `profile.py`): where the 50 ms of each picture go.
+profile = ["demo-reel", "calc-core/profile"]
 # WS-FW-2: the display test build for the perfboard (PANEL-TEST.md). Test image and contrast cycle
 # only; never touches the flash store.
 panel-test = ["board-pb1"]
+
+# `demo-reel` only: the build expands the baked apps' macros (CADR-0074).
+[build-dependencies]
+calc-core = { workspace = true, optional = true }
 
 # STORE-1 host harness only. embassy-futures (already in Cargo.lock) gives `block_on` to drive
 # sequential-storage's async API on the host.
@@ -93,3 +103,6 @@ critical-section = "1"
 # PIO programs (`pio::pio_asm!`) for the I2S output (CONTRACTS §19.13, SND1-T12). embassy-rp's own
 # PIO driver (`embassy_rp::pio`, `pio_programs::i2s`) uses this same crate; already in Cargo.lock.
 pio = "0.3"
+# The USB device stack (`src/usb.rs`), the version embassy-rp 0.10's driver crate fits.
+embassy-usb = { version = "0.6", default-features = false, optional = true }
+heapless = { version = "0.9", optional = true }

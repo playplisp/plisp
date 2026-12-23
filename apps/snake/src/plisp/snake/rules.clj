@@ -31,14 +31,18 @@
   (reduce (fn [acc b] (+ (* acc 256) b)) 0 (take 4 d)))
 
 (defn place-food
-  "Puts the food on a random free cell. If no cell is free, there is no food."
+  "Puts the food on a random free cell. If no cell is free, there is no food.
+  Cells are numbered row by row. It picks the i-th free cell by stepping over the snake's cells,
+  so it never lists the whole board: on a big screen that takes seconds."
   [{:keys [board occupied seed] :as m}]
   (let [[cols rows] board
-        free (vec (for [y (range rows) x (range cols) :when (not (contains? occupied [x y]))] [x y]))]
-    (if (empty? free)
-      (assoc m :food nil)
-      (let [[i s'] (rand/int seed (count free))]
-        (assoc m :food (nth free i) :seed s')))))
+        free (- (* cols rows) (count occupied))]
+    (if (pos? free)
+      (let [[i s'] (rand/int seed free)
+            taken (sort (map (fn [[x y]] (+ x (* cols y))) occupied))
+            cell (reduce (fn [n t] (if (<= t n) (inc n) n)) i taken)]
+        (assoc m :food [(rem cell cols) (quot cell cols)] :seed s'))
+      (assoc m :food nil))))
 
 (defn new-game
   "A new game, waiting for a click: a short snake in the middle, heading right."

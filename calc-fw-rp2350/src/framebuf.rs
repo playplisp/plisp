@@ -11,6 +11,7 @@
 use embedded_graphics::Pixel;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
+use embedded_graphics::primitives::{PointsIter, Rectangle};
 
 /// `W` columns × `PAGES * 8` rows, one bit per pixel, page-packed.
 #[derive(Clone, PartialEq, Eq)]
@@ -92,12 +93,74 @@ impl<const W: usize, const PAGES: usize> DrawTarget for FrameBuf<W, PAGES> {
         }
         Ok(())
     }
+
+    /// The whole-screen copy of a draw-list app comes here: rows without a check per pixel.
+    fn fill_contiguous<I: IntoIterator<Item = BinaryColor>>(
+        &mut self,
+        area: &Rectangle,
+        colors: I,
+    ) -> Result<(), Self::Error> {
+        if self.bounding_box().intersection(area) != *area || area.is_zero_sized() {
+            return self.draw_iter(area.points().zip(colors).map(|(p, c)| Pixel(p, c)));
+        }
+        let (x0, y0) = (area.top_left.x as usize, area.top_left.y as usize);
+        let (w, h) = (area.size.width as usize, area.size.height as usize);
+        // `for_each`, not `next`: the renderer's iterator is nested, and only then a plain loop.
+        let (mut x, mut y) = (x0, y0);
+        colors.into_iter().take(w * h).for_each(|c| {
+            let (byte, bit) = (&mut self.pages[y / 8][x], y % 8);
+            *byte = *byte & !(1 << bit) | u8::from(c.is_on()) << bit;
+            x += 1;
+            if x == x0 + w {
+                (x, y) = (x0, y + 1);
+            }
+        });
+        Ok(())
+    }
+
+    fn fill_solid(&mut self, area: &Rectangle, color: BinaryColor) -> Result<(), Self::Error> {
+        let area = self.bounding_box().intersection(area);
+        let (x0, y0) = (area.top_left.x as usize, area.top_left.y as usize);
+        let (w, h) = (area.size.width as usize, area.size.height as usize);
+        for y in y0..y0 + h {
+            let bit = 1u8 << (y % 8);
+            for byte in &mut self.pages[y / 8][x0..x0 + w] {
+                if color == BinaryColor::On {
+                    *byte |= bit;
+                } else {
+                    *byte &= !bit;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
+    use embedded_graphics::primitives::PrimitiveStyle;
+
+    /// The two fast fills draw what `draw_iter` draws, inside the buffer and across its edges.
+    #[test]
+    fn fills_match_single_pixels() {
+        for (x, y, w, h) in [(0, 0, 128, 32), (3, 5, 40, 13), (-4, -3, 20, 9), (120, 28, 20, 20), (5, 5, 0, 4), (200, 1, 3, 3)] {
+            let area = Rectangle::new(Point::new(x, y), Size::new(w, h));
+            let on = |i: usize| BinaryColor::from(i % 3 == 0);
+            // One start with every pixel on, so that a missing Off shows too.
+            for start in [BinaryColor::Off, BinaryColor::On] {
+                let mut a = FrameBuf128x32::default();
+                a.draw_iter(a.bounding_box().points().map(|p| Pixel(p, start))).unwrap();
+                let mut b = a.clone();
+                a.fill_contiguous(&area, (0..).map(on)).unwrap();
+                b.draw_iter(area.points().zip((0..).map(on)).map(|(p, c)| Pixel(p, c))).unwrap();
+                assert!(a == b, "{area:?}");
+                a.fill_solid(&area, start.invert()).unwrap();
+                b.draw_iter(area.points().map(|p| Pixel(p, start.invert()))).unwrap();
+                assert!(a == b, "solid {area:?}");
+            }
+        }
+    }
 
     #[test]
     fn draws_clips_and_compares() {

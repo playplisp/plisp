@@ -87,7 +87,7 @@ const _: () = {
         }
     ));
     assert!(matches!(b.key_c, Some(16)));
-    assert!(b.right.a == 17 && b.right.b == 18 && b.right.sw == 19 && b.right.buttons);
+    assert!(b.right.a == 17 && b.right.b == 19 && b.right.sw == 18 && b.right.buttons);
     assert!(b.left.is_none());
     assert!(SPI_HZ == 1_000_000);
     assert!(SHARP_PITCH_UM == panel::PITCH_UM.1 * ls027::SCALE as u32);
@@ -141,6 +141,11 @@ where
         self.driver.is_on()
     }
 
+    /// The last picture that reached the panel.
+    pub fn shown(&self) -> &FrameBuf200x120 {
+        &self.shown
+    }
+
     /// The M1 level of the last command.
     pub fn vcom(&self) -> bool {
         self.driver.vcom()
@@ -187,12 +192,13 @@ where
     /// Draws `view` and sends the panel lines that changed; every line the first time and when
     /// the hourly refresh is due. Returns the lines sent; 0 sends nothing. May wait up to about
     /// 0.1 s first (module doc: SCS rate, VCOM bound). An off view is a blank screen: DISP stays
-    /// high. After an SPI error the next call sends the lines again.
+    /// high. After an SPI error the next call sends the lines again. `clock_us` is read once the
+    /// picture is drawn: a time from before that would make each wait longer by the drawing.
     pub fn render_shell(
         &mut self,
         view: &ShellView<'_>,
         status: &StatusView,
-        now_us: u64,
+        clock_us: impl FnOnce() -> u64,
         delay: &mut impl DelayNs,
     ) -> Result<usize, Error> {
         if !self.driver.is_on() {
@@ -200,6 +206,24 @@ where
         }
         // Drawing into a frame buffer cannot fail.
         let _ = render_shell_status_caps(view, status, DISPLAY_CAPS, &mut self.logical);
+        self.send(clock_us(), delay)
+    }
+
+    /// [`render_shell`](Self::render_shell) for any picture: `draw` fills the whole screen.
+    pub fn render(
+        &mut self,
+        draw: impl FnOnce(&mut FrameBuf200x120),
+        clock_us: impl FnOnce() -> u64,
+        delay: &mut impl DelayNs,
+    ) -> Result<usize, Error> {
+        if !self.driver.is_on() {
+            return Err(Error::Off);
+        }
+        draw(&mut self.logical);
+        self.send(clock_us(), delay)
+    }
+
+    fn send(&mut self, now_us: u64, delay: &mut impl DelayNs) -> Result<usize, Error> {
         if self.rendered_once
             && self.logical == self.shown
             && self.panel.dirty_count() == 0
@@ -410,7 +434,7 @@ mod tests {
     }
 
     fn render(s: &mut Screen, d: &mut FakeDelay, r: &Rec, shell: &Shell) -> usize {
-        s.render_shell(&shell.view(), &shell.status(), r.now_us(), d)
+        s.render_shell(&shell.view(), &shell.status(), || r.now_us(), d)
             .unwrap()
     }
 
@@ -555,7 +579,7 @@ mod tests {
         r.fail.set(true);
         let now = r.now_us();
         assert_eq!(
-            s.render_shell(&off.view(), &off.status(), now, &mut d),
+            s.render_shell(&off.view(), &off.status(), || now, &mut d),
             Err(Error::Spi)
         );
         let n = render(&mut s, &mut d, &r, &off);

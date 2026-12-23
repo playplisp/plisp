@@ -51,7 +51,11 @@ pub const BLOCK: usize = 4096;
 pub const BLOCKS: usize = 256;
 pub const REGION: usize = BLOCK * BLOCKS;
 /// Where the region starts in the 4 MB flash (memory.x `STORE`, checked at boot).
+#[cfg(not(feature = "board-frankenplisp"))]
 pub const REGION_OFFSET: u32 = (4 * 1024 * 1024 - REGION) as u32;
+/// The WeAct board has 16 MB: the store comes after 8 MB of code (`build.rs` moves `memory.x`).
+#[cfg(feature = "board-frankenplisp")]
+pub const REGION_OFFSET: u32 = 8 * 1024 * 1024;
 
 pub const MAX_PAYLOAD: usize = 33 * 1024;
 pub const HEAD: usize = 16;

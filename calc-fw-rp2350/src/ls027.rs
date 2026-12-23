@@ -226,14 +226,13 @@ const _: () = {
 /// One logical row as panel bytes: each logical pixel becomes two panel bits (bit 7 first),
 /// ink a 0 bit. 25 logical bytes' worth of pixels make 50 panel bytes.
 fn doubled_line(src: &FrameBuf200x120, y: usize) -> [u8; LINE_BYTES] {
-    let page = src.page(y / 8);
-    let bit = 1u8 << (y % 8);
+    // Four logical pixels at a time, one in each byte of `four`. The product brings them together
+    // in its top byte, each one twice, the first in bits 7 and 6.
+    const GATHER: u32 = 3 << 30 | 3 << 20 | 3 << 10 | 3;
     let mut out = [0xFFu8; LINE_BYTES];
-    for (x, col) in page.iter().enumerate() {
-        if col & bit != 0 {
-            // Logical x covers panel columns 2x and 2x + 1: byte x / 4, bits 7 - 2(x % 4) and below.
-            out[x / 4] &= !(0xC0 >> (2 * (x % 4)));
-        }
+    for (byte, cols) in out.iter_mut().zip(src.page(y / 8).chunks_exact(4)) {
+        let four = u32::from_le_bytes([cols[0], cols[1], cols[2], cols[3]]) >> (y % 8) & 0x0101_0101;
+        *byte = !((four.wrapping_mul(GATHER) >> 24) as u8);
     }
     out
 }

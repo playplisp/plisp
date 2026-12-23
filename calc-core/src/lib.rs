@@ -42,6 +42,8 @@ pub mod palette16;
 pub mod prefs;
 pub mod prelude;
 pub mod printer;
+#[cfg(feature = "profile")]
+pub mod prof;
 pub mod reader;
 pub mod regex;
 pub mod seq;

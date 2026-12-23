@@ -111,8 +111,13 @@
         lines (map-indexed
                (fn [vi v]
                  (let [opts (cond (< vi 2) (str " duty=" (:duty v) " vol=" (:vol v) " decay=" (:decay v)) :else "")
-                       words (map (fn [i] (if (:mute v) "-" (word vi (get (:steps v) (mod (+ g i) (:len v)))))) (range n))]
-                   (str (get song-voices vi) opts " " (apply str (interpose " " words)))))
+                       len (:len v)
+                       ;; one pass of the loop, written once and repeated
+                       words (mapv (fn [i] (str " " (if (:mute v) "-" (word vi (get (:steps v) (mod (+ g i) len)))))) (range len))
+                       pass (apply str words)]
+                   (str (get song-voices vi) opts
+                        (apply str (repeat (quot n len) pass))
+                        (apply str (subvec words 0 (mod n len))))))
                (:voices m))]
     (str "tempo=" (:tempo m) " step=16 loop\n" (apply str (interpose "\n" lines)))))
 
@@ -292,8 +297,9 @@
       0)))
 
 (defn- panel
-  "A knob's panel, 31 px wide, at the screen's left (side 0) or right edge; the gauge runs its height."
-  [m side scr]
+  "Adds to the drawing d a knob's panel, 31 px wide, at the screen's left (side 0) or right edge; the
+  gauge runs its height."
+  [d m side scr]
   (let [left? (= side 0)
         px (if left? 0 (- (:w scr) 31))
         tx (if left? 5 (+ px 2))
@@ -308,54 +314,77 @@
         head (if left?
                (str (get voice-names (:cur m)) (if (:mute (cur-voice m)) " M" ""))
                (if (:playing m) "PLAY" "STOP"))]
-    (concat
-     [[:fill px 0 31 9]
-      [:text tx 1 head {:font :small :ink :white}]
-      [:text tx 11 (value-text m side)]
-      [:rect gx 10 4 (- sh 10)]
-      [:fill (+ gx 1) (- sh 1 h) 2 h]
-      [:line tx (- sh 8) (+ tx 23) (- sh 8)]
-      [:text tx (- sh 7) scope {:font :small}]]
-     (apply concat
-            (map-indexed (fn [i s]
-                           (let [y (+ 24 (* 8 i))]
-                             (cond-> [[:text tx y (get setting-names s) {:font :small}]]
-                               (= i cur) (conj [:invert (- tx 1) (- y 1) 26 9]))))
-                         opts)))))
+    (reduce (fn [d i]
+              (let [y (+ 24 (* 8 i))
+                    d (conj d [:text tx y (get setting-names (get opts i)) {:font :small}])]
+                (if (= i cur) (conj d [:invert (- tx 1) (- y 1) 26 9]) d)))
+            (conj d
+                  [:fill px 0 31 9]
+                  [:text tx 1 head {:font :small :ink :white}]
+                  [:text tx 11 (value-text m side)]
+                  [:rect gx 10 4 (- sh 10)]
+                  [:fill (+ gx 1) (- sh 1 h) 2 h]
+                  [:line tx (- sh 8) (+ tx 23) (- sh 8)]
+                  [:text tx (- sh 7) scope {:font :small}])
+            (range (count opts)))))
 
 (defn- cell-size
   "The side of a step's square: the 4 x 4 grid fills the height between the panels (16 on 128 x 64)."
   [scr]
   (max 16 (min (quot (:h scr) 4) (quot (- (:w scr) 64) 4))))
 
-(defn- cell [m vi i n scr]
-  (let [cs (cell-size scr)
-        cx (+ (pv/x scr :center (* 4 cs)) (* cs (mod i 4)))
-        cy (+ (pv/y scr :center (* 4 cs)) (* cs (quot i 4)))
-        half (quot cs 2)
-        in (- cs 2)
-        v (get (:voices m) vi)
-        out? (>= i (:len v))
-        playing? (= i (voice-step m vi))
-        held? (some #{i} (:held m))]
-    (cond-> []
-      out? (conj [:dither (+ cx 1) (+ cy 1) in in 2])
-      (and (not out?) n (= vi 3)) (conj [:rect (+ cx 1) (+ cy 1) in in] [:text (+ cx half) (+ cy (quot (- cs 7) 2)) (get drums n) {:font :small :align :center}])
-      (and (not out?) n (not= vi 3)) (conj [:rect (+ cx 1) (+ cy 1) in in]
-                                           [:text (+ cx half) (+ cy (quot (- cs 7) 2)) (get note-letters (mod n 12)) {:font :small :align :center}])
-      (and (not out?) (not n)) (conj [:fill (+ cx half -1) (+ cy half -1) 2 2])
-      playing? (conj [:invert (+ cx 1) (+ cy 1) in in])
+(defn- cell
+  "Adds to the drawing d a step that plays the note n (or nil), in the square of side cs at cx, cy."
+  [d cx cy cs vi n out? playing? held?]
+  (let [in (- cs 2)
+        x (+ cx 1)
+        y (+ cy 1)
+        half (quot cs 2)]
+    (cond-> (cond out? (conj d [:dither x y in in 2])
+                  n (conj d [:rect x y in in]
+                          [:text (+ cx half) (+ cy (quot (- cs 7) 2)) (if (= vi 3) (get drums n) (get note-letters (mod n 12)))
+                           {:font :small :align :center}])
+                  :else (conj d [:fill (+ x half -2) (+ y half -2) 2 2]))
+      playing? (conj [:invert x y in in])
       held? (conj [:rect cx cy cs cs]))))
 
 (defn draw-steps [m scr]
   (let [vi (:cur m)
         v (cur-voice m)
+        steps (:steps v)
+        len (:len v)
+        held (:held m)
+        cs (cell-size scr)
+        left (pv/x scr :center (* 4 cs))
+        top (pv/y scr :center (* 4 cs))
+        at (voice-step m vi)
         [bx by] (pv/at scr [:center :center] [64 12])]
-    (vec (concat [[:clear]]
-                 (mapcat (fn [i] (cell m vi i (get (:steps v) i) scr)) (range 16))
-                 (panel m 0 scr)
-                 (panel m 1 scr)
-                 (when (:shift m) [[:fill bx by 64 12 {:ink :white}] [:rect bx by 64 12] [:text (+ bx 32) (+ by 2) "LOOP LEN?" {:font :small :align :center}]])))))
+    ;; One vector, added to: a lazy sequence of the steps takes ten times as long.
+    (-> (reduce (fn [d i]
+                  (cell d (+ left (* cs (mod i 4))) (+ top (* cs (quot i 4))) cs vi (get steps i)
+                        (>= i len) (= i at) (some #{i} held)))
+                [[:clear]] (range 16))
+        (panel m 0 scr)
+        (panel m 1 scr)
+        (into (when (:shift m) [[:fill bx by 64 12 {:ink :white}] [:rect bx by 64 12] [:text (+ bx 32) (+ by 2) "LOOP LEN?" {:font :small :align :center}]])))))
+
+(defn- row
+  "Adds voice vi's row to the drawing d: its name, then its steps from the top y down, sw by rh each."
+  [d m vi y sw rh]
+  (let [v (get (:voices m) vi)
+        steps (:steps v)
+        mid (+ y (quot (- rh 7) 2))
+        at (voice-step m vi)
+        d (conj d [:text 0 mid (get voice-names vi) {:font :small}])
+        d (if (:mute v) (conj d [:line 0 (+ mid 3) 14 (+ mid 3)]) d)
+        d (reduce (fn [d i]
+                    (let [x (+ 16 (* sw i))
+                          d (conj d (if (get steps i)
+                                      [:fill (+ x 1) (+ y 1) (- sw 2) (- rh 3)]
+                                      [:fill (+ x (quot (dec sw) 2)) (+ y (quot (- rh 3) 2)) 1 2]))]
+                      (if (= i at) (conj d [:invert x y sw (dec rh)]) d)))
+                  d (range (min 16 (:len v))))]
+    (if (= vi (:cur m)) (conj d [:rect 15 (- y 1) (+ 1 (* 16 sw)) (inc rh)]) d)))
 
 (defn draw-all
   "Every voice's loop, a row each: 16 steps across the width right of the names, the rows down the height."
@@ -363,29 +392,11 @@
   (let [{:keys [w h]} scr
         sw (quot (- w 16) 16)
         rh (quot (- h 11) 4)]
-    (vec (concat
-          [[:clear] [:fill 0 0 w 9]
-           [:text 2 1 (str (if (:playing m) "PLAY " "STOP ") (:tempo m)) {:font :small :ink :white}]
-           [:text (- w 2) 1 "ALL VOICES" {:font :small :ink :white :align :right}]]
-          (mapcat
-           (fn [vi]
-             (let [v (get (:voices m) vi)
-                   y (+ 11 (* rh vi))
-                   mid (+ y (quot (- rh 7) 2))
-                   ph (voice-step m vi)]
-               (concat
-                [[:text 0 mid (get voice-names vi) {:font :small}]]
-                (when (:mute v) [[:line 0 (+ mid 3) 14 (+ mid 3)]])
-                (mapcat (fn [i]
-                          (let [x (+ 16 (* sw i))]
-                            (when (< i (:len v))
-                              (cond-> [(if (get (:steps v) i)
-                                         [:fill (+ x 1) (+ y 1) (- sw 2) (- rh 3)]
-                                         [:fill (+ x (quot (dec sw) 2)) (+ y (quot (- rh 3) 2)) 1 2])]
-                                (= i ph) (conj [:invert x y sw (dec rh)])))))
-                        (range 16))
-                (when (= vi (:cur m)) [[:rect 15 (- y 1) (+ 1 (* 16 sw)) (inc rh)]]))))
-           (range 4))))))
+    (reduce (fn [d vi] (row d m vi (+ 11 (* rh vi)) sw rh))
+            [[:clear] [:fill 0 0 w 9]
+             [:text 2 1 (str (if (:playing m) "PLAY " "STOP ") (:tempo m)) {:font :small :ink :white}]
+             [:text (- w 2) 1 "ALL VOICES" {:font :small :ink :white :align :right}]]
+            (range 4))))
 
 (defn draw [m scr]
   (if (= :all (:view m)) (draw-all m scr) (draw-steps m scr)))
@@ -400,8 +411,9 @@
   [m cx]
   (let [r (:rand cx)
         v (cur-voice m)
-        on (vec (keep-indexed (fn [i n] (when n i)) (:steps v)))
-        off (vec (keep-indexed (fn [i n] (when-not n i)) (:steps v)))
+        steps (:steps v)
+        on (filterv (fn [i] (get steps i)) (range (count steps)))
+        off (filterv (fn [i] (not (get steps i))) (range (count steps)))
         pick (fn [xs] (when (seq xs) (get step-keys (get xs (mod r (count xs))))))]
     (cond
       (not (:playing m)) :k/eq

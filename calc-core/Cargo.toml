@@ -13,6 +13,8 @@ apps = []
 # built-in's name and arglists, and says in place of the text that this build leaves it out
 # (docs/design/runtime-size.md §4). Names and arglists always stay.
 docs = []
+# Keeps the number of the p'lisp function that runs (`prof.rs`), for a sampling profiler. Never in a release.
+profile = []
 
 [dependencies]
 num-bigint = { workspace = true }

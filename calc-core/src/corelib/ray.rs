@@ -315,7 +315,8 @@ fn push_clear(out: &mut Vec<Cmd>, x: i32, y: i32, w: i32, h: i32) {
     });
 }
 
-fn to_value(c: &Cmd) -> Result<Value> {
+/// `white` is `{:ink :white}`, one map that all the clears share.
+fn to_value(c: &Cmd, white: &Value) -> Result<Value> {
     let n = |v: i32| Value::Int(v as i64);
     let items = if c.white {
         alloc::vec![
@@ -324,7 +325,7 @@ fn to_value(c: &Cmd) -> Result<Value> {
             n(c.y),
             n(c.w),
             n(c.h),
-            Value::map(alloc::vec![(Value::keyword_static("ink"), Value::keyword_static("white"))])?,
+            white.clone(),
         ]
     } else if c.light >= 16 {
         alloc::vec![Value::keyword_static("fill"), n(c.x), n(c.y), n(c.w), n(c.h)]
@@ -643,8 +644,9 @@ fn cast(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     out.truncate(MAX_OUT);
     mem::check(out.len() * 64)?;
     let mut vals = Vec::with_capacity(out.len());
+    let white = Value::map(alloc::vec![(Value::keyword_static("ink"), Value::keyword_static("white"))])?;
     for c in &out {
-        vals.push(to_value(c)?);
+        vals.push(to_value(c, &white)?);
     }
     Value::vector(vals)
 }

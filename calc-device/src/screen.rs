@@ -1604,6 +1604,12 @@ trait Canvas {
     fn clear(&mut self);
     /// One pixel in `ink`; outside the canvas, nothing.
     fn put_ink(&mut self, x: i32, y: i32, ink: calc_core::view::Ink);
+    /// The pixels `x0..x1` of row `y` in `ink`; the caller keeps them inside the canvas.
+    fn row_ink(&mut self, x0: i32, x1: i32, y: i32, ink: calc_core::view::Ink) {
+        for x in x0..x1 {
+            self.put_ink(x, y, ink);
+        }
+    }
 }
 
 impl Canvas for Buf {
@@ -1625,6 +1631,31 @@ impl Canvas for Buf {
             Ink::Xor => {
                 let v = self.get(x, y);
                 self.set(x, y, !v)
+            }
+        }
+    }
+    /// Whole bytes at a time: a 200 x 120 fill is 3,000 steps, not 24,000.
+    fn row_ink(&mut self, x0: i32, x1: i32, y: i32, ink: calc_core::view::Ink) {
+        use calc_core::view::Ink;
+        if x0 >= x1 {
+            return;
+        }
+        let row = y as usize * self.w as usize;
+        let (from, to) = (row + x0 as usize, row + x1 as usize);
+        for (i, b) in self.bits.iter_mut().enumerate().take(to.div_ceil(8)).skip(from / 8) {
+            let mut mask = 0xFF;
+            if i == from / 8 {
+                mask &= 0xFF << (from % 8);
+            }
+            if i == to / 8 {
+                mask &= !(0xFF << (to % 8));
+            }
+            match ink {
+                Ink::Black => *b |= mask,
+                Ink::White => *b &= !mask,
+                Ink::Color(c) if calc_core::palette16::lit(c) => *b |= mask,
+                Ink::Color(_) => *b &= !mask,
+                Ink::Xor => *b ^= mask,
             }
         }
     }
@@ -1717,6 +1748,14 @@ fn draw_cmds<C: Canvas>(buf: &mut C, cmds: &[DrawCmd]) {
         }
         buf.put_ink(x, y, ink);
     };
+    // A solid rectangle, as `put` for each of its pixels.
+    let fill = |buf: &mut C, clip: (i32, i32, i32, i32), (x0, y0, x1, y1): (i32, i32, i32, i32), ink: Ink| {
+        let (cx, cy, cw, ch) = clip;
+        let (x0, x1) = (x0.max(cx).max(0), x1.min(cx + cw).min(bw));
+        for y in y0.max(cy).max(0)..y1.min(cy + ch).min(bh) {
+            buf.row_ink(x0, x1, y, ink);
+        }
+    };
     // Rectangles are bounded by the panel before any loop, so a huge size costs nothing.
     let bound = |x: i32, y: i32, w: i32, h: i32| {
         let x0 = x.clamp(-1, bw + 1);
@@ -1729,12 +1768,7 @@ fn draw_cmds<C: Canvas>(buf: &mut C, cmds: &[DrawCmd]) {
         match *cmd {
             DrawCmd::Clear => buf.clear(),
             DrawCmd::Fill { x, y, w, h, ink } => {
-                let (x0, y0, x1, y1) = bound(x, y, w, h);
-                for yy in y0..y1 {
-                    for xx in x0..x1 {
-                        put(buf, clip, xx, yy, ink);
-                    }
-                }
+                fill(buf, clip, bound(x, y, w, h), ink);
             }
             DrawCmd::Rect { x, y, w, h, ink } => {
                 if w <= 0 || h <= 0 {
@@ -1787,12 +1821,7 @@ fn draw_cmds<C: Canvas>(buf: &mut C, cmds: &[DrawCmd]) {
                 }
             }
             DrawCmd::Invert { x, y, w, h } => {
-                let (x0, y0, x1, y1) = bound(x, y, w, h);
-                for yy in y0..y1 {
-                    for xx in x0..x1 {
-                        put(buf, clip, xx, yy, Ink::Xor);
-                    }
-                }
+                fill(buf, clip, bound(x, y, w, h), Ink::Xor);
             }
             DrawCmd::Dither { x, y, w, h, level } => {
                 let (x0, y0, x1, y1) = bound(x, y, w, h);
@@ -1905,19 +1934,11 @@ fn blit<D>(
 where
     D: DrawTarget<Color = BinaryColor>,
 {
-    display.draw_iter((0..size.height as i32).flat_map(|y| {
-        let f = &f;
-        (0..size.width as i32).map(move |x| {
-            Pixel(
-                Point::new(origin.x + x, origin.y + y),
-                if f(x, y) {
-                    BinaryColor::On
-                } else {
-                    BinaryColor::Off
-                },
-            )
-        })
-    }))
+    // Not `draw_iter`: a frame buffer has a fast way to take a whole rectangle.
+    let f = &f;
+    let colors = (0..size.height as i32)
+        .flat_map(|y| (0..size.width as i32).map(move |x| BinaryColor::from(f(x, y))));
+    display.fill_contiguous(&Rectangle::new(origin, size), colors)
 }
 
 /// The battery glyph for a step.
@@ -2528,7 +2549,9 @@ where
                     // The app owns the whole panel; no status strip is drawn over it (CADR-0078).
                     let mut buf = Buf::of_size(size);
                     draw_cmds(&mut buf, cmds);
-                    blit(d, Point::zero(), size, |x, y| buf.get(x, y))
+                    // `Buf` has no gaps between its rows, so its bytes in order are the picture.
+                    let colors = buf.bits.iter().flat_map(|b| (0..8).map(move |i| BinaryColor::from(b >> i & 1 == 1)));
+                    d.fill_contiguous(&Rectangle::new(Point::zero(), size), colors)
                 }
                 _ => Ok(()),
             }
@@ -2542,6 +2565,29 @@ mod tests {
     use super::*;
     use alloc::string::ToString;
     use core::convert::Infallible;
+
+    /// `Buf::row_ink` works on whole bytes: it must give what one pixel at a time gives, for every
+    /// ink, at every bit offset, on a width that is not a multiple of 8.
+    #[test]
+    fn row_ink_matches_single_pixels() {
+        use calc_core::view::Ink;
+        for ink in [Ink::Black, Ink::White, Ink::Xor, Ink::Color(0), Ink::Color(1)] {
+            for x0 in 0..21 {
+                for x1 in 0..=21 {
+                    let mut a = Buf::of_size(Size::new(21, 5));
+                    for (i, b) in a.bits.iter_mut().enumerate() {
+                        *b = (i * 77 + 0x35) as u8;
+                    }
+                    let mut b = Buf { bits: a.bits.clone(), ..a };
+                    a.row_ink(x0, x1, 2, ink);
+                    for x in x0..x1 {
+                        b.put_ink(x, 2, ink);
+                    }
+                    assert_eq!(a.bits, b.bits, "{ink:?} {x0}..{x1}");
+                }
+            }
+        }
+    }
 
     /// A tiny in-memory mono display.
     struct Mem {

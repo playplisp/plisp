@@ -566,6 +566,8 @@ fn call_other(f: &Value, args: &mut [Value], env: &Env, depth: usize) -> Result<
 #[inline(never)]
 fn call_closure(c: &Gc<Closure>, args: &mut [Value], env: &Env, depth: usize) -> Result<Value> {
     let _home = crate::ns::Home::enter(env, c);
+    #[cfg(feature = "profile")]
+    let _running = crate::prof::enter(c);
     if let Ok(ar) = fnarity::select(c, args.len()) {
         if let Some(p) = crate::vm::proto(c, ar, env, depth) {
             let r = crate::vm::run(&p, c.env(), args, env, depth + params_cost(ar));
