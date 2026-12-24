@@ -50,7 +50,7 @@ pub struct Instance {
     p: Plisp,
     /// `plisp_error`'s text, NUL-terminated; replaced by each call.
     err: RefCell<CString>,
-    panicked: Cell<bool>,
+    pub(crate) panicked: Cell<bool>,
     /// Host functions and loaders of this instance running now (`plisp_free` does nothing inside one).
     in_host: Cell<u32>,
 }

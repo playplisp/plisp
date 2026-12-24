@@ -289,10 +289,12 @@
    "SHIFT *  Y TO THE X" "DEL  BACK  SHIFT: CLEAR"])
 
 (defn- draw-map [scr]
-  (let [pitch (if (< (:h scr) 80) 7 12)
+  (let [tall (>= (:h scr) v/min-h)
+        e (if tall 3 0)
+        pitch (if tall 12 7)
         x0 (v/x scr :center (v/text-w (apply max-key count key-map) :small))]
-    (into [[:clear] [:fill 0 0 (:w scr) 11] [:text (v/x scr :center 0) 2 "KEYS" {:align :center :ink :white :font :small}]]
-          (map-indexed (fn [i s] [:text x0 (+ 13 (* pitch i)) s {:font :small}]) key-map))))
+    (into [[:clear] [:fill e e (- (:w scr) e e) 11] [:text (v/x scr :center 0) (+ 2 e) "KEYS" {:align :center :ink :white :font :small}]]
+          (map-indexed (fn [i s] [:text x0 (+ 13 e (* pitch i)) s {:font :small}]) key-map))))
 
 (defn draw [m scr]
   (if (showing-map? m)

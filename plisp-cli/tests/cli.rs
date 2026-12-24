@@ -457,3 +457,171 @@ fn startup_refuses_main_clj_and_bad_names() {
         o.stderr
     );
 }
+
+/// Kills the child if a test fails before it stops it.
+#[cfg(unix)]
+struct Kill(std::process::Child);
+#[cfg(unix)]
+impl Drop for Kill {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
+fn start_server(d: &Path) -> (Kill, u16) {
+    let child = Command::new(env!("CARGO_BIN_EXE_plisp"))
+        .arg("nrepl-server")
+        .current_dir(d)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let k = Kill(child);
+    for _ in 0..200 {
+        if let Some(port) = std::fs::read_to_string(d.join(".nrepl-port")).ok().and_then(|t| t.trim().parse::<u16>().ok()) {
+            return (k, port);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("no .nrepl-port written");
+}
+
+#[cfg(unix)]
+fn read_until(s: &mut std::net::TcpStream, want: &str) -> String {
+    use std::io::Read;
+    let mut got = String::new();
+    let mut buf = vec![0u8; 4096];
+    for _ in 0..40 {
+        let n = s.read(&mut buf).unwrap_or(0);
+        got.push_str(&String::from_utf8_lossy(&buf[..n]));
+        if got.contains(want) || n == 0 {
+            break;
+        }
+    }
+    got
+}
+
+/// `plisp nrepl-server` (docs/design/plisp-command.md §2): finds a free port on this computer only, writes
+/// `.nrepl-port`, answers an editor's `eval`, and on Ctrl-C stops a running eval, removes the file and exits 0.
+#[cfg(unix)]
+#[test]
+fn nrepl_server_serves_an_editor_and_stops_on_ctrl_c() {
+    use std::net::TcpStream;
+    let d = dir("nrepl-server", &[]);
+    let _ = std::fs::remove_file(d.join(".nrepl-port"));
+    let (mut k, port) = start_server(&d);
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+    s.write_all(b"d2:id1:12:op5:clonee").unwrap();
+    assert!(read_until(&mut s, "new-session").contains("new-session"));
+    s.write_all(b"d4:code7:(+ 1 2)2:id1:22:op4:evale").unwrap();
+    let got = read_until(&mut s, "done");
+    assert!(got.contains("5:value1:3"), "eval answer: {got}");
+    // An endless loop: Ctrl-C stops it at once, not when the step budget ends.
+    s.write_all(b"d4:code17:(loop [] (recur))2:id1:32:op4:evale").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let t = std::time::Instant::now();
+    assert!(Command::new("kill").args(["-INT", &k.0.id().to_string()]).status().unwrap().success());
+    let status = k.0.wait().unwrap();
+    assert_eq!(status.code(), Some(0));
+    assert!(t.elapsed() < std::time::Duration::from_secs(5), "took {:?}", t.elapsed());
+    assert!(!d.join(".nrepl-port").exists(), ".nrepl-port left behind");
+}
+
+/// A second server in the same folder refuses to start, and leaves the first one's file alone.
+#[cfg(unix)]
+#[test]
+fn nrepl_server_refuses_a_second_start_in_one_folder() {
+    let d = dir("nrepl-server-twice", &[]);
+    let _ = std::fs::remove_file(d.join(".nrepl-port"));
+    let (_k, port) = start_server(&d);
+    let o = plisp(&d, &["nrepl-server"], "");
+    assert_eq!(o.code, 1, "{}", o.stderr);
+    assert!(o.stderr.contains(&format!("already runs in this folder, on port {port}")), "{}", o.stderr);
+    assert_eq!(std::fs::read_to_string(d.join(".nrepl-port")).unwrap().trim(), port.to_string());
+}
+
+#[test]
+fn nrepl_server_rejects_a_bad_port() {
+    let d = dir("nrepl-server-bad", &[]);
+    let o = plisp(&d, &["nrepl-server", "abc"], "");
+    assert_eq!(o.code, 2, "{}", o.stderr);
+    assert!(o.stderr.contains("one port number"), "{}", o.stderr);
+}
+
+/// SIGTERM ends a run that is not a server (a REPL or script under `docker stop`) at once, with exit code 143.
+#[cfg(unix)]
+#[test]
+fn sigterm_ends_a_running_script() {
+    let d = dir("sigterm-script", &[]);
+    let mut k = Kill(
+        Command::new(env!("CARGO_BIN_EXE_plisp"))
+            .args(["-e", "(loop [] (recur))"])
+            .current_dir(&d)
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &k.0.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let t = std::time::Instant::now();
+    assert_eq!(k.0.wait().unwrap().code(), Some(143));
+    assert!(t.elapsed() < std::time::Duration::from_secs(5));
+}
+
+/// Many endless evals queued by an editor: SIGTERM and Ctrl-C still stop the server within seconds (`docker stop`
+/// waits 10 s), because the server answers one message at a time and a signal stops the eval in progress.
+#[cfg(unix)]
+#[test]
+fn nrepl_server_stops_fast_with_evals_queued() {
+    use std::net::TcpStream;
+    for sig in ["-TERM", "-INT"] {
+        let d = dir("nrepl-server-queued", &[]);
+        let _ = std::fs::remove_file(d.join(".nrepl-port"));
+        let (mut k, port) = start_server(&d);
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        s.write_all(b"d2:id1:12:op5:clonee").unwrap();
+        read_until(&mut s, "new-session");
+        for i in 0..12 {
+            let id = format!("q{i}");
+            s.write_all(
+                format!(
+                    "d4:code17:(loop [] (recur))2:id{}:{id}2:op4:evale",
+                    id.len()
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let t = std::time::Instant::now();
+        assert!(
+            Command::new("kill")
+                .args([sig, &k.0.id().to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert_eq!(k.0.wait().unwrap().code(), Some(0), "{sig}");
+        assert!(
+            t.elapsed() < std::time::Duration::from_secs(5),
+            "{sig} took {:?}",
+            t.elapsed()
+        );
+        assert!(
+            !d.join(".nrepl-port").exists(),
+            "{sig}: .nrepl-port left behind"
+        );
+    }
+}

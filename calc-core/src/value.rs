@@ -1419,6 +1419,11 @@ pub struct Decimal {
 /// zeros). Above it → `Error::Eval("too big")`. §14.2.
 pub const MAX_DECIMAL_SCALE: i64 = 4096;
 
+/// The most trailing decimal zeros `Value::decimal` strips in one division (it builds `10^c` for
+/// c up to this, so the strip's scratch is a few hundred bits whatever the number's size).
+#[doc(hidden)]
+pub const STRIP_CHUNK: i64 = 100;
+
 fn too_big() -> Error {
     Error::Eval(alloc::string::String::from("too big"))
 }
@@ -1478,23 +1483,28 @@ impl Value {
         if u.is_zero() {
             s = 0;
         } else {
-            // Strip trailing decimal zeros in chunks (L2 review, MINOR 4: one division per digit
-            // was O(digits) big divisions). A decimal zero needs a binary zero, so the binary
-            // trailing-zero count bounds how many there can be.
+            // Strip trailing decimal zeros in chunks of at most `STRIP_CHUNK` digits (L2 review,
+            // MINOR 4: one division per digit was O(digits) big divisions; PLI-14: a chunk as
+            // wide as the binary trailing-zero count built a 10^c as big as the number itself,
+            // twice over in the halving, so the chunk is capped and a number with no factor 5
+            // is not divided at all). A decimal zero needs a binary zero and a factor 5, so the
+            // binary trailing-zero count bounds how many there can be.
             let mut left = u.trailing_zeros().unwrap_or(0) as i64;
-            let mut step = left.max(1);
-            while left > 0 {
-                let c = step.min(left);
-                let p = num_traits::pow(BigInt::from(10), c as usize);
-                let (q, r) = num_integer::Integer::div_rem(&u, &p);
-                if r.is_zero() {
-                    u = q;
-                    s -= c;
-                    left -= c;
-                } else if c == 1 {
-                    break;
-                } else {
-                    step = c / 2;
+            if left > 0 && num_integer::Integer::is_multiple_of(&u, &BigInt::from(5)) {
+                let mut step = if left > STRIP_CHUNK { STRIP_CHUNK } else { left };
+                while left > 0 {
+                    let c = step.min(left);
+                    let p = num_traits::pow(BigInt::from(10), c as usize);
+                    let (q, r) = num_integer::Integer::div_rem(&u, &p);
+                    if r.is_zero() {
+                        u = q;
+                        s -= c;
+                        left -= c;
+                    } else if c == 1 {
+                        break;
+                    } else {
+                        step = c / 2;
+                    }
                 }
             }
         }
@@ -2759,6 +2769,7 @@ impl Walk {
                 }
                 // A chunk's items, then its rest (CADR-0175).
                 Value::Obj(_) if coll.as_chunk().is_some() => {
+                    #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
                     let c = coll.as_chunk().expect("checked");
                     if let Some(v) = c.items.get(at) {
                         self.at += 1;

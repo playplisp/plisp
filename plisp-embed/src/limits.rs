@@ -26,7 +26,7 @@ use crate::Status;
 use alloc::rc::Rc;
 use portable_atomic_util::Arc;
 use calc_core::env::{BusyHook, CANCEL_EVERY, CancelHook};
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 use portable_atomic::{AtomicBool, Ordering};
 
 /// What the hook and `Limits` share (one thread: plain `Cell`s).
@@ -35,6 +35,8 @@ struct Count {
     used: Cell<u32>,
     /// Why the hook cancelled the current call, if it did.
     reason: Cell<Option<Status>>,
+    /// A host's poll for an interrupt that arrives on its own channel (the nREPL adapter). `true` stops the call.
+    poll: RefCell<Option<crate::OutPoll>>,
 }
 
 /// One instance's limits: its step budget, its interrupt flag, and the reason of the last stop.
@@ -53,8 +55,14 @@ impl Limits {
             count: Rc::new(Count {
                 used: Cell::new(0),
                 reason: Cell::new(None),
+                poll: RefCell::new(None),
             }),
         }
+    }
+
+    /// Install (or remove) the host's interrupt poll, called with each cancel check (every 256 steps).
+    pub fn set_poll(&self, poll: Option<crate::OutPoll>) {
+        *self.count.poll.borrow_mut() = poll;
     }
 
     /// Install the counting cancel hook on `env` (and on every clone of it). This replaces the cancel
@@ -76,6 +84,12 @@ impl Limits {
                 count.reason.set(Some(Status::Interrupted));
                 return true;
             }
+            if let Some(f) = count.poll.borrow().as_ref()
+                && f()
+            {
+                count.reason.set(Some(Status::Interrupted));
+                return true;
+            }
             if budget != 0 && used >= budget {
                 count.reason.set(Some(Status::Steps));
                 return true;
@@ -84,6 +98,11 @@ impl Limits {
         });
         let busy: BusyHook = Rc::new(|| {});
         env.set_hooks(cancel, busy);
+    }
+
+    /// True when this call was stopped by an interrupt or the step budget (so the error is not the code's own).
+    pub fn stopped(&self) -> bool {
+        self.count.reason.get().is_some()
     }
 
     /// Start a top-level call: the step count goes back to zero and the last reason is cleared.

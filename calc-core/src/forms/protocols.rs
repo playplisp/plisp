@@ -85,6 +85,7 @@ fn defprotocol(args: &[Form]) -> Result<Form> {
         }
         let mut fn_arities = Vec::new();
         for v in &vecs {
+            #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
             let Form::Vector(ps) = v else { unreachable!() };
             if ps.is_empty() {
                 return err(&format!("defprotocol {pname}: method {m} needs at least one parameter"));

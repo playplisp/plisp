@@ -285,10 +285,18 @@ pub struct DeviceInfo {
     pub power: Option<String>,
 }
 
+/// The model name About and the boot animation show. The unbranded build (PLI-75) says only what
+/// the thing is.
+pub const MODEL_NAME: &str = if cfg!(feature = "unbranded") {
+    "Calculator"
+} else {
+    "Pocket"
+};
+
 impl Default for DeviceInfo {
     fn default() -> Self {
         DeviceInfo {
-            model: "Pocket".to_string(),
+            model: MODEL_NAME.to_string(),
             serial: None,
             firmware_version: env!("CARGO_PKG_VERSION").to_string(),
             build_hash: "unknown".to_string(),

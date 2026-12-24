@@ -10,5 +10,10 @@ calc-core = { workspace = true }
 embedded-hal = { workspace = true }
 embedded-graphics = { workspace = true }
 
+[features]
+# Firmware for people who build their own clone (PLI-75): the cold-boot animation draws the parens
+# and the model name, never the brand pictures (`boot_art`). Pair it with `calc-core/unbranded`.
+unbranded = ["calc-core/unbranded"]
+
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "gif"] }

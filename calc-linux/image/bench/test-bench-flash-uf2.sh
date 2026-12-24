@@ -23,12 +23,29 @@ mkser() {
 run() { BOOTDIR="$t/boot" DEVDIR=/dev MOUNTCMD="$t/fakemount" SYSFS="$t/sys" SYSBLOCK="$t/blk" MOUNTS="$t/mounts" UNIT_LINK="$t/run/unit" SYSTTY="$t/tty" WAIT=1 sh "$here/bench-flash-uf2.sh" "$@"; }
 chk() { n="$1"; want="$2"; shift 2; out="$(run "$@" 2>/dev/null)"; rc=$?; [ "$rc" = "$want" ] || { echo "FAIL $n: rc=$rc out=$out"; fail=1; }; }
 none() { for f in "$t"/drive/*/a.uf2; do [ -e "$f" ] && { echo "FAIL $1: wrote $f"; fail=1; }; done; }
+# uf2 <lead block_no> <lead num> <body block_no> <body num> <file>: an E10 lead block and one body block.
+uf2() {
+  python3 - "$@" <<'PY'
+import struct, sys
+ln, lc, bn, bc, path = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+def blk(no, cnt, fam, addr):
+    return struct.pack("<8I", 0x0A324655, 0x9E5D5157, 0x2000, addr, 256, no, cnt, fam) + bytes(476) + struct.pack("<I", 0x0AB16F30)
+open(path, "wb").write(blk(ln, lc, 0xE48BFF57, 0x10FFFF00) + blk(bn, bc, 0xE48BFF59, 0x10000000))
+PY
+}
+uf2 0 2 1 2 "$t/old.uf2"      # old form: lead 0 of 2, body 1 of 2
+uf2 0 2 0 1 "$t/new.uf2"      # picotool form: lead 0 of 2, body 0 of 1
 chk "no board" 1 $A "$t/a.uf2"
 mk 1-2 000f $A sda1 RP2350
 chk "other id named" 1 $B "$t/a.uf2"; none "other id"
 chk "bad id" 1 '$(x)' "$t/a.uf2"
 chk "short id" 1 E48B "$t/a.uf2"
 chk "no image" 1 $A "$t/none.uf2"
+chk "old counted E10 form is refused before any copy" 1 $A "$t/old.uf2"; none "old form"
+[ -e "$t/drive/RP2350/old.uf2" ] && { echo "FAIL wrote the old form"; fail=1; }
+chk "picotool form is copied (no serial port, so rc 1)" 1 $A "$t/new.uf2"
+[ -e "$t/drive/RP2350/new.uf2" ] || { echo "FAIL did not copy the picotool form"; fail=1; }
+rm -f "$t/drive/RP2350/new.uf2"
 # the same folder mounted twice: refuse
 printf '/dev/sdz9 %s vfat rw 0 0\n' "$t/drive/RP2350" >> "$t/mounts"
 chk "mount point used twice" 1 $A "$t/a.uf2"; none "double mount"

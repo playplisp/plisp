@@ -128,8 +128,17 @@ async fn run(usb: Peri<'static, USB>) {
         write!(serial, "{:04x}", (id >> (16 * row)) as u16).ok();
     }
     let mut config = Config::new(0x1209, 0x0001);
-    config.manufacturer = Some("p'lisp");
-    config.product = Some("p'lisp RP2350");
+    // The unbranded build (PLI-75) names itself by what it is. The ids stay, so host tools still find it.
+    config.manufacturer = Some(if cfg!(feature = "unbranded") {
+        "DIY"
+    } else {
+        "p'lisp"
+    });
+    config.product = Some(if cfg!(feature = "unbranded") {
+        "Calculator RP2350"
+    } else {
+        "p'lisp RP2350"
+    });
     config.serial_number = Some(serial.as_str());
     config.max_power = 250;
     let mut b = Builder::new(

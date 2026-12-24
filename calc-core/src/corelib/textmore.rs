@@ -232,6 +232,7 @@ fn convert(cx: &mut Cx<'_>, conv: char, spec: &Spec, arg: &Value) -> Result<Stri
         // A double formats from its shortest decimal digits, rounded half up, as Java's does;
         // NaN and the infinities print Java's words.
         'f' if matches!(arg, Value::Double(x) if !x.is_finite()) => {
+            #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
             let Value::Double(x) = arg else { unreachable!() };
             let s = if x.is_nan() { "NaN" } else if *x > 0.0 { "Infinity" } else { "-Infinity" };
             String::from(s)
@@ -245,6 +246,7 @@ fn convert(cx: &mut Cx<'_>, conv: char, spec: &Spec, arg: &Value) -> Result<Stri
                 let (unscaled, scale) = match arg {
                     Value::Decimal(d) => (d.unscaled.clone(), d.scale),
                     Value::Double(x) => double_digits(*x),
+                    #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
                     _ => unreachable!(),
                 };
                 let (neg, whole, frac) = fixed(&unscaled, scale, p)?;

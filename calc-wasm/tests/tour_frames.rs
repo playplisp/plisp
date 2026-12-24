@@ -5,20 +5,22 @@
 //!
 //!     UPDATE_TOUR=1 cargo test -p calc-wasm --test tour_frames
 use calc_core::{keys_for, mem, Editor};
-use calc_device::screen::{render, DeviceStatus};
+use calc_device::screen::{render_caps, DeviceStatus, DisplayCaps};
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-const W: usize = 128;
-const H: usize = 64;
-
-struct Screen([[bool; W]; H]);
+/// The calc panel's own screen, from `web/public/panel.json` (as `thumbs.rs`): 200 x 120 dots, 5:3.
+struct Screen {
+    w: usize,
+    h: usize,
+    px: Vec<bool>,
+}
 
 impl OriginDimensions for Screen {
     fn size(&self) -> Size {
-        Size::new(W as u32, H as u32)
+        Size::new(self.w as u32, self.h as u32)
     }
 }
 
@@ -27,8 +29,8 @@ impl DrawTarget for Screen {
     type Error = core::convert::Infallible;
     fn draw_iter<I: IntoIterator<Item = Pixel<BinaryColor>>>(&mut self, px: I) -> Result<(), Self::Error> {
         for Pixel(p, c) in px {
-            if (0..W as i32).contains(&p.x) && (0..H as i32).contains(&p.y) {
-                self.0[p.y as usize][p.x as usize] = c.is_on();
+            if (0..self.w as i32).contains(&p.x) && (0..self.h as i32).contains(&p.y) {
+                self.px[p.y as usize * self.w + p.x as usize] = c.is_on();
             }
         }
         Ok(())
@@ -39,22 +41,38 @@ fn web(path: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web/public/js").join(path)
 }
 
+/// The numbers after `"key": [` in web/public/panel.json, such as `panel_logical`.
+fn panel_numbers(key: &str) -> Vec<f64> {
+    let src = std::fs::read_to_string(web("../panel.json")).expect("panel.json");
+    let after = src.split(&format!("\"{key}\": [")).nth(1).unwrap_or_else(|| panic!("panel.json: no {key}"));
+    after.split(']').next().unwrap().split(',').map(|n| n.trim().parse().expect("a number")).collect()
+}
+
+/// The panel's size in dots and its dot pitch.
+fn panel() -> (usize, usize, DisplayCaps) {
+    let lg = panel_numbers("panel_logical");
+    let pitch = panel_numbers("pitch")[0]; // mm
+    let scale: f64 = std::fs::read_to_string(web("../panel.json")).unwrap().split("\"scale\": ").nth(1).unwrap().split(',').next().unwrap().trim().parse().unwrap();
+    (lg[0] as usize, lg[1] as usize, DisplayCaps::with_pitch_um((pitch * scale * 1000.0).round() as u32))
+}
+
 const FORMS: [&str; 2] = ["(defn sq [x] (* x x))", "(map sq [1 2 3])"];
 
 /// The screen after the first `n` keys of `forms`, as horizontal runs of lit pixels: a path to stroke 1 wide.
 fn path(forms: &[&str], n: usize) -> String {
-    let mut screen = Screen([[false; W]; H]);
+    let (w, h, caps) = panel();
+    let mut screen = Screen { w, h, px: vec![false; w * h] };
     mem::scoped(|| {
         let mut ed = Editor::new();
         for k in forms.iter().flat_map(|f| keys_for(f).into_iter().collect::<Vec<_>>()).take(n) {
             ed.input(k);
         }
-        render(&ed.view(), &DeviceStatus::default(), &mut screen).unwrap();
+        render_caps(&ed.view(), &DeviceStatus::default(), caps, &mut screen).unwrap();
     });
     let mut d = String::new();
-    for (y, row) in screen.0.iter().enumerate() {
+    for (y, row) in screen.px.chunks(w).enumerate() {
         let mut x = 0;
-        while x < W {
+        while x < w {
             let n = row[x..].iter().take_while(|on| **on).count();
             if n > 0 {
                 write!(d, "M{x} {y}.5h{n}").unwrap();

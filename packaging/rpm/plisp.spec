@@ -36,7 +36,7 @@ install -Dm0755 target/release/plisp %{buildroot}%{_bindir}/plisp
 ln -s plisp %{buildroot}%{_bindir}/plojure
 
 %files
-%license LICENSE-MIT LICENSE-APACHE
+%license LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt
 %doc README.md
 %{_bindir}/plisp
 %{_bindir}/plojure

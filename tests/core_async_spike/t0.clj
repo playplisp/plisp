@@ -1,0 +1,7 @@
+(ns t0 (:require [async :refer [chan put! take! run!]]))
+(def c (chan 1))
+(def out (atom []))
+(take! c (fn [v] (swap! out conj [:got v])))
+(put! c 42 nil)
+(run!)
+(println @out)

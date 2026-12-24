@@ -218,11 +218,17 @@ pulse1: duty=25 vol=8 decay=3 E6 C6 E6 C6 G6 - - - E6 C6 E6 C6 G6 - - - - - - - 
    :watch ["CLICK START, STOP" "DEL  CLEAR" "( )  TIMER, POMO"]
    :pomo  ["CLICK START, PAUSE" "DEL  START OVER" "25 WORK, 5 REST" "( )  TIMER, WATCH"]})
 
+(defn- edge
+  "Dots kept clear at the top and the sides: none at 128 x 64 (the title sits on row 0), 3 once the screen
+  is the 200 x 120 panel's size."
+  [scr]
+  (if (>= (:h scr) v/min-h) 3 0))
+
 (defn- draw-map [m scr]
   (let [lines (get key-maps (:mode m))
         x0 (v/x scr :center (dec (* 6 (apply max (map count lines)))))]
-    (into [[:clear] [:fill 0 0 (:w scr) 11] [:text (v/x scr :center 0) 1 "KEYS" {:align :center :ink :white}]]
-          (map-indexed (fn [i s] [:text (max 1 x0) (+ 13 (* 9 i)) s {:font :small}]) lines))))
+    (into [[:clear] [:fill (edge scr) (edge scr) (- (:w scr) (* 2 (edge scr))) 11] [:text (v/x scr :center 0) (inc (edge scr)) "KEYS" {:align :center :ink :white}]]
+          (map-indexed (fn [i s] [:text (max 1 x0) (+ 13 (edge scr) (* 9 i)) s {:font :small}]) lines))))
 
 (defn- watch-text [ms]
   (let [s (quot ms 1000) t (quot (rem ms 1000) 100)]
@@ -251,15 +257,15 @@ pulse1: duty=25 vol=8 decay=3 E6 C6 E6 C6 G6 - - - E6 C6 E6 C6 G6 - - - - - - - 
     (let [[big line] (view-parts m)
           line (if (:hold m) "click to go on" line)
           mid (v/x scr :center 0)
-          line-y (v/y scr :bottom 7 13)
+          line-y (v/y scr :bottom 7 (+ 13 (edge scr)))
           k (scale-for big scr)
           ;; the big time in the middle of the space between the title line and `line`
           big-y (+ 8 (quot (- line-y 8 (* 5 k)) 2))
-          out (-> [[:clear] [:text 1 0 (get mode-names (:mode m)) {:font :small}]
-                   [:text (v/x scr :right 0 1) 0 "( )" {:font :small :align :right}]]
+          out (-> [[:clear] [:text (max 1 (edge scr)) (edge scr) (get mode-names (:mode m)) {:font :small}]
+                   [:text (v/x scr :right 0 (max 1 (edge scr))) (edge scr) "( )" {:font :small :align :right}]]
                   (into (big-text big k mid big-y))
                   (conj [:text mid line-y line {:align :center :font :small}])
-                  (conj [:text mid (v/y scr :bottom 7 2) "hold SHIFT for keys" {:align :center :font :small}]))
+                  (conj [:text mid (v/y scr :bottom 7 (+ 2 (edge scr))) "hold SHIFT for keys" {:align :center :font :small}]))
           flash (or (and (:ring m) (even? (quot (- (:now m) (:ring m)) 250)))
                     (and (:flash-until m) (< (:now m) (:flash-until m)) (even? (quot (:now m) 250))))]
       (if flash (conj out [:invert 0 0 (:w scr) (:h scr)]) out))))

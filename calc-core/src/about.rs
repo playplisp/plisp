@@ -76,6 +76,11 @@ impl About {
                 "num-bigint/traits/int".to_string(),
                 "MIT or Apache-2.0".to_string(),
             ),
+            // The unbranded build (PLI-75) has no handbook to point to; it points to the licence file
+            // that ships next to the image instead.
+            #[cfg(feature = "unbranded")]
+            _ => ("Licences".to_string(), "see LICENSES.txt".to_string()),
+            #[cfg(not(feature = "unbranded"))]
             _ => ("Find out more".to_string(), HANDBOOK_URL.to_string()),
         };
         [fit(a), fit(b)]
@@ -199,7 +204,10 @@ mod tests {
         let v = view(&a);
         assert_eq!(
             v.lines,
-            ["Model Pocket".to_string(), "Serial -".to_string()]
+            [
+                format!("Model {}", crate::services::MODEL_NAME),
+                "Serial -".to_string()
+            ]
         );
     }
 
@@ -246,7 +254,10 @@ mod tests {
         assert_eq!(got[2], ["Flash used 300K", "free 1700K apps 2"]);
         assert_eq!(got[3], ["Power", "Battery 87%"]);
         assert_eq!(got[4], ["num-bigint/traits/int", "MIT or Apache-2.0"]);
+        #[cfg(not(feature = "unbranded"))]
         assert_eq!(got[5], ["Find out more", HANDBOOK_URL]);
+        #[cfg(feature = "unbranded")]
+        assert_eq!(got[5], ["Licences", "see LICENSES.txt"]);
         assert_eq!(a.page(), 0); // wrapped
     }
 

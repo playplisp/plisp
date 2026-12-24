@@ -236,6 +236,7 @@ fn expand(f: Form) -> Result<Form, String> {
         && h != "quote"
         && let Some(m) = macro_name(h)
     {
+        #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
         let Form::List(v) = f else { unreachable!() };
         let line = v.line();
         let args: Vec<Form> = v.into_iter().skip(1).collect();
@@ -286,6 +287,7 @@ fn defsprite(args: Vec<Form>) -> Result<Form, String> {
     } else if rest.iter().all(|f| matches!(f, Form::Vector(_))) {
         let mut fs = Vec::new();
         for f in rest {
+            #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
             let Form::Vector(rows) = f else {
                 unreachable!()
             };
@@ -501,6 +503,7 @@ fn defsong(args: Vec<Form>) -> Result<Form, String> {
     };
     let mut rest: Vec<Form> = Vec::new();
     if let Some(Form::Map(_)) = it.peek() {
+        #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
         let Some(Form::Map(m)) = it.next() else {
             unreachable!()
         };
@@ -516,6 +519,7 @@ fn defsong(args: Vec<Form>) -> Result<Form, String> {
         if VOICES.contains(&k.as_str()) {
             break;
         }
+        #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
         let Some(Form::Keyword(k)) = it.next() else {
             unreachable!()
         };
@@ -737,7 +741,9 @@ fn print_lines(f: &Form, out: &mut String, line: &mut u32) {
         Form::List(v) if meta_names(v).is_some() => {
             // `(" dynamic" [name [meta…] …] inner)` is how the reader keeps `^meta` on a def
             // name (CADR-0166, CADR-0167): print `inner` with the `^meta` back before the name.
+            #[allow(clippy::unwrap_used, reason = "audited: the case is ruled out just above")]
             let (names, inner) = meta_names(v).unwrap();
+            #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
             let Form::List(items) = inner else { unreachable!() };
             out.push('(');
             for (i, x) in items.iter().enumerate() {

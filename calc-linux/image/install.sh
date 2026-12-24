@@ -14,7 +14,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 # Linux tools the station leans on (CADR-0206, CADR-0215).
 apt-get update
-apt-get install -y --no-install-recommends picotool dosfstools mtools zip
+apt-get install -y --no-install-recommends dosfstools mtools zip
 
 install -m 0755 "$HERE/plisp-rig" /usr/local/bin/plisp-rig
 install -d /etc/plisp-rig /var/lib/plisp-rig/images /var/lib/plisp-rig/bundles

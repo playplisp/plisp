@@ -19,7 +19,7 @@ pub const SERVICE: &str = "_plisp._tcp.local.";
 /// Generic USB serial bridges: Arduino clones, printers and the ESP32-CAM's adapter all use them, and opening one on
 /// Linux or macOS can restart what is behind it. They are asked only with `plisp devices --all` or `-s PORT`.
 pub fn generic(maker: &str) -> bool {
-    matches!(maker, "CH340" | "CH9102")
+    matches!(maker, "CH340" | "CH9102" | "CP2102")
 }
 
 const USB_IDS: &[(u16, Option<u16>, &str)] = &[
@@ -31,6 +31,7 @@ const USB_IDS: &[(u16, Option<u16>, &str)] = &[
     (0x1209, Some(0x0001), "p'lisp calc (dev)"),
     (0x1a86, Some(0x7523), "CH340"),
     (0x1a86, Some(0x55d4), "CH9102"),
+    (0x10c4, Some(0xea60), "CP2102"),
 ];
 
 /// The error a Ctrl-C during a call gives.
@@ -407,7 +408,7 @@ pub fn fill_info(b: &mut Board, c: &mut Client, wait: Duration) {
 }
 
 /// The p'lisp version `describe` reports, if any.
-fn described_version(rs: &[Dict]) -> Option<String> {
+pub fn described_version(rs: &[Dict]) -> Option<String> {
     let Some(Value::Dict(vs)) = rs.iter().find_map(|r| r.get(b"versions".as_slice())) else {
         return None;
     };
@@ -417,6 +418,29 @@ fn described_version(rs: &[Dict]) -> Option<String> {
         }
     }
     None
+}
+
+/// The board target `describe` reports under `versions.board.version-string` (TB-24-F6).
+pub fn described_board(rs: &[Dict]) -> Option<String> {
+    let Some(Value::Dict(vs)) = rs.iter().find_map(|r| r.get(b"versions".as_slice())) else {
+        return None;
+    };
+    let Some(Value::Dict(b)) = vs.get(b"board".as_slice()) else {
+        return None;
+    };
+    text(b, "version-string")
+        .map(|t| clean(&t))
+        .filter(|t| !t.is_empty())
+}
+
+/// The ops `describe` advertises, if any.
+pub fn described_ops(rs: &[Dict]) -> Vec<String> {
+    let Some(Value::Dict(ops)) = rs.iter().find_map(|r| r.get(b"ops".as_slice())) else {
+        return vec![];
+    };
+    ops.keys()
+        .map(|k| String::from_utf8_lossy(k).into_owned())
+        .collect()
 }
 
 // ------------------------------------------------------------------ USB
@@ -436,7 +460,7 @@ pub fn open_serial(port: &str) -> Result<Box<dyn Stream>, serialport::Error> {
     Ok(Box::new(p))
 }
 
-fn known_usb(vid: u16, pid: u16) -> Option<&'static str> {
+pub fn known_usb(vid: u16, pid: u16) -> Option<&'static str> {
     USB_IDS
         .iter()
         .find(|(v, p, _)| *v == vid && p.is_none_or(|p| p == pid))
@@ -493,7 +517,7 @@ fn unasked(port: &str, maker: &'static str) -> Board {
     }
 }
 
-fn probe_usb(port: &str, maker: &'static str) -> Board {
+pub fn probe_usb(port: &str, maker: &'static str) -> Board {
     let mut b = unasked(port, maker);
     let io = match open_serial(port) {
         Ok(io) => io,
@@ -516,6 +540,10 @@ fn probe_usb(port: &str, maker: &'static str) -> Board {
     };
     b.state = "ready".into();
     b.firmware = described_version(&rs);
+    if let Some(board) = described_board(&rs) {
+        b.board = Some(board);
+        b.board_from = "build";
+    }
     fill_info(&mut b, &mut c, Duration::from_millis(1500));
     b
 }
@@ -679,9 +707,40 @@ mod tests {
         assert_eq!(known_usb(0x303a, 0x1001), Some("Espressif USB serial"));
         assert_eq!(known_usb(0x239a, 0x8114), Some("Adafruit"));
         assert_eq!(known_usb(0x1a86, 0x7523), Some("CH340"));
+        assert_eq!(known_usb(0x10c4, 0xea60), Some("CP2102"));
         assert_eq!(known_usb(0x0403, 0x6001), None);
-        assert!(generic("CH340") && !generic("Espressif USB serial"));
+        assert!(generic("CH340") && generic("CH9102") && generic("CP2102"));
+        assert!(!generic("Espressif USB serial"));
         assert_eq!(clean("kit\u{1b}[2Jchen"), "kit[2Jchen");
+    }
+
+    #[test]
+    fn described_board_reads_versions_board_version_string() {
+        let mut board_ver = Dict::new();
+        put(&mut board_ver, "version-string", "esp32s3-feather");
+        let mut plisp_ver = Dict::new();
+        put(&mut plisp_ver, "version-string", "0.4.0");
+        let mut versions = Dict::new();
+        versions.insert(b"board".to_vec(), Value::Dict(board_ver));
+        versions.insert(b"plisp".to_vec(), Value::Dict(plisp_ver));
+        let mut ops = Dict::new();
+        ops.insert(b"fw-boot".to_vec(), Value::Dict(Dict::new()));
+        ops.insert(b"describe".to_vec(), Value::Dict(Dict::new()));
+        let mut reply = Dict::new();
+        reply.insert(b"versions".to_vec(), Value::Dict(versions));
+        reply.insert(b"ops".to_vec(), Value::Dict(ops));
+
+        assert_eq!(
+            described_board(&[reply.clone()]).as_deref(),
+            Some("esp32s3-feather")
+        );
+        assert_eq!(
+            described_version(&[reply.clone()]).as_deref(),
+            Some("0.4.0")
+        );
+        let got_ops = described_ops(&[reply]);
+        assert!(got_ops.contains(&"fw-boot".to_string()));
+        assert!(got_ops.contains(&"describe".to_string()));
     }
 
     #[test]

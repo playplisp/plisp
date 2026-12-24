@@ -10,7 +10,26 @@ case "$arch" in
   armhf) nf=arm7 rpm= ;;
   *) echo "unknown arch $arch" >&2; exit 2 ;;
 esac
+# The licence texts of the third-party crates inside the binary travel with it (the licences ask for
+# this): tools/third_party_licences.py writes them for this architecture. No file, no package.
+case "$arch" in
+  amd64) triple=x86_64-unknown-linux-gnu ;;
+  arm64) triple=aarch64-unknown-linux-gnu ;;
+  armhf) triple=armv7-unknown-linux-gnueabihf ;;
+esac
 tmp=$(mktemp -d)
+if [ -f "$(dirname "$bin")/THIRD-PARTY-LICENSES.txt" ]; then
+  # The release archive carries it beside the binary.
+  cp "$(dirname "$bin")/THIRD-PARTY-LICENSES.txt" "$tmp/"
+else
+  here=$(cd "$(dirname "$0")" && pwd)
+  tool=
+  for t in "$here/../tools/third_party_licences.py" "$here/../../../third_party_licences.py"; do
+    [ -f "$t" ] && tool=$t && break
+  done
+  [ -n "$tool" ] || { echo "third_party_licences.py not found: no package without its notices" >&2; exit 1; }
+  python3 -I "$tool" --preset plisp-cli --target "$triple" write "$tmp/THIRD-PARTY-LICENSES.txt"
+fi
 cat > "$tmp/nfpm.yaml" <<YAML
 name: plisp
 arch: $nf
@@ -32,6 +51,8 @@ contents:
     dst: /usr/share/doc/plisp/LICENSE-MIT
   - src: LICENSE-APACHE
     dst: /usr/share/doc/plisp/LICENSE-APACHE
+  - src: $tmp/THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/plisp/THIRD-PARTY-LICENSES.txt
 YAML
 mkdir -p "$out"
 nfpm package -f "$tmp/nfpm.yaml" -p deb -t "$out/plisp_$arch.deb"

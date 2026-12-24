@@ -1,0 +1,30 @@
+// PLI-95 probe. Copy to calc-core/tests/zz_nodes_probe.rs, run
+//   NODES_FILES="a.cljc b.cljc" cargo test -p calc-core --test zz_nodes_probe -- --nocapture
+// then delete the copy. Counts the nodes a code image (calc-core/src/image_libs.rs) would hold.
+use calc_core::clojure_app::top_level_forms;
+use calc_core::reader::read;
+use calc_core::value::Form;
+
+fn count(f: &Form) -> usize {
+    1 + match f {
+        Form::List(v) | Form::Vector(v) | Form::Set(v) => v.iter().map(count).sum(),
+        Form::Map(v) => v.iter().map(|(k, x)| count(k) + count(x)).sum(),
+        _ => 0,
+    }
+}
+
+#[test]
+fn nodes() {
+    for path in std::env::var("NODES_FILES").unwrap().split_whitespace() {
+        let text = std::fs::read_to_string(path).unwrap();
+        let mut n = 0;
+        let mut forms = 0;
+        for part in top_level_forms(&text) {
+            if let Ok(f) = read(part) {
+                n += count(&f);
+                forms += 1;
+            }
+        }
+        println!("NODES {path} forms={forms} nodes={n} source_bytes={}", text.len());
+    }
+}

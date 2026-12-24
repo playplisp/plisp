@@ -1,0 +1,6 @@
+(go-loop! [i 0] (when (< i 3) (>! c1 i) (swap! log conj [:put i]) (recur (inc i))))
+(go-loop! [] (let [v (<! c1)] (when (some? v) (swap! log conj [:take v]) (recur))))
+(go-loop! [period 500 on false] (let [[v ch] (alts! [btn (timeout period)])] (if (= ch btn) (recur (if (= v :fast) 100 500) on) (do (swap! leds conj [(- @a/now t0) (if on 0 1)]) (recur period (not on))))))
+(go! (let [x (<! a)] (>! b (inc x)) (let [y (<! b)] (swap! log conj y))))
+(go (let [x (<! a)] (>! b (inc x)) (swap! log conj x)))
+(go-loop [i 0] (when (< i 3) (>! c1 i) (recur (inc i))))

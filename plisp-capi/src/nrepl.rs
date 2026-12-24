@@ -1,18 +1,20 @@
 //! The `plisp_nrepl.h` calls (LIB1-C3): a TCP loopback `plisp_nrepl::Transport` and a `plisp_nrepl::Evaluator`
 //! over one `plisp-embed` instance. Everything runs on the thread that calls `plisp_nrepl_poll`.
 //!
-//! What this first cut leaves out (named so the adapters batch picks it up): an editor `interrupt` during an eval
-//! (the instance's step budget still stops a runaway loop; `plisp-embed` has no poll hook for the transport yet),
-//! `out`/`err` streaming of `println`, and `completions`/`lookup` (they answer with nothing). An eval answers one
-//! `value`, the last form's.
+//! What is still open (named so the adapters batch picks it up): `*1`, `*2`, `*3` and `*e` per session
+//! (they are the instance's, shared by every session). An editor `interrupt` during an eval is seen within about 10 ms
+//! (`Plisp::set_poll`, which polls the transport through the core's `EvalHost::interrupted`).
+//! Text a form prints goes out as it is printed. `completions` and `lookup` answer from p'lisp's own `apropos` and `doc`.
 #![allow(clippy::missing_safety_doc, non_camel_case_types)]
 
 use crate::capi::Instance;
 use plisp_embed::Status;
 use ::plisp_nrepl::{
     Auth, Completion, Config, EvalHost, EvalOutcome, Evaluator, FileInfo, Incoming, NoAudit, PeerId, Server,
-    SessionError, Stop, Transport, TransportError,
+    SessionError, Stop, Stream, Transport, TransportError,
 };
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -28,6 +30,10 @@ const MAX_BUFFER: usize = Config::MAX_MESSAGE + 1024;
 pub struct Eval {
     inst: *const Instance,
 }
+
+/// Set by a host that is shutting down (`plisp nrepl-server` on Ctrl-C or SIGTERM): evals still queued by an editor
+/// do not run, and the one in progress stops. An atomic store, so a signal handler may set it.
+pub static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A session remembers its namespace; the instance's globals are shared.
 pub struct Session {
@@ -53,9 +59,7 @@ impl Eval {
     }
 
     fn current_ns(&self) -> String {
-        self.eval_print("(str (ns-name *ns*))")
-            .map(|s| s.trim_matches('"').to_string())
-            .unwrap_or_else(|_| "user".into())
+        self.inst().plisp().current_ns_name()
     }
 }
 
@@ -76,37 +80,163 @@ impl Evaluator for Eval {
         code: &str,
         ns: Option<&str>,
         _file: Option<&FileInfo<'_>>,
-        _host: &mut dyn EvalHost,
+        host: &mut dyn EvalHost,
     ) -> EvalOutcome {
+        if STOPPING.load(std::sync::atomic::Ordering::Relaxed) {
+            return EvalOutcome { values: Vec::new(), ns: session.ns.clone(), stop: Stop::Interrupted };
+        }
         // The editor's namespace is its session's; the game's own namespace is put back afterwards.
         let ns = ns.unwrap_or(&session.ns).to_string();
         let p = self.inst().plisp();
         let f = p.frame_push();
-        let (v, after) = p.eval_in_ns(Some(&ns), code);
-        let r = v.and_then(|v| p.print_edn(v)).map_err(|s| (s, p.error()));
+        // An editor's `interrupt` arrives on the socket while this thread evaluates. The cancel check polls the host
+        // (at most every 10 ms), which reads the socket and answers `true` for an interrupt of this session. The
+        // pointer is only used while `p.eval_each_in_ns` below runs, and is cleared before `host` is used again.
+        // SAFETY: erases the lifetime of `host`; see above.
+        let hostp: *mut (dyn EvalHost + 'static) = unsafe { std::mem::transmute::<*mut dyn EvalHost, _>(&mut *host) };
+        let last = std::cell::Cell::new(Instant::now());
+        p.set_poll(Some(Rc::new(move || {
+            if STOPPING.load(std::sync::atomic::Ordering::Relaxed) {
+                return true;
+            }
+            if last.get().elapsed() < Duration::from_millis(10) {
+                return false;
+            }
+            last.set(Instant::now());
+            // SAFETY: `hostp` points at `host`, which outlives the eval this hook runs in.
+            unsafe { (*hostp).interrupted() }
+        })));
+        // Printed text goes to the editor as it is printed (an `out` reply each), through the same pointer.
+        let hostp2 = hostp;
+        p.set_out(Some(Rc::new(move |t: &str| {
+            // SAFETY: as above.
+            unsafe { (*hostp2).print(Stream::Out, t) };
+        })));
+        // The hooks hold `hostp`, so they are cleared on every way out, a panic included. A panic also poisons the
+        // instance, as `plisp_eval` does.
+        struct Clear<'a>(&'a Instance);
+        impl Drop for Clear<'_> {
+            fn drop(&mut self) {
+                self.0.plisp().set_poll(None);
+                self.0.plisp().set_out(None);
+                if std::thread::panicking() {
+                    self.0.panicked.set(true);
+                }
+            }
+        }
+        let clear = Clear(self.inst());
+        let (vals, r, after, missing) = p.eval_each_in_ns(Some(&ns), code);
+        drop(clear);
+        let mut values: Vec<String> = Vec::new();
+        let mut unprintable = false;
+        for v in vals {
+            match p.print_edn(v) {
+                Ok(t) => values.push(t),
+                Err(_) => {
+                    unprintable = true;
+                    break;
+                }
+            }
+        }
+        let err = p.error();
         let _ = p.frame_pop(f);
-        session.ns = after;
-        let (values, stop) = match r {
-            Ok(v) => (vec![v], Stop::Done),
-            Err((Status::Steps, _)) => (vec![], Stop::Steps),
-            Err((Status::Interrupted, _)) => (vec![], Stop::Interrupted),
-            Err((Status::NoMem, _)) => (vec![], Stop::NoMem),
-            Err((_, msg)) => (vec![], Stop::Error(msg)),
+        if !missing {
+            session.ns = after;
+        }
+        let stop = match r {
+            Ok(()) if missing => Stop::NamespaceNotFound,
+            Ok(()) if unprintable => Stop::Error("a value cannot be printed whole".into()),
+            Ok(()) => Stop::Done,
+            Err(Status::Steps) => Stop::Steps,
+            Err(Status::Interrupted) => Stop::Interrupted,
+            Err(Status::NoMem) => Stop::NoMem,
+            Err(_) => Stop::Error(err),
         };
         EvalOutcome { values, ns: session.ns.clone(), stop }
     }
 
-    fn completions(&mut self, _s: &Session, _prefix: &str, _ns: Option<&str>) -> Vec<Completion> {
-        Vec::new()
+    fn completions(&mut self, s: &Session, prefix: &str, ns: Option<&str>) -> Vec<Completion> {
+        if !symbol_text(prefix) {
+            return Vec::new();
+        }
+        // `apropos` matches anywhere in the name; keep names that start with the typed text, from the namespaces
+        // the editor can see without a qualifier (clojure.core and its own), or from the one it typed.
+        let (qual, name) = match prefix.rsplit_once('/') {
+            Some((q, n)) => (Some(q), n),
+            None => (None, prefix),
+        };
+        let own = ns.unwrap_or(&s.ns);
+        let Ok(list) = self.eval_print(&format!("(apropos \"{name}\")")) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Completion> = list
+            .trim_matches(|c| c == '(' || c == ')')
+            .split_whitespace()
+            .filter_map(|full| {
+                let (vns, vname) = full.rsplit_once('/').unwrap_or(("", full));
+                let visible = match qual {
+                    Some(q) => vns == q,
+                    None => vns == "clojure.core" || vns == own,
+                };
+                (visible && vname.starts_with(name)).then(|| Completion {
+                    candidate: if qual.is_some() { format!("{vns}/{vname}") } else { vname.to_string() },
+                    ns: Some(vns.to_string()),
+                    kind: "function".into(),
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| a.candidate.cmp(&b.candidate));
+        out.dedup_by(|a, b| a.candidate == b.candidate);
+        out
     }
 
-    fn lookup(&mut self, _s: &Session, _sym: &str, _ns: Option<&str>) -> Option<Vec<(String, String)>> {
-        None
+    fn lookup(&mut self, s: &Session, sym: &str, ns: Option<&str>) -> Option<Vec<(String, String)>> {
+        if !symbol_text(sym) {
+            return None;
+        }
+        // `(doc sym)` prints a dashed line, `ns/name`, the arglists and the docstring, and nothing for an unknown
+        // symbol.
+        let ns = ns.unwrap_or(&s.ns).to_string();
+        let p = self.inst().plisp();
+        let f = p.frame_push();
+        let printed = Rc::new(RefCell::new(String::new()));
+        let sink = Rc::clone(&printed);
+        p.set_out(Some(Rc::new(move |t: &str| sink.borrow_mut().push_str(t))));
+        let _ = p.eval_in_ns(Some(&ns), &format!("(doc {sym})"));
+        p.set_out(None);
+        let _ = p.frame_pop(f);
+        let text = printed.take();
+        let mut lines = text.lines().filter(|l| !l.starts_with("-----"));
+        let full = lines.next()?.trim();
+        let (vns, name) = full.rsplit_once('/').unwrap_or(("", full));
+        let mut info = vec![("name".to_string(), name.to_string())];
+        if !vns.is_empty() {
+            info.push(("ns".into(), vns.into()));
+        }
+        let rest: Vec<&str> = lines.collect();
+        let arglists = rest.iter().find(|l| l.starts_with('(') || l.trim_start().starts_with('(')).map(|l| l.trim());
+        if let Some(a) = arglists {
+            info.push(("arglists-str".into(), a.trim_matches(|c| c == '(' || c == ')').to_string()));
+        }
+        let doc: Vec<&str> = rest
+            .iter()
+            .filter(|l| l.starts_with("  ") && !arglists.is_some_and(|a| l.trim() == a))
+            .map(|l| l.trim())
+            .collect();
+        if !doc.is_empty() {
+            info.push(("doc".into(), doc.join("\n")));
+        }
+        Some(info)
     }
 
     fn versions(&self) -> Vec<(String, String)> {
         vec![("plisp".into(), env!("CARGO_PKG_VERSION").into())]
     }
+}
+
+/// True when `t` is only symbol characters, so it can sit inside a form or a string without quoting.
+fn symbol_text(t: &str) -> bool {
+    !t.is_empty() && t.len() < 128 && t.chars().all(|c| c.is_alphanumeric() || "-_*+!?<>=./'&%$".contains(c))
 }
 
 // ---- the transport ------------------------------------------------------------------------------------------
@@ -121,6 +251,8 @@ pub struct Tcp {
     listener: TcpListener,
     conns: BTreeMap<String, Conn>,
     inbox: VecDeque<Incoming>,
+    /// Connections that closed since the last `take_gone`: the server closes their sessions.
+    gone: Vec<PeerId>,
     next: u64,
 }
 
@@ -128,7 +260,7 @@ impl Tcp {
     fn bind(port: u16) -> std::io::Result<Tcp> {
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))?;
         listener.set_nonblocking(true)?;
-        Ok(Tcp { listener, conns: BTreeMap::new(), inbox: VecDeque::new(), next: 0 })
+        Ok(Tcp { listener, conns: BTreeMap::new(), inbox: VecDeque::new(), gone: Vec::new(), next: 0 })
     }
 
     /// Accept what is waiting and read what has arrived; whole messages go to the inbox.
@@ -175,7 +307,13 @@ impl Tcp {
         }
         for id in dead {
             self.conns.remove(&id);
+            self.gone.push(PeerId(id));
         }
+    }
+
+    /// The peers whose connection closed since the last call.
+    fn take_gone(&mut self) -> Vec<PeerId> {
+        std::mem::take(&mut self.gone)
     }
 }
 
@@ -185,9 +323,11 @@ impl Transport for Tcp {
         self.inbox.pop_front()
     }
 
-    /// An editor interrupt during an eval is not seen yet (module docs): nothing is taken here.
+    /// During an eval: read what has arrived and hand over the next whole message. The core keeps the ones that are
+    /// not an `interrupt` for the running session until the eval returns.
     fn poll_interrupt(&mut self) -> Option<Incoming> {
-        None
+        self.pump();
+        self.inbox.pop_front()
     }
 
     fn send(&mut self, to: &PeerId, bytes: &[u8]) -> Result<(), TransportError> {
@@ -199,6 +339,7 @@ impl Transport for Tcp {
         let _ = c.stream.set_nonblocking(true);
         if r.is_err() {
             self.conns.remove(&to.0);
+            self.gone.push(to.clone());
         }
         r
     }
@@ -267,6 +408,8 @@ pub struct plisp_nrepl {
     tcp: Tcp,
     port: u16,
     start: Instant,
+    /// The instance this server evaluates on (`plisp_nrepl_stop` runs before `plisp_free`).
+    inst: *const Instance,
 }
 
 /// A fresh 128-bit epoch from the OS-seeded hasher (no extra dependency).
@@ -299,9 +442,13 @@ pub unsafe extern "C" fn plisp_nrepl_start(p: *mut Instance, port: u16, out: *mu
         }
     };
     let port = tcp.listener.local_addr().map(|a| a.port()).unwrap_or(port);
-    let mut server = Server::new(Config::new(Auth::Loopback), Eval { inst: p }, NoAudit);
+    // The core's default cap of 4 sessions is sized for a microcontroller. A desktop host serving stock editors needs
+    // more: CIDER opens two sessions per REPL, Calva two or three, and a second editor or a test suite adds more.
+    let mut cfg = Config::new(Auth::Loopback);
+    cfg.max_sessions = 64;
+    let mut server = Server::new(cfg, Eval { inst: p }, NoAudit);
     server.enable(epoch());
-    let n = Box::new(plisp_nrepl { server, tcp, port, start: Instant::now() });
+    let n = Box::new(plisp_nrepl { server, tcp, port, start: Instant::now(), inst: p });
     unsafe { *out = Box::into_raw(n) };
     0
 }
@@ -319,19 +466,41 @@ pub unsafe extern "C" fn plisp_nrepl_port(n: *const plisp_nrepl, port: *mut u16)
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plisp_nrepl_poll(n: *mut plisp_nrepl, wait_ms: u32) -> i32 {
+    unsafe { poll_max(n, wait_ms, usize::MAX) }
+}
+
+/// Like `plisp_nrepl_poll`, but answers at most `max` messages. `plisp nrepl-server` takes one at a time, so a stop
+/// signal is seen between two evals, not after every message an editor has queued.
+///
+/// # Safety
+/// The same as `plisp_nrepl_poll`.
+pub unsafe fn poll_max(n: *mut plisp_nrepl, wait_ms: u32, max: usize) -> i32 {
     let Some(n) = (unsafe { n.as_mut() }) else {
         return Status::BadHandle as i32;
     };
+    // After a panic in an eval the instance is poisoned, as for `plisp_eval`: nothing runs on it again.
+    if unsafe { &*n.inst }.panicked.get() {
+        return Status::Panic as i32;
+    }
     let r = catch_unwind(AssertUnwindSafe(|| {
         let deadline = Instant::now() + Duration::from_millis(u64::from(wait_ms));
         let mut handled = false;
+        let mut taken = 0usize;
         loop {
-            while let Some(msg) = n.tcp.recv(0) {
+            while taken < max
+                && let Some(msg) = n.tcp.recv(0)
+            {
                 let now = n.start.elapsed().as_millis() as u64;
                 n.server.handle(msg, &mut n.tcp, now);
                 handled = true;
+                taken += 1;
             }
-            if handled || Instant::now() >= deadline {
+            // After the messages: a connection's sessions go once the messages it sent were handled. (A message that arrives
+            // in the same read as the close is refused, since `pump` already dropped the connection.)
+            for peer in n.tcp.take_gone() {
+                n.server.peer_gone(&peer);
+            }
+            if handled || taken >= max || Instant::now() >= deadline {
                 break;
             }
             std::thread::sleep(Duration::from_millis(1));

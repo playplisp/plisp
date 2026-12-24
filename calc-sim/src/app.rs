@@ -600,6 +600,14 @@ pub struct CalcSimApp {
     /// Embed mode (`index.html?embed=1`, design §2): the device face only, no debug panel, and no
     /// storage at all (`new` does not load, `frame_ui` does not `persist`).
     embed_mode: bool,
+    /// Reader was installed for a book (`load_book`): it is in the menu only once a book is loaded.
+    pub(crate) reader_installed: bool,
+    /// The title of the book loaded last (`load_book`).
+    pub(crate) book_title: Option<String>,
+    /// What the last book load said (shown in the header).
+    pub(crate) book_note: Option<String>,
+    /// Files the browser has read from a drop, waiting for the next frame (the web only).
+    book_inbox: Rc<RefCell<Vec<(String, Vec<u8>)>>>,
     /// Whether the keypad and wheel are drawn when the host has not sent `config.keypad`
     /// (`?keys=0` clears it).
     embed_keys: bool,
@@ -734,6 +742,10 @@ impl CalcSimApp {
             dev: std::mem::ManuallyDrop::new(dev),
             embed: crate::embed::EmbedState::default(),
             embed_mode: embed,
+            reader_installed: false,
+            book_title: None,
+            book_note: None,
+            book_inbox: Rc::default(),
             embed_keys: keys,
             embed_view: EmbedView::Auto,
             wheel_hints: WheelHints::Show,
@@ -1011,6 +1023,60 @@ impl CalcSimApp {
                 EmbedIn::Refuse(r) => vec![SimMsg::from(r)],
             };
             self.embed_push_out(out);
+        }
+    }
+
+    /// Files dropped on the window or the page: a converted book's `book.idx` and `book.pNNN` open
+    /// in Reader (`load_book`). A dropped folder counts on the desktop. Not in the embed.
+    fn take_dropped_books(&mut self, ctx: &egui::Context) {
+        if self.embed_mode {
+            return;
+        }
+        // Read on the web in the background (a browser reads a file asynchronously); picked up here.
+        #[allow(unused_mut)]
+        let mut files: Vec<(String, Vec<u8>)> = std::mem::take(&mut *self.book_inbox.borrow_mut());
+        let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+        #[cfg(target_arch = "wasm32")]
+        if !dropped.is_empty() {
+            let inbox = self.book_inbox.clone();
+            let ctx = ctx.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                // The whole drop reaches the inbox at once, so no frame sees half a book.
+                let mut batch = Vec::new();
+                for f in dropped {
+                    let name = f.path().to_string_lossy().into_owned();
+                    let base = name.rsplit(['/', '\\']).next().unwrap_or(&name);
+                    // Only a book's own files are read (a stray huge file is never loaded). One the
+                    // browser cannot read is left out; the load then names what is missing.
+                    if crate::book::book_file(base)
+                        && let Ok(b) = f.bytes_async().await
+                    {
+                        batch.push((name, b));
+                    }
+                }
+                inbox.borrow_mut().extend(batch);
+                ctx.request_repaint();
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        for f in dropped {
+            let path = f.path().to_path_buf();
+            if path.is_dir() {
+                if let Some(p) = path.to_str() {
+                    files.extend(crate::book::read_dir(p).unwrap_or_default());
+                }
+            } else if path.file_name().and_then(|n| n.to_str()).is_some_and(crate::book::book_file)
+                && std::fs::metadata(&path).is_ok_and(|m| m.len() <= 16 * 1024)
+                && let Ok(b) = f.bytes()
+            {
+                files.push((path.to_string_lossy().into_owned(), b));
+            }
+        }
+        if files.is_empty() {
+            return;
+        }
+        if let Err(why) = self.load_book(files) {
+            self.book_note = Some(format!("Not a book: {why}"));
         }
     }
 
@@ -3230,6 +3296,8 @@ impl CalcSimApp {
             self.embed_fit_zoom(ui);
         }
 
+        self.take_dropped_books(ui.ctx());
+
         // F7 = plug / unplug, F8 = fast charge (not keypad keys; F1-F6 are). Not while typing.
         // The embed has no battery controls.
         if !self.embed_mode && !ui.memory(|m| m.has_focus(inject_id())) {
@@ -3342,6 +3410,11 @@ impl CalcSimApp {
                 ui.horizontal(|ui| {
                     ui.label("calc-sim");
                     ui.toggle_value(&mut self.show_panel, "Debug panel");
+                    // A book: drop a converted book's files here (or open with `--book` / `?book=sample`).
+                    match &self.book_note {
+                        Some(note) => ui.label(note.as_str()),
+                        None => ui.weak("Drop a book (book.idx and book.p000...) to read it"),
+                    };
                 });
                 ui.add_space(4.0);
                 self.draw_face(ui, now, true);

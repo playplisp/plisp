@@ -8,6 +8,8 @@ pub mod native_wasm;
 pub mod audio_web;
 /// The baked built-in Clojure apps (CADR-0066; the home cartridges, CADR-0092).
 pub mod builtin_apps;
+/// Books for the Reader app: the sample and the files of a converted book (PLI-360).
+pub mod book;
 pub mod embed;
 /// The embed's wasm glue: the `message` listener and `postMessage` (EMB1-T2).
 #[cfg(target_arch = "wasm32")]

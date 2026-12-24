@@ -3,6 +3,7 @@ name = "plisp-embed"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "p'lisp as a library: instances with step budgets, heap caps, host functions and typed value handles (LIB1)"
 
 [features]
@@ -13,7 +14,7 @@ docs = ["calc-core/docs"]
 [dependencies]
 # Language only: the baked app images stay out (TB-16-F1). LIB1-T1 makes the feature unlink them.
 # A path, not `workspace = true`: a workspace dependency would keep calc-core's default features on.
-calc-core = { path = "../calc-core", default-features = false }
+calc-core = { path = "../calc-core", version = "0.1.2", default-features = false }
 # Atomics and `Arc` that build on chips without atomic read-modify-write (CADR-0323, WS-RT-24).
 portable-atomic = { version = "1", default-features = false }
 portable-atomic-util = { version = "0.2", default-features = false, features = ["alloc"] }

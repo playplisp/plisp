@@ -1,0 +1,7 @@
+;; CADR-0092 app metadata.
+{:author  "@plisp"
+ :tagline "read a book"
+ :pitch   "Page through a book you converted from an epub. Turn the wheel or press + and - for a page, ( and ) for a chapter. It remembers your place."
+ :color   "cart-3"
+ :lcd     ["READER" "  p 12/531"]
+ :tags    #{:util}}

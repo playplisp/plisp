@@ -2,7 +2,7 @@
 //! the unit) end to end on a simulated board. Run: `cargo test -p calc-linux --test s2_bench`.
 use calc_linux::fake::{FakeUnit, Unit};
 use calc_linux::host::{Station, source};
-use calc_linux::hosted::{Host, Pending, Runner};
+use calc_linux::hosted::{Host, Pending, Runner, ToolAction};
 use calc_linux::log::{GENESIS, verify_chain};
 use calc_linux::pins::{FakeLines, RigPins};
 use calc_linux::services::LinuxServices;
@@ -26,20 +26,25 @@ thread_local! {
 }
 
 /// The bench tool table's two scripts, played by the fake unit: `bench-chip-id.sh` is a read (no
-/// load, no `-f`), `bench-flash-uf2.sh <chip> <file>` is a load that names its chip. Any other
+/// load), `bench-flash-uf2.sh <chip> <file>` is a load that names its chip. Any other
 /// command is a test failure: the bench table must not run picotool.
 struct BenchRunner(Unit);
 
 impl BenchRunner {
-    fn map(&self, argv: &[String]) -> Vec<String> {
+    /// The fake unit's action for one bench script: the id read is a chip-id, the flash is a load.
+    fn map(&self, action: ToolAction) -> ToolAction {
+        let ToolAction::Command(argv) = action else {
+            panic!("the bench table ran a non-script action: {action:?}");
+        };
         let name = argv[0].rsplit('/').next().unwrap_or("");
-        let v = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
         match name {
-            "bench-chip-id.sh" => v("picotool info -d"),
+            "bench-chip-id.sh" => ToolAction::ChipId,
             "bench-flash-uf2.sh" => {
                 assert_eq!(argv.len(), 3, "chip and file: {argv:?}");
                 FLASH_CHIPS.with(|c| c.borrow_mut().push(argv[1].clone()));
-                v("picotool load")
+                ToolAction::Flash {
+                    image_path: PathBuf::from(&argv[2]),
+                }
             }
             other => panic!("the bench table ran {other}: {argv:?}"),
         }
@@ -47,12 +52,12 @@ impl BenchRunner {
 }
 
 impl Runner for BenchRunner {
-    fn start(&mut self, argv: Vec<String>) -> Box<dyn Pending> {
-        let m = self.map(&argv);
+    fn start(&mut self, action: ToolAction) -> Box<dyn Pending> {
+        let m = self.map(action);
         self.0.clone().start(m)
     }
-    fn run_now(&mut self, argv: Vec<String>) -> (bool, String) {
-        let m = self.map(&argv);
+    fn run_now(&mut self, action: ToolAction) -> (bool, String) {
+        let m = self.map(action);
         self.0.clone().run_now(m)
     }
 }
@@ -143,7 +148,7 @@ fn flashes(unit: &Unit) -> usize {
         .borrow()
         .ran
         .iter()
-        .filter(|a| a.get(1).map(String::as_str) == Some("load"))
+        .filter(|a| matches!(a, ToolAction::Flash { .. }))
         .count()
 }
 

@@ -215,6 +215,8 @@ pub struct SimExtras {
     cancel: RefCell<Option<CancelHook>>,
     /// The owner pads and the scripted bus devices (WS-CL-21).
     io: RefCell<crate::sim_io::SimIo>,
+    /// The files the host gives each app, by app id and file name (`FileRead`): a book for Reader.
+    files: RefCell<alloc::collections::BTreeMap<(alloc::string::String, alloc::string::String), Vec<u8>>>,
 }
 
 /// A `Services` over a shared `MemoryServices`: the store and the clock live outside the editor,
@@ -226,6 +228,17 @@ pub struct SharedServices(pub Rc<RefCell<MemoryServices>>, pub Rc<SimExtras>);
 impl SharedServices {
     pub fn new(inner: MemoryServices) -> Self {
         SharedServices(Rc::new(RefCell::new(inner)), Rc::default())
+    }
+
+    /// Give `app` a read-only file `name` (its `[:file/read]` finds it): the simulator's stand-in for the files a
+    /// device keeps in the app's folder. Replaces a file of the same name.
+    pub fn set_app_file(&self, app: &str, name: &str, bytes: Vec<u8>) {
+        self.1.files.borrow_mut().insert((app.into(), name.into()), bytes);
+    }
+
+    /// Remove every file given to `app` (a new book replaces the old one whole).
+    pub fn clear_app_files(&self, app: &str) {
+        self.1.files.borrow_mut().retain(|(a, _), _| a != app);
     }
 
     /// The owner pad on `pin` as the app left it (`None`: not a pad apps may use).
@@ -283,6 +296,20 @@ impl Services for SharedServices {
     }
     fn store_get(&mut self, app: &str, key: &str) -> Option<Vec<u8>> {
         self.0.borrow_mut().store_get(app, key)
+    }
+    fn host(
+        &mut self,
+        op: calc_core::services::HostOp<'_>,
+    ) -> Result<calc_core::services::HostDone, calc_core::services::HostError> {
+        use calc_core::services::{HostDone, HostError, HostOp};
+        match op {
+            // The host's own buffer is storage, not the app's heap.
+            HostOp::FileRead { app, name } => calc_core::mem::uncounted(|| {
+                let key = (app.into(), name.into());
+                self.1.files.borrow().get(&key).cloned().map(HostDone::Data).ok_or(HostError::NoSuch)
+            }),
+            _ => Err(HostError::Unsupported),
+        }
     }
     fn store_commit(
         &mut self,
@@ -1049,6 +1076,20 @@ fn new_shell(store: &SharedServices, calc: Option<AppFactory>) -> Shell {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_app_reads_the_files_the_simulator_gave_it() {
+        use calc_core::services::{HostDone, HostError, HostOp, Services};
+        let mut svc = SharedServices::new(calc_core::MemoryServices::default());
+        let read = |svc: &mut SharedServices, app, name| svc.host(HostOp::FileRead { app, name });
+        assert_eq!(read(&mut svc, "user/reader", "book.idx"), Err(HostError::NoSuch));
+        svc.set_app_file("user/reader", "book.idx", b"plbook 1".to_vec());
+        assert_eq!(read(&mut svc, "user/reader", "book.idx"), Ok(HostDone::Data(b"plbook 1".to_vec())));
+        assert_eq!(read(&mut svc, "user/other", "book.idx"), Err(HostError::NoSuch), "files belong to one app");
+        svc.clear_app_files("user/reader");
+        assert_eq!(read(&mut svc, "user/reader", "book.idx"), Err(HostError::NoSuch));
+        assert_eq!(svc.host(HostOp::FileExport { app: "a", name: "b" }), Err(HostError::Unsupported));
+    }
+
     use super::*;
     use alloc::vec;
 

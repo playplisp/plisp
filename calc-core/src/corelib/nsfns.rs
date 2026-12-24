@@ -265,6 +265,7 @@ fn alias(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         return Err(arity_err("alias", args.len()));
     };
     let target = sym_of(&the(cx, target, "alias")?);
+    #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
     let Value::Symbol(t) = &target else { unreachable!() };
     let env = cx.env();
     let ns = env.current_ns();
@@ -309,6 +310,7 @@ fn refer(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         return Err(arity_err("refer", 0));
     };
     let ns = the(cx, target, "refer")?;
+    #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
     let Value::Symbol(tname) = sym_of(&ns) else { unreachable!() };
     if opts.len() % 2 != 0 {
         return Err(Error::Eval("refer requires keyword options in pairs".into()));

@@ -283,6 +283,20 @@ impl Services for WithSession<'_> {
     ) -> Result<usize, crate::services::IoError> {
         self.svc.io(op, out)
     }
+    // The host's capabilities reach every app through here, not the Calculator alone: without these,
+    // an app's `[:file/read ...]` met the trait default (`Unsupported`) in the simulator window.
+    fn host(
+        &mut self,
+        op: crate::services::HostOp<'_>,
+    ) -> Result<crate::services::HostDone, crate::services::HostError> {
+        self.svc.host(op)
+    }
+    fn host_poll(&mut self, app: &str) -> Option<crate::services::HostEvent> {
+        self.svc.host_poll(app)
+    }
+    fn today(&mut self) -> Option<crate::services::Date> {
+        self.svc.today()
+    }
     fn store_commit(
         &mut self,
         app: &str,
@@ -506,7 +520,7 @@ impl Shell {
 
     /// Start the cold-boot animation (§16.3): `ShellView::Boot` for `motion::BOOT_FRAMES` frames
     /// (driven by `tick`), then the Calculator. The model name is `svc.device_info().model`
-    /// ("Pocket" when empty).
+    /// (`MODEL_NAME` when empty).
     ///
     /// Targets call this once on a COLD start only: the sim page load and its Power cycle
     /// (`SimDevice::power_cycle`), a device reset (calc-fw-rp2350 / calc-qemu at startup), and the
@@ -525,7 +539,7 @@ impl Shell {
         }
         let mut name = svc.device_info().model;
         if name.is_empty() {
-            name = "Pocket".to_string();
+            name = crate::services::MODEL_NAME.to_string();
         }
         // A cold start: the Calculator in front, the menu closed, nothing half-played.
         let calc_suspended = self.open || self.current != 0;
@@ -581,8 +595,10 @@ impl Shell {
         fn about() -> Box<dyn App> {
             Box::new(crate::about::About::new())
         }
-        Shell::new(calculator, alloc::vec![prefs as AppFactory, about])
-            .expect("the standard apps are valid")
+        #[allow(clippy::expect_used, reason = "audited: the two standard apps are fixed and valid; a test builds this")]
+        let shell = Shell::new(calculator, alloc::vec![prefs as AppFactory, about])
+            .expect("the standard apps are valid");
+        shell
     }
 
     /// Register an installed (non-system) app. It lands after Calculator and any installed apps
@@ -701,6 +717,7 @@ impl Shell {
         }
     }
 
+    #[allow(clippy::expect_used, reason = "audited: the shell keeps its Calculator first and one app resident")]
     fn app(&self, i: usize) -> &dyn App {
         self.apps[i]
             .app
@@ -708,6 +725,7 @@ impl Shell {
             .expect("a foreground or calculator app is resident")
     }
 
+    #[allow(clippy::expect_used, reason = "audited: the shell keeps its Calculator first and one app resident")]
     fn app_mut(&mut self, i: usize) -> &mut dyn App {
         self.apps[i]
             .app
@@ -716,10 +734,12 @@ impl Shell {
     }
 
     /// The Calculator's editor (hosts flush it; `SimDevice` reads it).
+    #[allow(clippy::expect_used, reason = "audited: the shell keeps its Calculator first and one app resident")]
     pub fn editor(&self) -> &Editor {
         self.app(0).editor().expect("the Calculator is first")
     }
 
+    #[allow(clippy::expect_used, reason = "audited: the shell keeps its Calculator first and one app resident")]
     pub fn editor_mut(&mut self) -> &mut Editor {
         self.app_mut(0)
             .editor_mut()
@@ -1193,6 +1213,7 @@ impl Shell {
             self.make_room(svc);
         }
         if self.apps[idx].app.is_none() {
+            #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
             let make = self.apps[idx]
                 .make
                 .expect("an app that is not loaded has a factory");
@@ -1949,6 +1970,7 @@ impl Shell {
                     hold_charge: None,
                     press_sink: 0,
                 });
+                #[allow(clippy::unwrap_used, reason = "audited: the case is ruled out just above")]
                 let (from, to) = match t.kind {
                     _ if from_app.is_some() => (from_app.unwrap(), self.app_view()),
                     TransitionKind::Open => (self.app_view(), self.menu_view()),
@@ -2070,6 +2092,19 @@ impl Shell {
 mod tests {
     use super::*;
     use crate::services::MemoryServices;
+
+    #[test]
+    fn the_session_wrapper_passes_host_calls_through() {
+        use crate::services::{HostDone, HostOp};
+        let mut inner = crate::MemoryServices::default();
+        inner.host_replies.push_back(Ok(HostDone::Data(b"page".to_vec())));
+        let mut wrapped = WithSession { svc: &mut inner, person: None };
+        let read = HostOp::FileRead { app: "user/reader", name: "book.idx" };
+        assert_eq!(wrapped.host(read), Ok(HostDone::Data(b"page".to_vec())));
+        assert!(wrapped.host_poll("user/reader").is_none());
+        assert!(inner.host_log.iter().any(|l| l.contains("book.idx")), "the host saw the call");
+    }
+
     use crate::transcript::parse_steps;
     use crate::view::{AboutView, End};
     use crate::wheel::WheelUse;
@@ -4129,7 +4164,7 @@ mod tests {
                     view: AppView::About(a),
                     ..
                 } => {
-                    assert_eq!(a.lines[0], "Model Pocket")
+                    assert_eq!(a.lines[0], format!("Model {}", crate::services::MODEL_NAME))
                 }
                 v => panic!("{v:?}"),
             },
@@ -4555,7 +4590,7 @@ mod power_tests {
         }
         fn device_info(&mut self) -> DeviceInfo {
             DeviceInfo {
-                model: self.model.unwrap_or("Pocket").into(),
+                model: self.model.unwrap_or(crate::services::MODEL_NAME).into(),
                 ..DeviceInfo::default()
             }
         }
@@ -4672,7 +4707,7 @@ mod power_tests {
             ..Svc::default()
         };
         sh.boot(&mut svc);
-        assert!(matches!(sh.view(), ShellView::Boot { name, .. } if name == "Pocket"));
+        assert!(matches!(sh.view(), ShellView::Boot { name, .. } if name == crate::services::MODEL_NAME));
     }
 
     #[test]

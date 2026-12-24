@@ -497,6 +497,7 @@ fn nth(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         }
     };
     let at = to_index(i);
+    #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
     let (c, rest) = args.split_first_mut().expect("n >= 2");
     read_transient(c)?;
     let found: Option<Value> = match &*c {

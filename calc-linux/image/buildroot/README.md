@@ -2,7 +2,7 @@
 
 The rig's Linux, built for fast boot. A CM5 on eMMC powers on into the station app with no login and
 no shell. The image has a kernel, BusyBox init, a few tools (`mkfs.vfat`, `mtools`, `zip`) and
-`plisp-rig`, which runs as one static binary. Raspberry Pi OS Lite with `image/install.sh` still
+`plisp-rig`, which runs as one static binary with PICOBOOT/OTP built in via `plisp-bud`. Raspberry Pi OS Lite with `image/install.sh` still
 works, but it boots more slowly.
 
 | | |
@@ -53,7 +53,6 @@ under 0.5 s to the first frame.
 ## Not yet
 
 - The TFT's device-tree overlay and its `/dev/fb0` (WS-FK names the panel's overlay).
-- `picotool` in the image (a Buildroot package, or built by `build.sh` like `plisp-rig`).
 - The USB gadget service (`plisp-rig gadget`) started from `inittab`.
 - WS-FK's real station apps and `pins.edn`. The image carries the S3 double for now
   (`PLISP_RIG_APP` and `PLISP_RIG_VAR` choose another app).

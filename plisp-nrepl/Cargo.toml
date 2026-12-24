@@ -3,6 +3,7 @@ name = "plisp-nrepl"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "The shared nREPL core of p'lisp: bencode, sessions, ops and CADR-0231's security over any transport (LIB1 nREPL)"
 
 # no_std + alloc: the same core runs in plisp-embed, plisp-cli and on the device (CADR-0224). It depends on no

@@ -37,6 +37,9 @@ pub enum Stop {
     Steps,
     /// The heap cap stopped it (status `no-mem`, a p'lisp extension).
     NoMem,
+    /// The request named a namespace (`ns`) that does not exist; nothing ran (status `error` and
+    /// `namespace-not-found`, which CIDER, Conjure and vim-fireplace use to load the buffer's `ns` form first).
+    NamespaceNotFound,
 }
 
 /// The result of one `eval` or `load-file`. Printed output streams during the eval (`EvalHost::print`); the

@@ -9,13 +9,18 @@
 //!
 //! **Instances** (LIB1-T2, CADR-0225 §3). A program that embeds several p'lisp instances gives each a
 //! [`Instance`] with its own cap. While [`Instance::enter`]'s guard lives, that instance is the
-//! thread's current one: every counted allocation is charged to it as well as to the process meter,
+//! thread's current one: every counted allocation is charged to it (on bare metal also to the process meter; on std hosts only to it),
 //! [`check`] and the `reserve` helpers refuse past its cap, and [`low`] is true while it is over its
 //! cap, so an evaluation stops with `Error::OutOfMemory` and the instance stays usable. Each block
 //! records its owner, so a free gives the bytes back to the instance that allocated them, whichever
 //! instance is current then. On std hosts the owner sits in `Metered`'s existing header (no extra
 //! bytes); on bare metal it needs [`InstanceMetered`], which adds one header per block, so the calc
 //! firmware (plain `Metered`) is unchanged. With no instance current the meter works as before.
+//!
+//! **Std hosts (PLI-358).** There a block an instance owns is counted by the instance only, not by the process
+//! meter, and while an instance is current its cap is the only limit: the calculator's 256 KB `HEAP_BUDGET`
+//! and `SOFT_LIMIT` bind `Scope` users and bare metal, not an embedded instance. Bare metal keeps the hard
+//! `HEAP_BUDGET` refusal for everything, instances included.
 use crate::{Error, Result};
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -333,8 +338,11 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Metered<A> {
         }
         mark_installed();
         let n = host::count_now(layout.size());
-        host::account(0, n);
         let owner = charge(n);
+        // A block an instance owns is the instance's, not the process meter's (PLI-358).
+        if owner == 0 {
+            host::account(0, n);
+        }
         unsafe { host::stamp(base, layout.align(), n, owner) }
     }
 
@@ -349,14 +357,19 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Metered<A> {
         }
         mark_installed();
         let n = host::count_now(layout.size());
-        host::account(0, n);
         let owner = charge(n);
+        // A block an instance owns is the instance's, not the process meter's (PLI-358).
+        if owner == 0 {
+            host::account(0, n);
+        }
         unsafe { host::stamp(base, layout.align(), n, owner) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         let (base, n, owner) = unsafe { host::counted_of(ptr, layout.align()) };
-        host::account(n, 0);
+        if owner == 0 {
+            host::account(n, 0);
+        }
         credit(owner, n);
         // `outer` cannot fail here: the same layout was accepted by `alloc`.
         if let Some(outer) = host::outer(layout.size(), layout.align()) {
@@ -381,14 +394,16 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for Metered<A> {
         // counted, and whose it is, follows the scope and the instance of the thread that
         // reallocates it.
         let new_n = host::count_now(new_size);
-        host::account(old_n, new_n);
         credit(old_owner, old_n);
         let owner = charge(new_n);
+        // Process meter: only the blocks no instance owns (PLI-358).
+        host::account(if old_owner == 0 { old_n } else { 0 }, if owner == 0 { new_n } else { 0 });
         unsafe { host::stamp(nb, align, new_n, owner) }
     }
 }
 
-/// calc-core's live bytes now (sum of `block_size` of every counted block).
+/// calc-core's live bytes now (sum of `block_size` of every counted block; on std hosts not the blocks an
+/// [`Instance`] owns).
 pub fn in_use() -> usize {
     METER.state.load(Relaxed) & MASK
 }
@@ -448,7 +463,16 @@ pub fn overshoots() -> usize {
 /// the next `rearm()`; also true while the test hook is on.
 #[inline]
 pub fn low() -> bool {
-    forced() || METER.state.load(Relaxed) & FLAG != 0 || instance_over_cap()
+    // On a std host an instance's cap replaces the process ceiling while it is current (PLI-358):
+    // the 256 KB calculator budget is for `Scope` users and the firmware, not for a desktop host.
+    forced() || (METER.state.load(Relaxed) & FLAG != 0 && !instance_rules()) || instance_over_cap()
+}
+
+/// True on a std host while an [`Instance`] is current on this thread: its cap is the only limit then.
+/// Always false on bare metal, where the 256 KB `HEAP_BUDGET` is the real heap and stays a hard limit.
+#[inline]
+fn instance_rules() -> bool {
+    cfg!(not(target_os = "none")) && current_slot().is_some()
 }
 
 /// Test hook: force `low()` on (or off again). On std hosts it acts on the calling thread only,
@@ -524,7 +548,7 @@ pub fn uncounted<R>(f: impl FnOnce() -> R) -> R {
 pub fn check(bytes: usize) -> Result<()> {
     if counted() {
         let bs = block_size(bytes);
-        if in_use().saturating_add(bs) > ceiling() {
+        if !instance_rules() && in_use().saturating_add(bs) > ceiling() {
             return Err(Error::OutOfMemory);
         }
         // The current instance's cap (LIB1-T2).

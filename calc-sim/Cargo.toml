@@ -58,6 +58,12 @@ version = "2"
 [dev-dependencies.wat]
 version = "1"
 
+# tests/panel_app_goldens.rs reads and writes the 200 x 120 app goldens (QA-1, PLI-27).
+[dev-dependencies.image]
+version = "0.25"
+default-features = false
+features = ["png"]
+
 [features]
 default = ["clojure-calc"]
 # The Clojure Calculator in place of the Rust one (CLC1-T8, CADR-0117).

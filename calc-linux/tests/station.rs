@@ -9,7 +9,7 @@ use calc_linux::edn::{self, Edn};
 use calc_linux::fake::{FakeUnit, Unit};
 use calc_linux::frame::{self, INK};
 use calc_linux::host::{Station, source};
-use calc_linux::hosted::Host;
+use calc_linux::hosted::{Host, ToolAction};
 use calc_linux::log::{GENESIS, verify_chain};
 use calc_linux::pins::{FakeLines, RigPins};
 use calc_linux::services::LinuxServices;
@@ -117,7 +117,7 @@ fn flashes(unit: &Unit) -> usize {
         .borrow()
         .ran
         .iter()
-        .filter(|a| a.get(1).map(String::as_str) == Some("load"))
+        .filter(|a| matches!(a, ToolAction::Flash { .. }))
         .count()
 }
 
@@ -144,11 +144,10 @@ fn a_good_unit_runs_to_pass_logs_itself_and_is_fused_only_with_both_hands() {
     assert_eq!(model(&st, "step"), ":pass");
     assert!(lamp(&st, "green") && !lamp(&st, "amber") && !lamp(&st, "red"));
     assert_eq!(flashes(&unit), 1);
-    assert!(
-        unit.0.borrow().ran[0]
-            .iter()
-            .any(|a| a.ends_with("images/F.uf2"))
-    );
+    assert!(matches!(
+        &unit.0.borrow().ran[0],
+        ToolAction::Flash { image_path } if image_path.ends_with("images/F.uf2")
+    ));
 
     // The app wrote the chained log itself, and its yield row.
     let log = file(&d, "cha_siu_bao-2026-11-29.log");

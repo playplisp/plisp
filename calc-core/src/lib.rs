@@ -2,6 +2,19 @@
 //!
 //! Contract: docs/CONTRACTS.md. This file is frozen for Phase 1 — lanes own the submodules.
 #![no_std]
+// Never-crash contract (docs/CONTRACTS.md §18.12, PLI-13): code an app or the REPL can reach never panics.
+// A site that cannot fail carries `#[allow(clippy::…, reason = "audited: …")]`. Tests may panic.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
 
 extern crate alloc;
 

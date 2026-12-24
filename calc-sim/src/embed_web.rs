@@ -57,6 +57,8 @@ pub struct Params {
     /// `panel=<id>` (or `panel=fstn`): the panel to draw, from panel.json; `fstn` is the case-study
     /// unit's 128 x 64 FSTN with its lag and blur (CADR-0210). Absent: the calc's panel.
     pub panel: Option<String>,
+    /// `book=sample`: open the sample book in Reader (the plain web sim; PLI-360).
+    pub book: Option<String>,
 }
 
 /// Read the page's query string.
@@ -84,6 +86,7 @@ pub fn params() -> Params {
             .unwrap_or_default(),
         logical_screen: q.get("screen").as_deref() == Some("panel"),
         panel: q.get("panel"),
+        book: q.get("book"),
     }
 }
 
@@ -376,6 +379,10 @@ impl EmbedWebApp {
         app.set_embed_view(params.view);
         app.start_wheel_hints(params.wheel_hints);
         app.set_sound(params.sound);
+        // `?book=sample`: Reader with the sample book in the menu, to try a book on a phone (PLI-360).
+        if let Some(b) = params.book.as_deref() {
+            let _ = app.load_book_arg(b);
+        }
         let host: HostOrigin = Rc::new(RefCell::new(params.host.clone()));
         let inbox = app.embed_inbox();
         if params.host.is_some() {

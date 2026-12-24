@@ -137,6 +137,7 @@ fn assoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     if n < 3 {
         return Err(arity_err("assoc!", n));
     }
+    #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
     let (t, kvs) = args.split_first_mut().expect("n >= 3");
     change(t, "ITransientAssociative", |held| {
         for kv in kvs.chunks_mut(2) {
@@ -154,6 +155,7 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     if args.len() < 2 {
         return Err(arity_err("dissoc!", args.len()));
     }
+    #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
     let (t, ks) = args.split_first_mut().expect("checked");
     change(t, "ITransientMap", |held| {
         for k in ks.iter() {

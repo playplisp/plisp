@@ -15,5 +15,10 @@ fn big_values_work_and_a_runaway_loop_stops() {
     assert_eq!(unsafe { mod_eval(src.as_ptr(), out.as_mut_ptr(), out.len()) }, 2);
     let src = CString::new("(+ 1 2)").unwrap();
     assert_eq!(unsafe { mod_eval(src.as_ptr(), out.as_mut_ptr(), out.len()) }, 0);
+    // The 64 MB heap cap: a script that wants far more gets code 4, and the instance keeps working.
+    let src = CString::new("(loop [s \"x\"] (recur (str s s)))").unwrap();
+    assert_eq!(unsafe { mod_eval(src.as_ptr(), out.as_mut_ptr(), out.len()) }, 4);
+    let src = CString::new("(+ 1 2)").unwrap();
+    assert_eq!(unsafe { mod_eval(src.as_ptr(), out.as_mut_ptr(), out.len()) }, 0);
     mod_shutdown();
 }

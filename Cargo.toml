@@ -1,12 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-audio-web", "calc-sim", "calc-wasm", "calc-host", "calc-bench", "plisp-cli", "calc-fw-rp2350", "calc-linux", "calc-linux-wasm", "plisp-embed", "plisp-nrepl", "plisp-capi", "plisp-wasm", "plisp-board-name"]
-default-members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-host", "plisp-cli", "plisp-embed", "plisp-nrepl", "plisp-capi", "plisp-board-name"]
+members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-audio-web", "calc-sim", "calc-wasm", "calc-host", "calc-bench", "plisp-cli", "calc-fw-rp2350", "calc-linux", "calc-linux-wasm", "plisp-embed", "plisp-nrepl", "plisp-capi", "plisp-wasm", "plisp-board-name", "plisp-bud"]
+default-members = ["calc-core", "calc-device", "calc-board", "calc-audio", "calc-host", "plisp-cli", "plisp-embed", "plisp-nrepl", "plisp-capi", "plisp-board-name", "plisp-bud"]
 
 [workspace.package]
 edition = "2024"
 version = "0.1.2"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/playplisp/plisp"
 
 [workspace.dependencies]
 calc-core = { path = "calc-core" }

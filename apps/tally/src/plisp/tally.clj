@@ -131,10 +131,16 @@
 (def key-map
   ["+ - OR TURN   COUNT" "CLICK CLICK   RESET" "SHIFT DEL     UNDO" "SHIFT 0       MUTE"])
 
+(defn- edge
+  "Dots kept clear at the top and the sides: none at 128 x 64 (the title sits on row 0), 3 once the screen
+  is the 200 x 120 panel's size."
+  [scr]
+  (if (>= (:h scr) v/min-h) 3 0))
+
 (defn- draw-map [scr]
   (let [x0 (v/x scr :center (- (* 6 (apply max (map count key-map))) 4))]
-    (into [[:clear] [:fill 0 0 (:w scr) 11] [:text (v/x scr :center 0) 1 "KEYS" {:align :center :ink :white}]]
-          (map-indexed (fn [i s] [:text x0 (+ 14 (* 12 i)) s]) key-map))))
+    (into [[:clear] [:fill (edge scr) (edge scr) (- (:w scr) (* 2 (edge scr))) 11] [:text (v/x scr :center 0) (inc (edge scr)) "KEYS" {:align :center :ink :white}]]
+          (map-indexed (fn [i s] [:text x0 (+ 14 (edge scr) (* 12 i)) s]) key-map))))
 
 (defn draw [m scr]
   (if (showing-map? m)
@@ -144,12 +150,12 @@
                      armed "click again: reset"
                      (:sh m) "SHIFT ..."
                      :else "hold SHIFT for keys")]
-      (-> [[:clear] [:text 1 0 "TALLY" {:font :small}]
-           [:sprite speaker (v/x scr :right 10 1) 0 {:frame (if (:mute m) 1 0)}]]
+      (-> [[:clear] [:text (max 1 (edge scr)) (edge scr) "TALLY" {:font :small}]
+           [:sprite speaker (v/x scr :right 10 (max 1 (edge scr))) (edge scr) {:frame (if (:mute m) 1 0)}]]
           (into (let [k (scale-for (:n m) scr)]
                   ;; the digits in the middle of the space between the title and the foot line
                   (big-number (:n m) k (v/x scr :center 0) (+ 4 (v/y {:h (- (:h scr) 16)} :center (* 5 k))))))
-          (conj [:text (v/x scr :center 0) (v/y scr :bottom 7 2) foot {:align :center :font :small}])))))
+          (conj [:text (v/x scr :center 0) (v/y scr :bottom 7 (+ 2 (edge scr))) foot {:align :center :font :small}])))))
 
 ;; ---- the demo: counts up with the odd step back, then resets
 

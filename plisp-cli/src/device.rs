@@ -15,9 +15,24 @@ use std::path::{Path, PathBuf};
 /// The device that is always there.
 pub const SIM: &str = "sim";
 
+/// Options for `plisp device bud` (CADR-0298, `docs/design/budding.md` §4.1).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct BudArgs {
+    pub board: Option<String>,
+    pub name: Option<String>,
+    pub image: Option<String>,
+    pub unsigned: bool,
+    pub rebud: bool,
+    pub dry_run: bool,
+    pub wait_secs: Option<u64>,
+    pub offline: bool,
+    pub allow_downgrade: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verb {
     List,
+    Bud(BudArgs),
     Repl,
     Name(Option<String>),
     Pair,
@@ -384,7 +399,7 @@ fn size_text(n: usize) -> String {
 }
 
 /// Ask a yes or no question on the terminal. `--yes` answers yes; with no terminal it stops.
-fn ask(question: &str, yes: bool) -> Result<bool, i32> {
+pub(crate) fn ask(question: &str, yes: bool) -> Result<bool, i32> {
     if yes {
         return Ok(true);
     }
@@ -408,6 +423,7 @@ pub fn run(d: &Device) -> i32 {
         .or_else(|| std::env::var("PLISP_DEVICE").ok().filter(|s| !s.is_empty()));
     match &d.verb {
         Verb::List => return crate::board_cmd::list(d.all),
+        Verb::Bud(b) => return crate::bud_cmd::bud(serial.as_deref(), d.yes, b),
         Verb::Repl => return crate::board_cmd::repl(serial.as_deref()),
         Verb::Name(n) => return crate::board_cmd::name(serial.as_deref(), n.as_deref()),
         Verb::Pair => return crate::board_cmd::pair(serial.as_deref()),
@@ -423,7 +439,7 @@ pub fn run(d: &Device) -> i32 {
         return 1;
     }
     match &d.verb {
-        Verb::List | Verb::Repl | Verb::Name(_) | Verb::Pair | Verb::Startup(..) => {
+        Verb::List | Verb::Bud(_) | Verb::Repl | Verb::Name(_) | Verb::Pair | Verb::Startup(..) => {
             unreachable!("handled above")
         }
         Verb::Apps => {

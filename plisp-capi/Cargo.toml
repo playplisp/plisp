@@ -3,6 +3,7 @@ name = "plisp-capi"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "The C library of p'lisp: plisp.h and plisp_nrepl.h over plisp-embed and plisp-nrepl (LIB1 batch 2, CADR-0225, CADR-0243)"
 
 [lib]
@@ -10,5 +11,5 @@ description = "The C library of p'lisp: plisp.h and plisp_nrepl.h over plisp-emb
 crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
-plisp-embed = { path = "../plisp-embed" }
-plisp-nrepl = { path = "../plisp-nrepl" }
+plisp-embed = { path = "../plisp-embed", version = "0.1.2" }
+plisp-nrepl = { path = "../plisp-nrepl", version = "0.1.2" }

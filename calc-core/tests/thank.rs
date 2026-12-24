@@ -1,3 +1,4 @@
+#![cfg(not(feature = "unbranded"))]
 //! The founding run's easter egg: `(thank "you")` (`corelib/output.rs`).
 use calc_core::{Env, eval, print, read};
 

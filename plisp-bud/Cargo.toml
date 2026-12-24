@@ -1,0 +1,27 @@
+[package]
+name = "plisp-bud"
+description = "p'lisp board budding & flashing library: signed release verification, ESP ROM, RP PICOBOOT/OTP, and BOOTSEL UF2 drive (CADR-0298)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[features]
+default = ["std"]
+std = []
+esp = ["std", "dep:espflash", "dep:serialport"]
+picoboot = ["std", "dep:nusb"]
+drive = ["std"]
+all-backends = ["esp", "picoboot", "drive"]
+
+[dependencies]
+# Core verification dependencies (all #![no_std] + alloc compatible).
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["fast"] }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+sha2 = { version = "0.10", default-features = false }
+
+# Optional host flashing backends (all libudev/libusb-free for static musl builds).
+espflash = { version = "4.7", default-features = false, features = ["serialport"], optional = true }
+serialport = { version = "4.10", default-features = false, optional = true }
+nusb = { version = "0.2", optional = true }

@@ -50,6 +50,10 @@ pub fn status_of(e: &Error) -> Status {
     }
 }
 
+/// A handle table is not shrunk while its spare capacity is at most this many slots (about 8 KB), so ordinary
+/// calls do not churn the allocator.
+const SPARE_SLOTS: usize = 256;
+
 /// One instance's handle table.
 pub struct Handles {
     tag: u32,
@@ -396,6 +400,13 @@ impl Handles {
             *g = g.wrapping_add(1);
         }
         self.slots.truncate(len);
+        // Give the grown table back: its spare capacity counts against the instance's heap cap, and a call that made
+        // many handles must not leave the instance over the cap for every later call. The spare left is at most
+        // `SPARE_SLOTS` or the live length, whichever is larger.
+        let spare = self.slots.capacity() - len;
+        if spare > len.max(SPARE_SLOTS) {
+            self.slots.shrink_to(len + len / 2 + SPARE_SLOTS);
+        }
         for g in &mut self.mark_gens[d - 1..self.marks.len()] {
             *g = g.wrapping_add(1);
         }

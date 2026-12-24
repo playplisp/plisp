@@ -296,33 +296,39 @@
       :tempo (/ (index-of tempos (:tempo m)) 11)
       0)))
 
+(defn- edge
+  "Dots kept clear round the screen: none at 128 x 64, 3 once the screen is the 200 x 120 panel's size."
+  [scr]
+  (if (>= (:h scr) pv/min-h) 3 0))
+
 (defn- panel
-  "Adds to the drawing d a knob's panel, 31 px wide, at the screen's left (side 0) or right edge; the
-  gauge runs its height."
+  "Adds to the drawing d a knob's panel, 31 px wide, at the screen's left (side 0) or right edge, `edge` dots
+  in; the gauge runs its height."
   [d m side scr]
   (let [left? (= side 0)
-        px (if left? 0 (- (:w scr) 31))
-        tx (if left? 5 (+ px 2))
-        gx (if left? 0 (- (:w scr) 4))
-        sh (:h scr)
+        e (edge scr)
+        px (if left? e (- (:w scr) 31 e))
+        tx (if left? (+ e 5) (+ px 2))
+        gx (if left? e (- (:w scr) 4 e))
+        sh (- (:h scr) e)
         opts (get (if left? left-settings right-settings) (:cur m))
         cur (mod (get (:knobs m) side) (count opts))
         per-step? (contains? #{:pitch :drum} (setting m side))
         scope (cond (and per-step? (seq (:held m))) (str "S" (inc (last (:held m))))
                     :else "ALL")
-        h (int (* (- sh 12) (gauge-frac m side)))
+        h (int (* (- sh e 12) (gauge-frac m side)))
         head (if left?
                (str (get voice-names (:cur m)) (if (:mute (cur-voice m)) " M" ""))
                (if (:playing m) "PLAY" "STOP"))]
     (reduce (fn [d i]
-              (let [y (+ 24 (* 8 i))
+              (let [y (+ e 24 (* 8 i))
                     d (conj d [:text tx y (get setting-names (get opts i)) {:font :small}])]
                 (if (= i cur) (conj d [:invert (- tx 1) (- y 1) 26 9]) d)))
             (conj d
-                  [:fill px 0 31 9]
-                  [:text tx 1 head {:font :small :ink :white}]
-                  [:text tx 11 (value-text m side)]
-                  [:rect gx 10 4 (- sh 10)]
+                  [:fill px e 31 9]
+                  [:text tx (+ e 1) head {:font :small :ink :white}]
+                  [:text tx (+ e 11) (value-text m side)]
+                  [:rect gx (+ e 10) 4 (- sh e 10)]
                   [:fill (+ gx 1) (- sh 1 h) 2 h]
                   [:line tx (- sh 8) (+ tx 23) (- sh 8)]
                   [:text tx (- sh 7) scope {:font :small}])
@@ -331,7 +337,7 @@
 (defn- cell-size
   "The side of a step's square: the 4 x 4 grid fills the height between the panels (16 on 128 x 64)."
   [scr]
-  (max 16 (min (quot (:h scr) 4) (quot (- (:w scr) 64) 4))))
+  (max 16 (min (quot (- (:h scr) (* 2 (edge scr))) 4) (quot (- (:w scr) 64 (* 2 (edge scr))) 4))))
 
 (defn- cell
   "Adds to the drawing d a step that plays the note n (or nil), in the square of side cs at cx, cy."
@@ -370,32 +376,33 @@
 
 (defn- row
   "Adds voice vi's row to the drawing d: its name, then its steps from the top y down, sw by rh each."
-  [d m vi y sw rh]
+  [d m vi y sw rh e]
   (let [v (get (:voices m) vi)
         steps (:steps v)
         mid (+ y (quot (- rh 7) 2))
         at (voice-step m vi)
-        d (conj d [:text 0 mid (get voice-names vi) {:font :small}])
-        d (if (:mute v) (conj d [:line 0 (+ mid 3) 14 (+ mid 3)]) d)
+        d (conj d [:text e mid (get voice-names vi) {:font :small}])
+        d (if (:mute v) (conj d [:line e (+ mid 3) (+ e 14) (+ mid 3)]) d)
         d (reduce (fn [d i]
-                    (let [x (+ 16 (* sw i))
+                    (let [x (+ e 16 (* sw i))
                           d (conj d (if (get steps i)
                                       [:fill (+ x 1) (+ y 1) (- sw 2) (- rh 3)]
                                       [:fill (+ x (quot (dec sw) 2)) (+ y (quot (- rh 3) 2)) 1 2]))]
                       (if (= i at) (conj d [:invert x y sw (dec rh)]) d)))
                   d (range (min 16 (:len v))))]
-    (if (= vi (:cur m)) (conj d [:rect 15 (- y 1) (+ 1 (* 16 sw)) (inc rh)]) d)))
+    (if (= vi (:cur m)) (conj d [:rect (+ e 15) (- y 1) (+ 1 (* 16 sw)) (inc rh)]) d)))
 
 (defn draw-all
   "Every voice's loop, a row each: 16 steps across the width right of the names, the rows down the height."
   [m scr]
   (let [{:keys [w h]} scr
-        sw (quot (- w 16) 16)
-        rh (quot (- h 11) 4)]
-    (reduce (fn [d vi] (row d m vi (+ 11 (* rh vi)) sw rh))
-            [[:clear] [:fill 0 0 w 9]
-             [:text 2 1 (str (if (:playing m) "PLAY " "STOP ") (:tempo m)) {:font :small :ink :white}]
-             [:text (- w 2) 1 "ALL VOICES" {:font :small :ink :white :align :right}]]
+        e (edge scr)
+        sw (quot (- w 16 (* 2 e)) 16)
+        rh (quot (- h 11 (* 2 e)) 4)]
+    (reduce (fn [d vi] (row d m vi (+ e 11 (* rh vi)) sw rh e))
+            [[:clear] [:fill e e (- w e e) 9]
+             [:text (+ e 2) (+ e 1) (str (if (:playing m) "PLAY " "STOP ") (:tempo m)) {:font :small :ink :white}]
+             [:text (- w e 2) (+ e 1) "ALL VOICES" {:font :small :ink :white :align :right}]]
             (range 4))))
 
 (defn draw [m scr]

@@ -7,6 +7,8 @@ top=$(mktemp -d)
 mkdir -p "$top"/{SOURCES,SPECS,src}
 git archive --prefix="plisp-$v/" HEAD | tar x -C "$top/src"
 (cd "$top/src/plisp-$v" && cargo vendor --locked --versioned-dirs vendor >/dev/null)
+# The notices of the crates inside the binary go in the package (the licences ask for it). No file, no SRPM.
+python3 -I tools/third_party_licences.py --preset plisp-cli --target x86_64-unknown-linux-gnu write "$top/src/plisp-$v/THIRD-PARTY-LICENSES.txt"
 tar czf "$top/SOURCES/plisp-$v.tar.gz" -C "$top/src" "plisp-$v"
 sed "s/@VERSION@/$v/" packaging/rpm/plisp.spec > "$top/SPECS/plisp.spec"
 rpmbuild -bs --define "_topdir $top" "$top/SPECS/plisp.spec"

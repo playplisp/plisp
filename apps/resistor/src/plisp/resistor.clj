@@ -3,9 +3,9 @@
   band 5 on none for 4 bands. After the ohms, click for a new one, or turn up for earlier ones: a
   click there edits a copy."
   (:require [plisp.app :refer [defapp]]
-            [plisp.game :refer [defsprite]]))
+            [plisp.game :refer [defsprite]]
+            [plisp.view :as v]))
 
-;; ---- the pieces
 
 (def end-empty
   [".........XXXXXXXXXXX....."
@@ -123,7 +123,6 @@
    "........................."
    "........................."])
 
-;; Five pieces side by side make the resistor.
 (defsprite pieces end-empty end-band body-empty body-band)
 
 ;; The color names in 3 x 5 letters.
@@ -234,7 +233,6 @@
 
 (defsprite marker marker-down)
 
-;; ---- the rules
 
 ;; A color is its code: 0 to 9, then gold, silver and none.
 (def color-names ["black" "brown" "red" "orange" "yellow" "green" "blue" "violet" "gray" "white"
@@ -248,7 +246,6 @@
 (def tolerance-colors [1 2 3 4 5 6 7 8 10 11])
 (def digit-colors [0 1 2 3 4 5 6 7 8 9])
 
-;; Each band starts at 1 kilohm, 5 %.
 (def first-colors [1 0 2 10 12])
 (def log-size 20)
 (def fly-frames 4)
@@ -306,7 +303,6 @@
 (defn tolerance [bands]
   (get tolerances (if (= none (get bands 4)) (get bands 3) (get bands 4))))
 
-;; ---- the model
 ;; :mode :pick, :done or :look (the list). :bands, nil where unset; :i the band, :cur its color.
 ;; :log the checked ones, :at the one shown. :hold waits for a click. :fly a name going up.
 
@@ -415,7 +411,6 @@
 
 (defn subscriptions [m] {:frames (if (:fly m) 20 0)})
 
-;; ---- drawing
 
 (defn- middle [i] (+ 13 (* 25 i)))
 
@@ -443,10 +438,12 @@
                    (name-tag c (middle i) 1))))
              (range 5))))
 
+(defn- ed [s] (if (>= (:h s) v/min-h) 3 0))
+
 (defn- answer
-  [bands w h]
+  [bands w h e]
   (let [tol (str "±" (tolerance bands) "%")
-        x (- w 1 (* 6 (count tol)))
+        x (- w (max 1 e) (* 6 (count tol)))
         y (- h 11)]
     [[:text x y tol]
      [:sprite ohm (- x 8) (inc y)]
@@ -455,12 +452,14 @@
 (def key-map
   ["0-9 PICK A COLOR" "TURN, + -  ANOTHER" "CLICK, = NEXT BAND" "LIST: UP, CLICK EDITS"])
 
-(defn- draw-map [w]
-  (into [[:clear] [:text (quot w 2) 1 "KEYS" {:align :center}] [:line 0 11 (dec w) 11]]
-        (map-indexed (fn [i t] [:text 1 (+ 15 (* 11 i)) t]) key-map)))
+(defn- draw-map [scr]
+  (let [w (:w scr) e (ed scr)]
+    (into [[:clear] [:text (quot w 2) (max 1 e) "KEYS" {:align :center}] [:line e (+ 11 e) (- w 1 e) (+ 11 e)]]
+          (map-indexed (fn [i t] [:text (max 1 e) (+ 15 e (* 11 i)) t]) key-map))))
 
-(defn- draw-bands [m {:keys [w h]}]
-  (let [pick (= :pick (:mode m))
+(defn- draw-bands [m {:keys [w h] :as scr}]
+  (let [e (ed scr)
+        pick (= :pick (:mode m))
         look (= :look (:mode m))
         bands (if pick (:bands m) (get (:log m) (:at m)))
         word (cond (:hold m) "click to go on"
@@ -477,13 +476,12 @@
             (or pick (:hold m)) (conj [:text 64 41 word {:align :center}])
             (and look (not (:hold m))) (conj [:text 1 41 word])
             (:fly m) (conj (flying (:fly m))))]
-    (cond-> [[:clear] [:fill 0 y (inc ox) 2] [:fill (+ ox 126) y (- w ox 126) 2] g]
-      (not (or pick look (:hold m))) (conj [:text 1 (- h 11) word])
-      (not pick) (into (answer bands w h)))))
+    (cond-> [[:clear] [:fill e y (- (inc ox) e) 2] [:fill (+ ox 126) y (- w ox 126 e) 2] g]
+      (not (or pick look (:hold m))) (conj [:text (max 1 e) (- h 11) word])
+      (not pick) (into (answer bands w h e)))))
 
-(defn draw [m scr] (if (:map m) (draw-map (:w scr)) (draw-bands m scr)))
+(defn draw [m scr] (if (:map m) (draw-map scr) (draw-bands m scr)))
 
-;; ---- the demo
 
 (def demo-keys [:k/d1 :k/d2 :k/d3 :k/d4 :k/d5 :k/d6])
 

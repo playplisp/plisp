@@ -16,8 +16,15 @@ use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-/// Steps one call may use. Change it for your mod. There is no memory cap: see "Limits" in the README.
+/// Steps one call may use. Change it for your mod.
 const STEP_BUDGET: u32 = 1_000_000;
+
+/// Bytes of heap the p'lisp instance may hold (64 MB). A script past it gets code 4 and the instance stays usable.
+/// `heap_cap` works only because the plugin installs calc-core's metering allocator below.
+const HEAP_CAP: usize = 64 * 1024 * 1024;
+
+#[global_allocator]
+static ALLOC: calc_core::mem::Metered<std::alloc::System> = calc_core::mem::Metered::new(std::alloc::System);
 
 /// The loader's logging callback: `void log(const char* utf8_nul_terminated, void* ud)`.
 pub type LogCb = extern "C" fn(*const c_char, *mut c_void);
@@ -51,7 +58,7 @@ pub extern "C" fn mod_init(log: Option<LogCb>, ud: *mut c_void) -> i32 {
         if STATE.with(|s| s.try_borrow().map(|s| s.is_some()).unwrap_or(true)) {
             return 3;
         }
-        let p = match Plisp::open(Config { step_budget: STEP_BUDGET, heap_cap: 0 }) {
+        let p = match Plisp::open(Config { step_budget: STEP_BUDGET, heap_cap: HEAP_CAP }) {
             Ok(p) => p,
             Err(e) => {
                 if let Some(cb) = log {

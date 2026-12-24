@@ -11,14 +11,18 @@ pub(crate) use errln;
 mod args;
 mod board_cmd;
 mod boards;
+mod bud_cmd;
 mod check;
 mod device;
+mod mcp;
 mod names;
+mod nrepl_cmd;
 mod repl;
 mod run;
 mod sim;
 mod source;
 mod startup;
+mod upgrade;
 
 use args::{Cmd, Flags};
 use calc_core::mem::{self, Metered};
@@ -74,8 +78,11 @@ fn main() -> ExitCode {
     if std::env::var("PLISP_NUMBERS").as_deref() == Ok("float") {
         calc_core::reader::FLOAT_LITERALS.store(true, Ordering::Relaxed);
     }
+    nrepl_cmd::install_sigterm();
     let _ = ctrlc::set_handler(|| {
-        if IN_REPL.load(Ordering::Relaxed) {
+        if nrepl_cmd::RUNNING.load(Ordering::Relaxed) {
+            nrepl_cmd::on_ctrl_c();
+        } else if IN_REPL.load(Ordering::Relaxed) {
             run::INTERRUPT.store(true, Ordering::Relaxed);
         } else {
             std::process::exit(130);
@@ -105,7 +112,19 @@ fn main() -> ExitCode {
             0
         }
         Cmd::Check(files) => check_files(&files),
+        Cmd::Upgrade { check } => upgrade::run(check),
         Cmd::Device(d) => device::run(&d),
+        Cmd::Mcp { worker: false } => mcp::serve(),
+        Cmd::Mcp { worker: true } => mcp::worker(),
+        Cmd::NreplServer(port) => {
+            let quiet = flags.quiet;
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn(move || nrepl_cmd::serve(port, quiet))
+                .ok()
+                .and_then(|t| t.join().ok())
+                .unwrap_or(1)
+        }
         Cmd::Sim(f) => sim::open(f.as_deref().map(Path::new), flags.headless),
         cmd => {
             let headless = flags.headless;

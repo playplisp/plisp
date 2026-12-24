@@ -196,6 +196,7 @@ pub(crate) fn make_atom(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     check(cx, &validator, v)?;
     let atom = Value::atom(core::mem::replace(v, Value::Nil));
     if !matches!(validator, Value::Nil) {
+        #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
         let Value::Atom(a) = &atom else { unreachable!() };
         entry(cx, a, |w| w.validator = validator)?;
     }
@@ -449,7 +450,10 @@ fn force(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     match args {
         [v] if is_delay(v) => {
             let v = core::mem::replace(v, Value::Nil);
-            deref_place(cx, place_of(&v).expect("a delay"))
+            match place_of(&v) {
+                Some(place) => deref_place(cx, place),
+                None => Ok(v), // `is_delay` held a line above, so this is not reached
+            }
         }
         [v] => Ok(core::mem::replace(v, Value::Nil)),
         _ => Err(arity_err("force", args.len())),

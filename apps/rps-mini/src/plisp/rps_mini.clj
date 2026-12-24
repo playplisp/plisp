@@ -384,9 +384,9 @@ noise: H"})
 (defn- pips
   "The score: a square for each round won, in the bottom corners."
   [m you calc]
-  (let [y (- (:sh m 64) (:sy m 0) 4)]
+  (let [y (- (:sh m 64) (:sy m 0) 4 (:se m 0))]
     (vec (for [i (range 3)
-               [x n] [[(+ 2 (* i 5)) you] [(- (+ 123 (:sr m 0)) (* i 5)) calc]]
+               [x n] [[(+ 2 (:se m 0) (* i 5)) you] [(- (+ 123 (:sr m 0)) (* i 5)) calc]]
                cmd (if (< i n) [[:fill x y 3 3]] [[:fill x y 3 3] [:fill (inc x) (inc y) 1 1 {:ink :white}]])]
            cmd))))
 
@@ -411,7 +411,7 @@ noise: H"})
         r (+ 104 (:sr m 0))
         scene (-> (bubble burst x t (+ 64 x) 32 62 31 (+ (word-w w) 10) 19)
                   (into (word w (+ 64 x) (+ 27 (ease (- t (* k beat)) drop-keys))))
-                  (conj [:sprite fist-shape 0 fy {:ink :white}] [:sprite (get fists (skin m :you)) 0 fy]
+                  (conj [:sprite fist-shape (:se m 0) fy {:ink :white}] [:sprite (get fists (skin m :you)) (:se m 0) fy]
                         [:sprite fist-shape r fy {:ink :white :flip :h}]
                         [:sprite (get fists (skin m :them)) r fy {:flip :h}])
                   (into (pips m you calc)))]
@@ -429,8 +429,8 @@ noise: H"})
         x (:sx m 0)
         w (get {:win "WIN" :lose "LOSE" :tie "DRAW"} r)
         out [[:clear]
-             [:sprite (get-in hand-art [(skin m :you) (:pick m)]) (- slide) 25]
-             (let [s (get-in hand-art [(skin m :them) (:calc-pick m)])] [:sprite s (+ (- (:sw m 128) (:sprite/w s)) slide) 25 {:flip :h}])]]
+             [:sprite (get-in hand-art [(skin m :you) (:pick m)]) (- (:se m 0) slide) 25]
+             (let [s (get-in hand-art [(skin m :them) (:calc-pick m)])] [:sprite s (+ (- (+ 128 (:sr m 0)) (:sprite/w s)) slide) 25 {:flip :h}])]]
     (cond
       (< p 0) (into out (pips m (- (:you m) (if (= r :win) 1 0)) (- (:calc m) (if (= r :lose) 1 0))))
       (= r :win) (-> out (into (bubble burst-small (+ 28 x) p (+ 64 x) 12 36 12 (+ (word-w w) 8) 17))
@@ -516,9 +516,10 @@ noise: H"})
   "Sprites, or text on a short screen. On a screen bigger than 128 x 64 the hands, the fists and the
   score go to its edges, the rest to its middle, and the flashes cover all of it."
   [m screen]
-  (let [w (:w screen) h (:h screen) y (max 0 (quot (- h 64) 2))]
+  (let [w (:w screen) h (:h screen) y (max 0 (quot (- h 64) 2))
+        se (if (and (>= w 160) (>= h 120)) 3 0)]
     (if (>= h 48)
-      (let [[c & cmds] (panel (assoc m :sx (quot (- w 128) 2) :sr (- w 128) :sw w :sy y :sh h))]
+      (let [[c & cmds] (panel (assoc m :sx (quot (- w 128) 2) :sr (- w 128 se) :sw w :sy y :sh h :se se))]
         [c (into [:group {:at [0 y]}] cmds)])
       (tiny m))))
 

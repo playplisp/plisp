@@ -54,7 +54,7 @@ def params():
         f = Path(tmp) / "p.scad"
         f.write_text(f'include <{(HERE / "calc.scad").as_posix()}>\npart = "none";\n'
                      'echo(MOULD = [wall, plate, floor_t, ins_boss, ins_hole, m_rib_t, key_wall, key_hollow_h, [for (p = screws) [p[0], p[1], head_d / 2 + 0.05]]]);\n', encoding="utf-8")
-        out = scad("-o", str(Path(tmp) / "p.echo"), str(f))
+        out = scad("-D", "legend_inlay=false", "-o", str(Path(tmp) / "p.echo"), str(f))   # the moulded keys have no inlay: their hollow is deeper
         text = (Path(tmp) / "p.echo").read_text() + out.stderr
     vals = eval(text.split("MOULD = ")[1].split("\n")[0])
     return dict(zip(["wall", "plate", "floor_t", "ins_boss", "ins_hole", "rib_t", "key_wall", "key_hollow_h", "screws"], vals))

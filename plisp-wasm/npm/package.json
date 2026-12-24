@@ -17,7 +17,7 @@
     "./auto.js": { "types": "./auto.d.ts", "default": "./auto.js" },
     "./plisp.wasm": "./plisp.wasm"
   },
-  "files": ["plisp.js", "auto.js", "plisp.d.ts", "auto.d.ts", "plisp.wasm", "README.md", "LICENSE"],
+  "files": ["plisp.js", "auto.js", "plisp.d.ts", "auto.d.ts", "plisp.wasm", "README.md", "LICENSE", "THIRD-PARTY-LICENSES.txt"],
   "sideEffects": ["./auto.js"],
   "engines": { "node": ">=18" }
 }

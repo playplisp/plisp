@@ -32,6 +32,16 @@ use core::cell::{Cell, RefCell};
 
 pub use limits::Interrupter;
 
+/// What `Plisp::eval_each_in_ns` returns: the values, how the call ended, the namespace after it, and whether the named
+/// namespace was missing.
+pub type EachResult = (alloc::vec::Vec<Val>, Result<(), Status>, String, bool);
+
+/// A sink for printed text (`Plisp::set_out`).
+pub type OutSink = alloc::rc::Rc<dyn Fn(&str)>;
+
+/// A host's interrupt poll (`Plisp::set_poll`): true means stop the running call.
+pub type OutPoll = alloc::rc::Rc<dyn Fn() -> bool>;
+
 /// Limits for one instance. Zero means "no limit" for each field (`plisp_config` in `plisp.h`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
@@ -53,7 +63,10 @@ pub enum Status {
     Steps = 2,
     /// An [`Interrupter`] stopped the call. The instance stays usable.
     Interrupted = 3,
-    /// The heap cap, or the heap, refused. The instance stays usable.
+    /// The heap cap, or the heap, refused. The instance stays usable, **unless memory the host holds keeps it
+    /// over its cap**: everything allocated while a call runs counts, including what a host function keeps
+    /// (a cache, a `Vec` in a closure). Then every call answers `NoMem` until the host frees that memory or
+    /// raises the cap ([`Plisp::set_heap_cap`]). [`Plisp::error`] says so.
     NoMem = 4,
     /// A wrong kind, a stale or foreign handle, or a frame that is not live.
     BadHandle = 5,
@@ -257,6 +270,7 @@ impl Plisp {
                     Status::Steps => String::from("step budget used up"),
                     Status::Interrupted => String::from("interrupted"),
                     // A loader that refused (plisp_set_error) names why, instead of "Could not locate".
+                    Status::NoMem => self.no_mem_message(),
                     _ => loader_said.unwrap_or_else(|| alloc::format!("{e}")),
                 });
                 Err(status)
@@ -296,6 +310,78 @@ impl Plisp {
         (r, after)
     }
 
+    /// As [`Plisp::eval_in_ns`], but with the value of every top-level form that finished, in order, as nREPL sends
+    /// them (one `value` per form). When a form fails, the values before it are returned with its status, and the
+    /// forms after it do not run. No forms give no values. A `ns` that does not exist runs nothing and sets the last
+    /// field (checked inside the same call, so a pending interrupt or the step budget still applies to the code).
+    pub fn eval_each_in_ns(&self, ns: Option<&str>, src: &str) -> EachResult {
+        let env = &self.inner.env;
+        let (prev, entries) = (env.current_ns(), env.entries());
+        // Enter the namespace inside the same call as the code, so a pending interrupt or the step budget applies to
+        // the code and not to a helper eval that would swallow it.
+        let enter = match ns {
+            Some(n) if !n.is_empty() && n.chars().all(|c| !c.is_whitespace() && !"()'\"".contains(c)) => {
+                alloc::format!("(in-ns '{n}) ")
+            }
+            _ => String::new(),
+        };
+        let skip = usize::from(!enter.is_empty());
+        let done = RefCell::new(alloc::vec::Vec::new());
+        let missing = Cell::new(false);
+        let r = self.run(|env| {
+            if let Some(n) = ns
+                && (enter.is_empty() || !env.namespaces().iter().any(|x| &*x.name == n))
+            {
+                missing.set(true);
+                return Ok(calc_core::Value::Nil);
+            }
+            let all = calc_core::read(&alloc::format!("(do {enter}{src}\n)"))?;
+            let calc_core::value::Form::List(items) = all else {
+                return Ok(calc_core::Value::Nil);
+            };
+            for (i, form) in items.iter().skip(1).enumerate() {
+                let v = match calc_core::eval(form, env) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        // A stop by interrupt or step budget is not an exception of the code: `*e` stays.
+                        if !self.inner.limits.stopped() {
+                            env.repl_error(&e);
+                        }
+                        return Err(e);
+                    }
+                };
+                // `*1` to `*3` as a REPL keeps them (the namespace form in front of the code is not a result).
+                if i >= skip {
+                    env.repl_result(v.clone());
+                }
+                done.borrow_mut().push(v);
+            }
+            Ok(calc_core::Value::Nil)
+        });
+        // The namespace the code ended in, but only if the `in-ns` in front of it ran: a read error, an interrupt or a
+        // missing namespace stops before it, and the caller's namespace stays what it was.
+        let entered = enter.is_empty() || !done.borrow().is_empty();
+        let after = match ns {
+            Some(n) if !entered => alloc::string::ToString::to_string(n),
+            _ => alloc::string::ToString::to_string(&*env.current_ns().name),
+        };
+        env.restore_ns(prev, entries);
+        let mut vals = alloc::vec::Vec::new();
+        for v in done.into_inner().into_iter().skip(skip) {
+            match self.inner.vals.borrow_mut().push(v) {
+                Ok(h) => vals.push(h),
+                Err(_) => break,
+            }
+        }
+        (vals, r.map(|_| ()), after, missing.get())
+    }
+
+    /// The name of the instance's current namespace, read without running any code (so it cannot consume a pending
+    /// interrupt).
+    pub fn current_ns_name(&self) -> String {
+        alloc::string::ToString::to_string(&*self.inner.env.current_ns().name)
+    }
+
     /// Call the function `f` with `args` (`plisp_call`).
     pub fn call(&self, f: Val, args: &[Val]) -> Result<Val, Status> {
         let (fv, mut av) = {
@@ -309,6 +395,20 @@ impl Plisp {
             (fv, av)
         };
         self.run(|env| calc_core::Cx::new(env).call(&fv, &mut av))
+    }
+
+    /// Install (or remove) the sink for text that p'lisp code prints (`println`, `print`, ...). It runs on the
+    /// evaluating thread, once per piece of text, and must not call back into the instance. With none, printed text
+    /// is dropped. The nREPL adapter uses it to send `out` replies.
+    pub fn set_out(&self, out: Option<OutSink>) {
+        self.inner.env.set_out(out);
+    }
+
+    /// Install (or remove) a poll for an interrupt that comes by another channel than `Interrupter`, such as a request
+    /// on a socket. It runs on the evaluating thread at every cancel check (every 256 steps) and must be cheap, and
+    /// must not call back into the instance. When it returns true the call stops with `Status::Interrupted`.
+    pub fn set_poll(&self, poll: Option<OutPoll>) {
+        self.inner.limits.set_poll(poll);
     }
 
     /// A handle any thread may use to stop this instance's running call (`plisp_interrupter_get`).
@@ -378,8 +478,9 @@ impl Plisp {
         );
         let _g = self.heap();
         calc_core::host::register(&self.inner.env, ns, name, tramp).map(|_| ()).map_err(|e| {
-            self.set_err(alloc::format!("{e}"));
-            val::status_of(&e)
+            let status = val::status_of(&e);
+            self.set_err(if status == Status::NoMem { self.no_mem_message() } else { alloc::format!("{e}") });
+            status
         })
     }
 
@@ -539,6 +640,40 @@ impl Plisp {
     /// The steps the last top-level call used, as the hook counted them (multiples of 256). For tests.
     pub fn steps_used(&self) -> u32 {
         self.inner.limits.used()
+    }
+
+    /// The message for `NoMem`. When the instance holds more than its cap, the memory is not the script's: a host
+    /// function kept it, and every call refuses until it is freed or the cap is raised.
+    fn no_mem_message(&self) -> String {
+        match self.inner.heap.as_ref() {
+            Some(h) if h.in_use() > h.cap() => alloc::format!(
+                "out of memory: this instance holds {} bytes, over its heap cap of {}. Memory a host function keeps \
+                 counts against the cap: free it, or raise the heap cap",
+                h.in_use(),
+                h.cap()
+            ),
+            Some(h) if h.cap() != usize::MAX => {
+                alloc::format!(
+                    "out of memory: the heap cap of {} bytes (this instance holds {} now)",
+                    h.cap(),
+                    h.in_use()
+                )
+            }
+            _ => String::from("out of memory"),
+        }
+    }
+
+    /// Change the heap cap (0 = no cap). Bytes already held stay; calls refuse again only past the new cap. A host
+    /// whose instance answers `NoMem` to everything because the host itself holds memory can free it, or raise
+    /// the cap here. Without calc-core's metered allocator there is no cap to change: `Err(Status::Error)`.
+    pub fn set_heap_cap(&self, cap: usize) -> Result<(), Status> {
+        match self.inner.heap.as_ref() {
+            Some(h) => {
+                h.set_cap(if cap == 0 { usize::MAX } else { cap });
+                Ok(())
+            }
+            None => Err(Status::Error),
+        }
     }
 
     /// Live bytes charged to this instance, when calc-core's meter is installed (0 otherwise).

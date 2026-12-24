@@ -162,6 +162,20 @@ impl<E: Evaluator, A: Audit> Server<E, A> {
             .forget_idle(&self.config, now_ms, &|c| sessions.has_client(c));
     }
 
+    /// The connection of `peer` went away. Under `Auth::Loopback` and `Auth::Token` the client id is the peer, so its
+    /// sessions can never be used again: close them now instead of holding the session cap until `idle_ms`. Editors
+    /// open two or three sessions per connection and reconnect often, so without this a few reconnects fill
+    /// `Config::max_sessions` and every new `clone` answers `session-limit`. Under `Auth::Mac` the client id is
+    /// the signed `client` field and survives a reconnect (CADR-0231 §2), so nothing closes.
+    pub fn peer_gone(&mut self, peer: &PeerId) {
+        if matches!(self.config.auth, Auth::Mac { .. }) {
+            return;
+        }
+        for s in self.sessions.close_client(&peer.0) {
+            self.eval.close_session(s);
+        }
+    }
+
     /// Until `t.is_closed()`: take `t.recv(TICK_MS)`; read `now()` once per round and pass it to `handle` and
     /// `tick`. A blocking transport still returns every `TICK_MS`, so idle sessions close on time. (`handle` empties
     /// the backlog itself, so nothing waits across rounds.)
@@ -568,8 +582,8 @@ mod tests {
     }
 
     #[test]
-    fn describe_lists_the_nine_ops_sorted() {
-        assert_eq!(ops::OPS.len(), 9);
+    fn describe_lists_the_ten_ops_sorted() {
+        assert_eq!(ops::OPS.len(), 10);
         assert!(ops::OPS.windows(2).all(|w| w[0] < w[1]));
     }
 }

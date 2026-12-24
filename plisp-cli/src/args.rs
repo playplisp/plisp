@@ -18,17 +18,30 @@ pub enum Cmd {
     Eval(Vec<String>, Vec<String>),
     Check(Vec<String>),
     Sim(Option<String>),
+    /// `plisp mcp`; `worker` is the hidden child that runs the code (PLI-105).
+    Mcp {
+        worker: bool,
+    },
+    /// `plisp upgrade [--check]` (PLI-114).
+    Upgrade {
+        check: bool,
+    },
+    /// `plisp nrepl-server [PORT]`: the port, 0 for any.
+    NreplServer(u16),
     Device(crate::device::Device),
     Help(Option<String>),
     Version,
 }
 
-pub const COMMANDS: &[&str] = &["check", "device", "devices", "help", "sim", "version"];
+pub const COMMANDS: &[&str] = &[
+    "check", "device", "devices", "help", "mcp", "nrepl-server", "sim", "upgrade", "version",
+];
 /// Commands the design has and this build does not.
-const PLANNED: &[&str] = &["doc", "nrepl-server"];
+const PLANNED: &[&str] = &["doc"];
 /// `plisp device` verbs (docs/design/plisp-command.md §13), built and planned.
 pub const DEVICE_VERBS: &[&str] = &[
     "apps",
+    "bud",
     "install",
     "list",
     "name",
@@ -145,6 +158,37 @@ pub fn parse(argv: &[String]) -> Result<(Flags, Cmd), String> {
             }
             (f, Cmd::Sim(file))
         }
+        "mcp" => {
+            let mut worker = false;
+            for x in tail {
+                match x.as_str() {
+                    "--worker" => worker = true,
+                    _ => return Err(format!("mcp takes no argument, not {x}.")),
+                }
+            }
+            (f, Cmd::Mcp { worker })
+        }
+        "upgrade" => {
+            let mut check = false;
+            for x in &tail {
+                match x.as_str() {
+                    "--check" => check = true,
+                    _ => return Err(format!("upgrade takes only --check, not {x}.")),
+                }
+            }
+            (f, Cmd::Upgrade { check })
+        }
+        "nrepl-server" => {
+            let mut port = None;
+            for x in tail {
+                match x.parse::<u16>() {
+                    Ok(n) if port.is_none() => port = Some(n),
+                    _ if x.starts_with('-') => return Err(format!("unknown option {x} for nrepl-server.")),
+                    _ => return Err("nrepl-server takes one port number from 0 to 65535, for example plisp nrepl-server 7888.".into()),
+                }
+            }
+            (f, Cmd::NreplServer(port.unwrap_or(0)))
+        }
         "device" => return device(f, &tail),
         // CADR-0293: `plisp devices` is `plisp device list`, as `adb devices` is.
         "devices" => {
@@ -163,9 +207,18 @@ pub fn parse(argv: &[String]) -> Result<(Flags, Cmd), String> {
 }
 
 fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
-    use crate::device::{Device, Verb};
+    use crate::device::{BudArgs, Device, Verb};
     let (mut serial, mut yes, mut all, mut words) = (None, false, false, Vec::new());
     let mut none_flag = false;
+    let mut bud_board: Option<String> = None;
+    let mut bud_name: Option<String> = None;
+    let mut bud_image: Option<String> = None;
+    let mut bud_unsigned = false;
+    let mut bud_rebud = false;
+    let mut bud_dry_run = false;
+    let mut bud_wait: Option<u64> = None;
+    let mut bud_offline = false;
+    let mut bud_allow_downgrade = false;
     let mut i = 0;
     while i < tail.len() {
         match tail[i].as_str() {
@@ -179,6 +232,46 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
             "-y" | "--yes" => yes = true,
             "-a" | "--all" => all = true,
             "--none" => none_flag = true,
+            "--board" => {
+                let Some(b) = tail.get(i + 1) else {
+                    return Err(
+                        "--board needs a board target, for example --board esp32s3-feather".into(),
+                    );
+                };
+                bud_board = Some(b.clone());
+                i += 1;
+            }
+            "--name" => {
+                let Some(n) = tail.get(i + 1) else {
+                    return Err("--name needs a board name, for example --name kitchen".into());
+                };
+                bud_name = Some(n.clone());
+                i += 1;
+            }
+            "--image" => {
+                let Some(p) = tail.get(i + 1) else {
+                    return Err(
+                        "--image needs a file or directory, for example --image build/".into(),
+                    );
+                };
+                bud_image = Some(p.clone());
+                i += 1;
+            }
+            "--unsigned" => bud_unsigned = true,
+            "--rebud" => bud_rebud = true,
+            "--dry-run" => bud_dry_run = true,
+            "--wait" => {
+                let Some(w) = tail.get(i + 1) else {
+                    return Err("--wait needs seconds, for example --wait 60".into());
+                };
+                let secs: u64 = w
+                    .parse()
+                    .map_err(|_| format!("--wait needs a number of seconds, not {w}."))?;
+                bud_wait = Some(secs);
+                i += 1;
+            }
+            "--offline" => bud_offline = true,
+            "--allow-downgrade" => bud_allow_downgrade = true,
             "-h" | "--help" => return Ok((f, Cmd::Help(Some("device".into())))),
             "--" => {
                 words.extend(tail[i + 1..].iter().cloned());
@@ -211,6 +304,26 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
     };
     let verb = match verb.as_str() {
         "list" => none().map(|()| Verb::List)?,
+        "bud" => {
+            none()?;
+            if bud_image.is_some() && !bud_unsigned {
+                return Err("--image requires --unsigned to flash a local unsigned image.".into());
+            }
+            if bud_unsigned && bud_image.is_none() {
+                return Err("--unsigned requires --image FILE.".into());
+            }
+            Verb::Bud(BudArgs {
+                board: bud_board.take(),
+                name: bud_name.take(),
+                image: bud_image.take(),
+                unsigned: bud_unsigned,
+                rebud: bud_rebud,
+                dry_run: bud_dry_run,
+                wait_secs: bud_wait.take(),
+                offline: bud_offline,
+                allow_downgrade: bud_allow_downgrade,
+            })
+        }
         // `repl kitchen` is `-s kitchen repl`.
         "repl" | "pair" => {
             match &words[1..] {
@@ -260,6 +373,23 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
             return Err(m);
         }
     };
+    if !matches!(verb, Verb::Bud(_)) {
+        for (flag, used) in [
+            ("--board", bud_board.is_some()),
+            ("--name", bud_name.is_some()),
+            ("--image", bud_image.is_some()),
+            ("--unsigned", bud_unsigned),
+            ("--rebud", bud_rebud),
+            ("--dry-run", bud_dry_run),
+            ("--wait", bud_wait.is_some()),
+            ("--offline", bud_offline),
+            ("--allow-downgrade", bud_allow_downgrade),
+        ] {
+            if used {
+                return Err(format!("{flag} goes with bud (plisp device bud {flag})."));
+            }
+        }
+    }
     if none_flag && !matches!(verb, Verb::Startup(..)) {
         return Err("--none goes with startup (plisp device startup --none).".into());
     }
@@ -279,6 +409,10 @@ fn device(f: Flags, tail: &[String]) -> Result<(Flags, Cmd), String> {
 
 /// The closest name, at most two edits away (one for short names), or None.
 pub fn nearest<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    // A very long word is no typo of a name (and the distance would take long).
+    if word.len() > 64 {
+        return None;
+    }
     let max = if word.len() < 5 { 1 } else { 2 };
     names
         .filter_map(|n| {
@@ -311,8 +445,7 @@ fn distance(a: &str, b: &str) -> usize {
 pub const HELP: &str = "\
 p'lisp: Clojure for a pocket calculator
 
-Usage: plisp [options] [FILE | -] [args...]
-       plisp -e FORM
+Usage: plisp [options] [FILE | -] [args...]   (plisp -e FORM)
        plisp COMMAND [args...]
 
 With no FILE, starts a REPL. A FILE that defines an app opens the simulator.
@@ -329,9 +462,10 @@ Options:
 Commands:
   sim [FILE]           open the simulator
   check FILE           list what p'lisp does not support
-  devices              list the boards on USB and on the network
-  device VERB          a REPL on a board, names, apps (plisp help device)
-
+  mcp                  let an AI assistant run p'lisp (plisp help mcp)
+  upgrade [--check]    install the newest release (or only look)
+  nrepl-server [PORT]  nREPL for editors, on this computer only
+  devices, device VERB boards on USB and the network, a REPL, names, apps
 https://playplisp.com
 ";
 
@@ -343,6 +477,36 @@ Usage: plisp check FILE...
 
 Reads each file and lists what p'lisp does not support. Runs nothing.
 Exit 0 when nothing was found, 1 when something was.
+"
+        .into(),
+        Some("mcp") => "\
+Usage: plisp mcp
+
+Runs a Model Context Protocol server on stdin and stdout, for a coding assistant
+in your editor. Tools: plisp_eval, plisp_reset, plisp_docs, plisp_screen.
+Code runs in a child process with the memory of the calculator, a time limit and
+no file, network or shell access. It never touches a board.
+Set PLISP_MCP_TIMEOUT_MS (default 10000) to change the time limit of one call.
+Guide: docs/ai-assistants/plisp-mcp.md
+"
+        .into(),
+        Some("upgrade") => "\
+Usage: plisp upgrade [--check]
+
+Replaces this plisp with the newest release. The download must match its
+checksum and carry a p'lisp release signature, or nothing is installed. An
+older release is never installed. If a failure happens, your plisp stays.
+With --check, only says whether a newer release exists.
+A plisp from Homebrew, apt, dnf, Nix, npm, Scoop or Chocolatey is not replaced:
+the command prints the package manager's own upgrade command.
+"
+        .into(),
+        Some("nrepl-server") => "\
+Usage: plisp nrepl-server [PORT]
+
+Starts an nREPL server for editors (Calva, CIDER, Conjure, fireplace) on this computer
+only (127.0.0.1). With no PORT, picks a free one. Writes the port to .nrepl-port in the
+current folder, and removes it on Ctrl-C. Editors find the file by themselves.
 "
         .into(),
         Some("sim") => "\
@@ -359,6 +523,7 @@ Usage: plisp device [-s DEVICE] [--yes] [--all] VERB [ARG...]
 Works with a p'lisp: a board on USB or on the network, or the simulator.
 
   list             list the devices plisp can reach (also: plisp devices)
+  bud              flash p'lisp onto a board over a USB cable (CADR-0298)
   repl [DEVICE]    a REPL on a board, over USB or Wi-Fi
   name [NEW]       show a board's name, or give it a new one
   startup [FILE...]
@@ -374,13 +539,23 @@ Works with a p'lisp: a board on USB or on the network, or the simulator.
 
   -a, --all        list also asks generic USB serial adapters (CH340), which
                    can restart the device behind them
-  -s DEVICE        pick a device by name, id, port or address (or set
-                   PLISP_DEVICE); sim is the simulator. With one board, none
-                   is needed
+  -s DEVICE        pick a device by name, id, port, drive path, or usb:BUS-PORT
+                   (or set PLISP_DEVICE); sim is the simulator
   -y, --yes        answer yes to every question
 
-Installed apps live in PLISP_HOME (your data folder by default).
-Guide: https://playplisp.com/docs/sideload
+Bud options (plisp device bud):
+      --board BOARD       pick the board image target (e.g. esp32s3-feather)
+      --name NAME         name the board after budding
+      --image FILE        flash a local .uf2, .bin, or parts.json dir
+      --unsigned          required with --image for local unsigned builds
+      --rebud             replace firmware on a running p'lisp board (keeps nvs)
+      --dry-run           print the budding plan and stop without writing
+      --wait SECS         watch for a board in boot mode (default 60)
+      --offline           use only the local signed firmware cache
+      --allow-downgrade   allow an older signed release index serial
+
+Installed apps and cached firmware live in PLISP_HOME (your data folder by
+default). Guide: https://playplisp.com/docs/sideload
 "
         .into(),
         Some("devices") => "\
@@ -507,5 +682,65 @@ mod tests {
                 .contains("Did you mean install?")
         );
         assert!(p("device apps x").is_err());
+    }
+
+    #[test]
+    fn device_bud_args_and_rejections() {
+        use crate::device::{BudArgs, Verb};
+        let d = |s: &str| match p(s).unwrap().1 {
+            Cmd::Device(d) => d,
+            c => panic!("{c:?}"),
+        };
+        assert_eq!(d("device bud").verb, Verb::Bud(BudArgs::default()));
+        let full = d(
+            "device bud -s /dev/ttyACM0 --board esp32s3-feather --name feather2 --image build/ --unsigned --rebud --yes --dry-run --wait 120 --offline --allow-downgrade",
+        );
+        assert_eq!(full.serial.as_deref(), Some("/dev/ttyACM0"));
+        assert!(full.yes);
+        assert_eq!(
+            full.verb,
+            Verb::Bud(BudArgs {
+                board: Some("esp32s3-feather".into()),
+                name: Some("feather2".into()),
+                image: Some("build/".into()),
+                unsigned: true,
+                rebud: true,
+                dry_run: true,
+                wait_secs: Some(120),
+                offline: true,
+                allow_downgrade: true,
+            })
+        );
+        // --image without --unsigned and vice versa
+        assert!(
+            p("device bud --image foo.uf2")
+                .unwrap_err()
+                .contains("--unsigned")
+        );
+        assert!(p("device bud --unsigned").unwrap_err().contains("--image"));
+        // Invalid --wait
+        assert!(p("device bud --wait nope").is_err());
+        assert!(p("device bud --wait").is_err());
+        // Extra positional arg
+        assert!(p("device bud extra").is_err());
+        // Bud-only flags rejected on other verbs
+        for bad in [
+            "device list --rebud",
+            "device list --dry-run",
+            "device list --offline",
+            "device list --allow-downgrade",
+            "device list --wait 5",
+            "device list --board pico2",
+            "device list --name kitchen",
+            "device list --image a.uf2",
+            "device list --unsigned",
+            "device repl --rebud",
+            "device apps --dry-run",
+        ] {
+            assert!(p(bad).is_err(), "expected error for {bad}");
+        }
+        // Help text documents bud
+        let h = help(Some("device")).unwrap();
+        assert!(h.contains("bud") && h.contains("--rebud") && h.contains("--allow-downgrade"));
     }
 }

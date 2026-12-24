@@ -18,6 +18,17 @@ rm -f "$UNIT_LINK"
 case "$chip" in ''|*[!0-9A-Fa-f]*) echo "bad chip id" >&2; exit 1;; esac
 [ "${#chip}" = 16 ] || { echo "chip id is 16 hex digits" >&2; exit 1; }
 [ -r "$uf2" ] || { echo "no image $uf2" >&2; exit 1; }
+# Refuse the old RP2350-E10 form before touching any board: the lead block (absolute family
+# 0xe48bff57) numbered into the file (block 0 of n, then block 1 of n). The boot ROM never sees the
+# last block of a drive copy of that and never reboots. picotool's form is block 0 of 2, then 0 of n-1.
+if [ "$(wc -c < "$uf2")" -ge 1024 ]; then
+  w() { od -An -tu4 -v -j "$1" -N4 "$uf2" | tr -d ' '; }
+  blocks=$(( $(wc -c < "$uf2") / 512 ))
+  if [ "$(w 28)" = 3834380119 ] && [ "$(w 20)" = 0 ] && [ "$(w 24)" = "$blocks" ] \
+     && [ "$(w 532)" = 1 ] && [ "$(w 536)" = "$blocks" ]; then
+    echo "old E10 form: the lead block is numbered into the image; rebuild with picotool elf2uf2" >&2; exit 1
+  fi
+fi
 # The board's id, read again from sysfs: exactly one 2e8a:000f device, and it is <chip>.
 id_now() {
   n=0; got=""

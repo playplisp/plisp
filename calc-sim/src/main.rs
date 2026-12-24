@@ -39,6 +39,16 @@ fn main() -> eframe::Result {
                 app.set_panel_param(&a[1]);
             }
             app.set_theme(theme);
+            // `--book <DIR>` (or `--book sample`): open a converted book in Reader (PLI-360).
+            if let Some(a) = args.windows(2).find(|a| a[0] == "--book") {
+                match app.load_book_arg(&a[1]) {
+                    Ok(title) => eprintln!("calc-sim: book {title:?} is in the menu as Reader"),
+                    Err(why) => {
+                        eprintln!("calc-sim: --book {}: {why}", a[1]);
+                        std::process::exit(2);
+                    }
+                }
+            }
             Ok(Box::new(app))
         }),
     )
@@ -98,6 +108,12 @@ fn main() {
                         }
                         // `?theme=<id>` on the plain web sim too (GRW1-T2).
                         app.set_theme(calc_sim::theme::from_param(params.theme.as_deref()));
+                        // `?book=sample`: the sample book (PLI-360). Dropping a book's files on the page works too.
+                        if let Some(b) = params.book.as_deref() {
+                            if let Err(why) = app.load_book_arg(b) {
+                                app.set_book_note(format!("?book={b}: {why}"));
+                            }
+                        }
                         Ok(Box::new(app))
                     }
                 }),

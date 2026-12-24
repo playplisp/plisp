@@ -18,6 +18,7 @@ use alloc::vec::Vec;
 
 /// The ops this core answers, in `describe`'s order.
 pub const OPS: &[&str] = &[
+    "classpath",
     "clone",
     "close",
     "completions",
@@ -89,6 +90,14 @@ pub fn dispatch<E: Evaluator>(
                 }
                 _ => error(host, "unknown-session"),
             }
+        }
+        // p'lisp has no classpath (`docs/design/plisp-command.md` §3: a namespace is found next to the file that
+        // required it). vim-fireplace asks for one on connect and, without the op, evaluates `System/getProperty`,
+        // which p'lisp has no Java for. An empty list is the true answer and lets it connect.
+        "classpath" => {
+            let mut d = Dict::new();
+            put(&mut d, "classpath", Value::List(Vec::new()));
+            done(host, d, &[]);
         }
         "completions" => op_completions(sessions, eval, req, host),
         "lookup" => op_lookup(sessions, eval, req, host),
@@ -304,6 +313,7 @@ fn send_outcome(host: &mut dyn OpHost, outcome: EvalOutcome) {
         Stop::Interrupted => end_with(host, "interrupted", None),
         Stop::Steps => end_with(host, "steps", Some("step budget exhausted\n")),
         Stop::NoMem => end_with(host, "no-mem", Some("out of memory\n")),
+        Stop::NamespaceNotFound => done(host, Dict::new(), &["error", "namespace-not-found"]),
     }
 }
 
@@ -361,18 +371,20 @@ fn op_lookup<E: Evaluator>(
     };
     let found = eval.lookup(sess.get(), sym, text(req.msg, "ns"));
     sess.finish(eval);
-    let mut info = Dict::new();
+    let mut d = Dict::new();
     let extra: &[&str] = match found {
         Some(pairs) => {
+            let mut info = Dict::new();
             for (k, v) in pairs {
                 info.insert(k.into_bytes(), Value::Bytes(v.into_bytes()));
             }
+            put(&mut d, "info", Value::Dict(info));
             &[]
         }
+        // No `info` key at all: CIDER takes any dict there, even an empty one, for a symbol it found (proof's
+        // `lookup.lookup-unknown`).
         None => &["no-info"],
     };
-    let mut d = Dict::new();
-    put(&mut d, "info", Value::Dict(info));
     done(host, d, extra);
 }
 

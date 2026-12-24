@@ -36,14 +36,14 @@ use core::cell::Cell;
 /// functions the evaluator lacks, in the evaluator's own subset.
 pub const PRELUDE: &str = include_str!("clojure_app_prelude.clj");
 /// `plisp.game`, the game helpers (`docs/design/game-macros.md` §5), for apps that require it.
-pub const GAME: &str = include_str!("plisp_game.clj");
+pub const GAME: &str = include_str!(concat!(env!("OUT_DIR"), "/plisp_game.clj"));
 /// `plisp.turns`, turn games over the link (CADR-0183), for apps that require it.
 pub const TURNS: &str = include_str!("plisp_turns.clj");
 /// `plisp.live`, real-time games over the link (CADR-0183), for apps that require it.
 pub const LIVE: &str = include_str!("plisp_live.clj");
 /// `plisp.view`, layout on a screen of any size (CADR-0197), for apps that require it. Its one
-/// source is in plisp-ref/, where the bb app runner loads it too.
-pub const VIEW: &str = include_str!("../../plisp-ref/src/plisp/view.clj");
+/// source is calc-core/src/plisp/view.clj (plisp-ref/ keeps a tested copy for the bb app runner).
+pub const VIEW: &str = include_str!("plisp/view.clj");
 /// The built-in libraries, by name, in the order of their code images (`image::libs`).
 pub const LIBS: [(&str, &str); 5] = [
     ("prelude", PRELUDE),
@@ -3000,21 +3000,24 @@ fn help_draw(name: &str, help: &Help, (w, h): (i32, i32)) -> Vec<DrawCmd> {
         align,
         ink: Ink::Black,
     };
+    // On the panel-size screen (the least screen apps are laid out for, 160 x 120) the title, the rule, the lines
+    // and the foot keep `e` dots clear of the edge; on a smaller screen they use all of it, as before.
+    let e = if w >= 160 && h >= 120 { 3 } else { 0 };
     let mut out = vec![
         DrawCmd::Clear,
-        text(w / 2, 0, name, Font::Normal, Align::Center),
+        text(w / 2, e, name, Font::Normal, Align::Center),
         DrawCmd::Line {
-            x0: 0,
-            y0: 11,
-            x1: w - 1,
-            y1: 11,
+            x0: e,
+            y0: 11 + e,
+            x1: w - 1 - e,
+            y1: 11 + e,
             ink: Ink::Black,
         },
     ];
-    let foot_y = h - 8;
-    let room = ((foot_y - 14) / 8).max(0) as usize;
+    let foot_y = h - 8 - e;
+    let room = ((foot_y - 14 - e) / 8).max(0) as usize;
     for (i, l) in help.lines.iter().take(room).enumerate() {
-        out.push(text(2, 14 + 8 * i as i32, l, Font::Small, Align::Left));
+        out.push(text(2 + e, 14 + e + 8 * i as i32, l, Font::Small, Align::Left));
     }
     out.push(text(w / 2, foot_y, HELP_FOOT, Font::Small, Align::Center));
     if help.dark {

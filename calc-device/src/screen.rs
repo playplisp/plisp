@@ -2303,8 +2303,10 @@ where
     let py = (size.height as i32 - 2 * CHAR_H as i32) / 2;
     let plevel = motion::boot_parens_level(frame);
     let mut base = Buf::of_size(size);
-    let picture = (size == Size::new(BOOT_ART_W, BOOT_ART_H)
-        || size == Size::new(BOOT_ART_200_W, BOOT_ART_200_H))
+    // The pictures spell the brand in pixels, so the unbranded build (PLI-75) never draws them.
+    let picture = (!cfg!(feature = "unbranded")
+        && (size == Size::new(BOOT_ART_W, BOOT_ART_H)
+            || size == Size::new(BOOT_ART_200_W, BOOT_ART_200_H)))
     .then(|| boot_art(art));
     if picture.is_none() && motion::boot_name_visible(frame) {
         let room = ((w - 2 * pw) / CHAR_W as i32).max(0) as usize;
@@ -4648,6 +4650,35 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "unbranded")]
+    fn unbranded_boot_never_draws_the_pictures() {
+        // PLI-75: the pictures spell the brand in pixels. With `unbranded` every pick, at every size
+        // (128x64 and the Sharp's 200x120 included), draws the parens and the model name instead,
+        // and the run still ends in the Calculator.
+        let h = [entry("(+ 1 2)", Ok("3"))];
+        let to = calc_shell(&h);
+        let with_art = |frame: u8, n: u8| {
+            let mut v = boot_view(frame, &to);
+            if let ShellView::Boot { art, .. } = &mut v {
+                *art = n;
+            }
+            v
+        };
+        for (w, h) in [(128, 64), (200, 120)] {
+            let first = shell_sized(&with_art(11, 0), w, h);
+            assert!(first.count(0, 0, w, h) > 0, "{w}x{h}: name and parens drawn");
+            for n in 1..motion::BOOT_ART_COUNT {
+                assert_eq!(shell_sized(&with_art(11, n), w, h).px, first.px, "{w}x{h} pick {n}");
+            }
+            assert_eq!(
+                shell_sized(&with_art(motion::BOOT_FRAMES, 3), w, h).px,
+                shell_sized(&to, w, h).px
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(not(feature = "unbranded"))]
     fn boot_art_shows_on_128x64_and_200x120_only_and_ends_in_the_calculator() {
         let h = [entry("(+ 1 2)", Ok("3"))];
         let to = calc_shell(&h);
@@ -5430,7 +5461,9 @@ mod tests {
         }
     }
 
+    // Its Sharp boot-picture goldens are the brand; the unbranded build has its own test above.
     #[test]
+    #[cfg(not(feature = "unbranded"))]
     fn panel_goldens() {
         let h = seven_entries();
         let one = [entry("(+ 1 2)", Ok("3"))];

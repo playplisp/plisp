@@ -12,3 +12,18 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 calc-core = { workspace = true }
 calc-device = { workspace = true }
+
+[features]
+# `shadow`: the long-game memory measurement (docs/perf/long-game-memory.md, PLI-18). Every counted
+# block is mirrored into a header-free LlffHeap and a TlsfHeap, so the real allocators' free bytes,
+# largest block and failures can be read. Off by default; build with --features shadow.
+shadow = ["dep:embedded-alloc", "dep:critical-section"]
+
+[dependencies.embedded-alloc]
+workspace = true
+optional = true
+
+[dependencies.critical-section]
+version = "1"
+features = ["std"]
+optional = true

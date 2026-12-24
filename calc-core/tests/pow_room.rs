@@ -244,6 +244,10 @@ fn pow_decimal_room_covers_the_measured_peak() {
         (2, 0),
         (5, 0),
         (20, 0),
+        // negative scales (2E20, 2E300, 125E300): the denominator is `pu * 10^ps`
+        (2, -20),
+        (2, -300),
+        (125, -300),
     ] {
         let v = Value::decimal(BigInt::from(u), scale, false).unwrap();
         // The value's own parts: `Value::decimal` strips trailing zeros (20.0 is 2e1).
@@ -335,4 +339,83 @@ fn a_huge_decimal_exponent_allocates_nothing_before_the_check() {
         assert_eq!(calc_core::printer::print(&r).trim_end_matches(".0"), want);
     }
     assert!(numbers::apply("pow", &[Value::Int(0), e(-1, -4096)]).is_err());
+}
+
+/// PLI-14: the decimal zero-strip. `Value::decimal` used to build `10^c` for c as large as the
+/// number's binary trailing zeros (a power of two has as many as it has bits), then halve and
+/// build it again, so `(pow 2 16384.0)` peaked at 30,976 B and the estimate asked for 55,888 B
+/// for a 2,050 B result. A number with no factor 5 is now left alone and a strip divides by at
+/// most 10^128 at a time. These fail on the old code (peak, then estimate).
+#[test]
+fn a_power_of_two_decimal_does_not_build_a_huge_ten() {
+    let _g = start();
+    let dec = |n: i64| Value::decimal(BigInt::from(n), 0, false).unwrap();
+    // 2^16384 is the cap: 16,384 bits, so the exponent forms 16384 and 16384.0 both reach it.
+    let v = Value::Int(2);
+    let (bn, bd) = parts(&v);
+    for (exp, label) in [(dec(16384), "16384.0"), (dec(8192), "8192.0")] {
+        let m = if label == "16384.0" { 16384 } else { 8192 };
+        let peak = peak_of(&v, exp);
+        let est = numbers::room_bytes(numbers::pow_room_bits(&bn, &bd, m, true, false));
+        assert!(
+            peak <= 5 * m as usize / 8 * 2,
+            "(pow 2 {label}) peak {peak} B (the power's own bytes are {})",
+            m / 8
+        );
+        assert!(est >= peak, "(pow 2 {label}): estimate {est} < peak {peak}");
+        assert!(
+            est <= 10 * m as usize / 8 * 2,
+            "(pow 2 {label}) estimate {est} B is an over-reserve"
+        );
+    }
+}
+
+/// A decimal base with a binary zero run and no factor 5 (1.6, 4.096) hits the same strip. The
+/// result of `(pow 1.6 4096)` is about 2,100 bytes; the old peak was 30,976 B and the estimate
+/// 55,888 B. Now they are at most 6,000 B and 8,000 B (measured 4,152 and 7,086; 4.096^1365: 5,696 and 6,500 against 33,536 and 46,931).
+#[test]
+fn decimal_base_with_binary_zeros_is_estimated_tightly() {
+    let _g = start();
+    for (u, scale, m, peak_cap, est_cap) in [
+        (16i64, 1i64, 4096u64, 6000usize, 8000usize),
+        (4096, 3, 1365, 7000, 8000),
+    ] {
+        let v = Value::decimal(BigInt::from(u), scale, false).unwrap();
+        let Value::Decimal(d) = &v else {
+            unreachable!()
+        };
+        let est = numbers::room_bytes(numbers::pow_decimal_room_bits(
+            &d.unscaled,
+            d.scale,
+            m,
+            false,
+        ));
+        let peak = peak_of(&v, Value::Int(m as i64));
+        assert!(est >= peak, "est {est} < peak {peak}");
+        assert!(
+            peak <= peak_cap,
+            "(pow {u}e-{scale} {m}): peak {peak} B > {peak_cap}"
+        );
+        assert!(
+            est <= est_cap,
+            "(pow {u}e-{scale} {m}): est {est} B > {est_cap}"
+        );
+    }
+}
+
+/// The strip still strips: values with real trailing zeros come out normalized.
+#[test]
+fn strip_still_normalizes_long_zero_runs() {
+    let _g = start();
+    // 5^300 * 2^300 = 10^300: unscaled 1, scale -300 (a run longer than one chunk)
+    let u = num_traits::pow(BigInt::from(10), 300);
+    let Value::Decimal(d) = Value::decimal(u, 0, false).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!((d.unscaled.clone(), d.scale), (BigInt::from(1), -300));
+    let u = BigInt::from(1250) * num_traits::pow(BigInt::from(10), 200);
+    let Value::Decimal(d) = Value::decimal(u, 5, false).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!((d.unscaled.clone(), d.scale), (BigInt::from(125), -196));
 }

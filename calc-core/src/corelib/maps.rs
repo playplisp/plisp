@@ -313,6 +313,7 @@ fn assoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             "assoc expects even number of arguments after map/vector, found odd number".to_string(),
         );
     }
+    #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
     let (coll, kvs) = args.split_first_mut().expect("n >= 3");
     assoc_pairs(cx, coll, kvs)
 }

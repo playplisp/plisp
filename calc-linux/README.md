@@ -26,7 +26,7 @@ python3 calc-linux/tools/font_stub.py --check   # the stub face matches the fixt
 | Services (state, prefs, app store, clock, `io`) | `services.rs` | files on `/var/lib/plisp-rig` | a temp folder, a fake clock |
 | GPIO | `pins.rs` | `CdevLines` (`--features hw`) | `FakeLines` |
 | Screen | `frame.rs`, `font_stub.rs` | RGB565 to `/dev/fb0`, 240×160 at 2× | PPM pictures |
-| Tools: flash, chip ID, OTP (guarded) | `hosted.rs` `ThreadRunner`, `default_tools` | `picotool` (commands are data) | `fake::Unit` |
+| Tools: flash, chip ID, OTP (guarded) | `hosted.rs` `ThreadRunner`, `default_tools` | built-in `plisp-bud` (`rp_picoboot`) over `nusb` | `fake::Unit` |
 | The unit's serial (`:unit`) | `hosted.rs` `TtyPorts` | `/dev/serial/by-id/...` | `fake::Unit` |
 | Files, export, sign | `hosted.rs` | `<state>/apps/<app>/`, `<state>/export/` | a temp folder |
 | Log check | `log.rs` `verify_chain` | the app writes the chained log itself | the same |
@@ -45,7 +45,7 @@ Raspberry Pi OS install below, which still works but boots more slowly.
    Raspberry Pi Imager. Never an SD card.
 2. Add a third partition, ext4, labelled `PLISPLOGS` (the logs; it survives the read-only root).
 3. Boot, plug in the kit's image USB stick, run `sudo sh /media/usb/plisp-rig/install.sh S3` (`image/install.sh`):
-   it installs `picotool`, `dosfstools`, `mtools`, `zip`, the binary, the station app and pin map, the two systemd
+   it installs `dosfstools`, `mtools`, `zip`, the binary (with `plisp-bud` `rp_picoboot` built in), the station app and pin map, the two systemd
    units and the `config.txt` lines, then turns on the read-only root. Reboot: the station is on the panel.
 
 - `image/plisp-rig.service` starts the station at boot and restarts it; `image/plisp-rig-gadget.service` shows the

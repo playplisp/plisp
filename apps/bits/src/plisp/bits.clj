@@ -276,11 +276,17 @@
   ["( ) x / + -  A TO F" "S1 AND S2 OR S3 XOR" "S4 NOT  ROOT SHL" "S ROOT SHR  S. REM"
    ". WORD  S6 SIGNED" "= RUN  S= BASE"])
 
+(defn- edge
+  "Dots kept clear at the top and the sides: none at 128 x 64 (the title sits on row 0), 3 once the screen
+  is the 200 x 120 panel's size."
+  [scr]
+  (if (>= (:h scr) v/min-h) 3 0))
+
 (defn- draw-map [scr]
   (let [x0 (max 1 (v/x scr :center (dec (* 6 (apply max (map count key-map))))))]
-    (into [[:clear] [:fill 0 0 (:w scr) 9]
-           [:text (v/x scr :center 0) 1 "KEYS  S = SHIFT" {:align :center :ink :white :font :small}]]
-          (map-indexed (fn [i s] [:text x0 (+ 11 (* 8 i)) s {:font :small}]) key-map))))
+    (into [[:clear] [:fill (edge scr) (edge scr) (- (:w scr) (* 2 (edge scr))) 9]
+           [:text (v/x scr :center 0) (inc (edge scr)) "KEYS  S = SHIFT" {:align :center :ink :white :font :small}]]
+          (map-indexed (fn [i s] [:text x0 (+ 11 (edge scr) (* 8 i)) s {:font :small}]) key-map))))
 
 (defn- row
   "The y of a line laid out at `y` on 128 x 64, spread over the screen's height."
@@ -316,9 +322,10 @@
   (if (showing-map? m)
     (draw-map scr)
     (let [in (:in m)
-          most (quot (:w scr) 6)
+          e (edge scr)
+          most (quot (- (:w scr) (* 2 e)) 6)
           line (if (> (count in) most) (subs in (- (count in) most)) in)
-          right (v/x scr :right 0 1)
+          right (v/x scr :right 0 (max 1 e))
           flags (str (if (contains? (:flags m) :c) "C " "") (if (contains? (:flags m) :v) "V" ""))
           head (str (get base-names (:base m)) " " (:word m) (if (:signed m) " +-" "")
                     (if (:sh m) "  SHIFT" ""))
@@ -331,13 +338,13 @@
                        (:err m) (subs answer 0 most)
                        :else (str "<" (subs answer (- (count answer) (dec most)))))]
       (-> [[:clear]
-           [:text 0 0 head {:font :small}]
-           [:text right 0 flags {:font :small :align :right}]
-           [:text 0 (row scr 9) line]
-           [:text right (row scr 21) answer {:align :right}]
-           [:text 0 (row scr 33) other {:font :small}]
-           [:text 0 (v/y scr :bottom 7) (if (:cur m) (str "bit " (:cur m)) "SHIFT: keys") {:font :small}]]
-          (into (bit-rows m right (row scr (if (= 32 (:word m)) 41 47))))))))
+           [:text e e head {:font :small}]
+           [:text right e flags {:font :small :align :right}]
+           [:text e (+ e (row scr 9)) line]
+           [:text right (+ e (row scr 21)) answer {:align :right}]
+           [:text e (+ e (row scr 33)) other {:font :small}]
+           [:text e (v/y scr :bottom 7 e) (if (:cur m) (str "bit " (:cur m)) "SHIFT: keys") {:font :small}]]
+          (into (bit-rows m right (+ e (row scr (if (= 32 (:word m)) 41 47)))))))))
 
 ;; ---- the demo: one line in each base, then the next base
 

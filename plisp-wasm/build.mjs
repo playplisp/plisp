@@ -1,5 +1,5 @@
 // Build the npm package's plisp.wasm: cargo for wasm32, then wasm-opt -Oz when it is installed.
-//   node plisp-wasm/build.mjs            build into plisp-wasm/npm/plisp.wasm
+//   node plisp-wasm/build.mjs            build into plisp-wasm/npm/plisp.wasm and write npm/THIRD-PARTY-LICENSES.txt
 //   node plisp-wasm/build.mjs --check    also fail when wasm-opt is missing (the release does this)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, statSync } from 'node:fs';
@@ -25,3 +25,8 @@ if (r.error || r.status !== 0) {
   copyFileSync(built, out);
 }
 console.log(`build: ${out} ${statSync(out).size} bytes`);
+// The licence texts of the third-party crates inside plisp.wasm travel with the package (the licences
+// ask for it). No texts, no build: the tool fails when a crate has none.
+execFileSync('python3', ['-I', join(root, 'tools/third_party_licences.py'), '--preset', 'plisp-wasm', 'write',
+  join(here, 'npm/THIRD-PARTY-LICENSES.txt')], { cwd: root, stdio: 'inherit' });
+console.log('build: npm/THIRD-PARTY-LICENSES.txt');

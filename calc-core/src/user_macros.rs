@@ -10,7 +10,9 @@
 //! evaluates top-level `ns`, `in-ns`, `def`, `defn`, `defn-`, `defonce` and `declare` forms once
 //! it knows a macro. An error there is left for the device to report.
 use crate::printer::print_code;
-use crate::{Env, Form, Slice, Text, eval, read_in};
+use crate::{Env, Form, Gc, Slice, Text, eval, read_in};
+use alloc::rc::Rc;
+use core::cell::Cell;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -36,6 +38,9 @@ pub struct Expander {
     /// The namespace being read: `user` until a top-level `ns` or `in-ns`.
     ns: String,
     steps: usize,
+    /// Cancel polls the running evaluation has used; `env()` resets it before every use, so a macro
+    /// that never returns ends in an error and does not hang the host (CONTRACTS §18.12).
+    polls: Rc<Cell<u32>>,
     /// Definitions read before the first macro, evaluated when it comes.
     pending: Vec<Form>,
 }
@@ -138,19 +143,30 @@ impl Expander {
     }
 
     fn env(&mut self) -> &Env {
-        if self.env.is_none() {
+        self.polls.set(0);
+        let (ns, slot, polls) = (&self.ns, &mut self.env, &self.polls);
+        slot.get_or_insert_with(|| {
             let env = Env::new();
-            if self.ns != "user" {
-                let _ = eval(&list(alloc::vec![sym("in-ns"), quote(sym(&self.ns))]), &env);
+            // The evaluator polls `cancel` every 256 steps: stop after `STEP_BUDGET`, as an app does.
+            let p = polls.clone();
+            env.set_hooks(
+                Gc::new(move || {
+                    p.set(p.get().saturating_add(1));
+                    p.get() > crate::clojure_app::STEP_BUDGET / 256
+                }),
+                Gc::new(|| {}),
+            );
+            if ns != "user" {
+                let _ = eval(&list(alloc::vec![sym("in-ns"), quote(sym(ns))]), &env);
             }
-            self.env = Some(env);
-        }
-        self.env.as_ref().unwrap()
+            env
+        })
     }
 
     /// `(defmacro name doc? attrs? [params] body…)` or with arities `([params] body…)…`:
     /// evaluated as a `defn` whose every arity takes `&form` and `&env` first.
     fn defmacro(&mut self, f: &Form) -> Result<(), String> {
+        #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
         let Form::List(v) = f else { unreachable!() };
         let Some(Form::Symbol(name)) = v.get(1) else {
             return Err("defmacro needs a name".to_string());
@@ -208,6 +224,7 @@ impl Expander {
         if self.steps > MAX_STEPS {
             return Err(format!("{m}: more than {MAX_STEPS} macro expansions in one form"));
         }
+        #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
         let Form::List(v) = f else { unreachable!() };
         let mut call = alloc::vec![sym(m), quote(f.clone()), Form::Nil];
         call.extend(v[1..].iter().cloned().map(quote));

@@ -402,6 +402,7 @@ fn uncons(cx: &mut Cx<'_>, coll: &Value, at: usize) -> Result<Option<(Value, Val
             }
             // A chunk's items, then its rest (CADR-0175): no allocation per item.
             Value::Obj(_) if coll.as_chunk().is_some() => {
+                #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
                 let c = coll.as_chunk().expect("checked");
                 if let Some(v) = c.items.get(at) {
                     return Ok(Some((v.clone(), coll.clone(), at + 1)));
@@ -427,6 +428,7 @@ fn cursor(cx: &mut Cx<'_>, coll: Value, at: usize, empty_list: bool) -> Result<V
         Value::Lazy(_) => uncons(cx, &coll, at)?.is_none(),
         // Past a chunk's items, the cursor is its rest.
         Value::Obj(_) if coll.as_chunk().is_some() => {
+            #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
             let c = coll.as_chunk().expect("checked");
             if at >= c.items.len() {
                 let rest = c.rest.clone();

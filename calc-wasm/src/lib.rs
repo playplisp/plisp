@@ -17,18 +17,24 @@ use calc_core::{EncoderEvent, Editor, Input, Key};
 use calc_core::keys::ALL_KEYS;
 use calc_core::keys_for;
 use calc_core::mem::{self, Metered};
-use calc_device::screen::{DeviceStatus, render};
+use calc_device::screen::{DeviceStatus, DisplayCaps, render_caps};
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 
-/// The device's screen, one bit a pixel: rows of 16 bytes, the leftmost pixel the highest bit.
-pub const SCREEN_BYTES: usize = 128 * 64 / 8;
+/// The calc's own screen, the Sharp panel's 200 x 120 dots (hw/screen/panel.json `logical`; the test
+/// `screen_is_the_panels` checks these against `web/public/panel.json`), and the dot's pitch in micrometres
+/// as the device draws it (pitch x scale).
+pub const SCREEN_W: usize = 200;
+pub const SCREEN_H: usize = 120;
+pub const PITCH_UM: u32 = 294;
+/// The device's screen, one bit a pixel: rows of `SCREEN_W / 8` bytes, the leftmost pixel the highest bit.
+pub const SCREEN_BYTES: usize = SCREEN_W * SCREEN_H / 8;
 
 struct Bits([u8; SCREEN_BYTES]);
 
 impl OriginDimensions for Bits {
     fn size(&self) -> Size {
-        Size::new(128, 64)
+        Size::new(SCREEN_W as u32, SCREEN_H as u32)
     }
 }
 
@@ -37,8 +43,8 @@ impl DrawTarget for Bits {
     type Error = core::convert::Infallible;
     fn draw_iter<I: IntoIterator<Item = Pixel<BinaryColor>>>(&mut self, px: I) -> Result<(), Self::Error> {
         for Pixel(p, c) in px {
-            if (0..128).contains(&p.x) && (0..64).contains(&p.y) {
-                let (at, bit) = (p.y as usize * 16 + p.x as usize / 8, 0x80 >> (p.x % 8));
+            if (0..SCREEN_W as i32).contains(&p.x) && (0..SCREEN_H as i32).contains(&p.y) {
+                let (at, bit) = (p.y as usize * (SCREEN_W / 8) + p.x as usize / 8, 0x80 >> (p.x % 8));
                 if c.is_on() { self.0[at] |= bit } else { self.0[at] &= !bit }
             }
         }
@@ -221,7 +227,7 @@ impl Calc {
         let _scope = mem::Scope::enter();
         let view = self.ed.view();
         let mut bits = Bits([0; SCREEN_BYTES]);
-        let Ok(()) = render(&view, &DeviceStatus::default(), &mut bits);
+        let Ok(()) = render_caps(&view, &DeviceStatus::default(), DisplayCaps::with_pitch_um(PITCH_UM), &mut bits);
         (bits.0, calc_device::screen_text(&view).1)
     }
 
@@ -428,6 +434,17 @@ mod ffi {
             *b.borrow_mut() = bits;
             b.borrow().as_ptr()
         })
+    }
+
+    /// The screen's size in dots, for `core.js` (it falls back to 128 x 64 on a module without these).
+    #[unsafe(export_name = "screen_w")]
+    pub extern "C" fn calc_screen_w() -> u32 {
+        super::SCREEN_W as u32
+    }
+
+    #[unsafe(export_name = "screen_h")]
+    pub extern "C" fn calc_screen_h() -> u32 {
+        super::SCREEN_H as u32
     }
 
     #[unsafe(export_name = "clear_memory")]

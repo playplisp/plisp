@@ -85,6 +85,7 @@ fn groups<'a>(what: &str, specs: &'a [Form]) -> Result<Vec<Group<'a>>> {
                     Some((Form::Vector(ps), body)) => arities.push((&ps[..], body)),
                     _ if !rest.is_empty() && rest.iter().all(|a| matches!(a, Form::List(_))) => {
                         for a in rest {
+                            #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
                             let Form::List(a) = a else { unreachable!() };
                             match a.split_first() {
                                 Some((Form::Vector(ps), body)) => arities.push((&ps[..], body)),
@@ -195,6 +196,7 @@ fn ctor(prefix: &str, name: &str, make: &str, n: usize) -> Form {
 
 fn define(what: &str, args: &[Form], record: bool) -> Result<Form> {
     let (name, fields, specs) = head(what, args)?;
+    #[allow(clippy::unreachable, reason = "audited: the case is ruled out just above")]
     let Form::Symbol(n) = name else { unreachable!() };
     let groups = groups(what, specs)?;
     let field_kws: Vec<Form> = fields.iter().map(|f| kw(f)).collect();

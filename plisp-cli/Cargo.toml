@@ -28,4 +28,15 @@ sha2 = "0.10"
 serialport = { version = "4.10", default-features = false }
 mdns-sd = { version = "0.22", default-features = false }
 plisp-nrepl = { path = "../plisp-nrepl" }
+# `plisp nrepl-server`: the nREPL server over one instance, as the C API embeds it.
+plisp-capi = { path = "../plisp-capi" }
 plisp-board-name = { path = "../plisp-board-name" }
+plisp-bud = { path = "../plisp-bud", features = ["all-backends"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+# `plisp upgrade` tests (tests/upgrade.rs): sign fake releases with a throwaway key.
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+base64 = "0.22"

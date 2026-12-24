@@ -38,6 +38,31 @@ pub fn collect(path: &Path) -> Result<Option<App>, String> {
     }))
 }
 
+/// An app from one piece of source text, with no neighbour files and no disk (`plisp mcp`).
+#[cfg_attr(not(feature = "sim"), allow(dead_code))]
+pub fn from_text(text: &str) -> Result<App, String> {
+    let Some((var, name)) = source::defapp(text) else {
+        return Err("the code does not define an app (no defapp). Example: (ns my.app (:require [plisp.app :refer [defapp]])) (defapp ...)".into());
+    };
+    let Some(ns) = source::ns_name(text) else {
+        return Err("an app needs an ns form at the top, for example\n  (ns my.game (:require [plisp.app :refer [defapp]]))".into());
+    };
+    Ok(App {
+        name: name.unwrap_or_else(|| "program".into()).chars().take(21).collect(),
+        main: format!("{ns}/{var}"),
+        files: vec![text.to_string()],
+        paths: Vec::new(),
+    })
+}
+
+#[cfg(not(feature = "sim"))]
+pub fn screen_text(_text: &str) -> Result<String, String> {
+    Err("this build has no simulator. Build it with --features sim, or install a release.".into())
+}
+
+#[cfg(feature = "sim")]
+pub use window::screen_text;
+
 fn add(
     path: &Path,
     text: String,
@@ -272,17 +297,16 @@ mod window {
         }
     }
 
-    /// A few seconds of frames with no window, then the screen as text.
-    fn run_headless(file: Option<&Path>) -> i32 {
-        let mut s = sim(file.is_some());
+    /// A few seconds of frames with no window: the errors the app raised, and the screen as text.
+    fn run_frames(s: &mut CalcSimApp, app: Option<&App>) -> (Vec<String>, String) {
         let ctx = egui::Context::default();
-        let mut failed = false;
+        let mut errs = Vec::new();
         for n in 0..120 {
             // The app is sent once the start animation is over.
             if n == 60
-                && let Some(Ok(Some(app))) = file.map(collect)
+                && let Some(app) = app
             {
-                install(&s, &app);
+                install(s, app);
             }
             let size = egui::vec2(560.0, 820.0);
             let raw = egui::RawInput {
@@ -292,16 +316,11 @@ mod window {
             };
             let mut out = ctx.run_ui(raw, |ui| s.frame_ui(ui));
             out.textures_delta.clear();
-            for e in errors(&mut s) {
-                crate::errln!("Error: {e}");
-                failed = true;
-            }
-        }
-        if failed {
-            return 1;
+            errs.extend(errors(s));
         }
         let fb = s.framebuffer();
         let (w, h) = fb.size_px();
+        let mut text = String::new();
         for y in (0..h).step_by(2) {
             let line: String = (0..w)
                 .map(|x| match (fb.lit(x, y), y + 1 < h && fb.lit(x, y + 1)) {
@@ -311,9 +330,39 @@ mod window {
                     _ => ' ',
                 })
                 .collect();
-            crate::out(&format!("{}\n", line.trim_end()));
+            text.push_str(line.trim_end());
+            text.push('\n');
         }
+        (errs, text)
+    }
+
+    fn run_headless(file: Option<&Path>) -> i32 {
+        let mut s = sim(file.is_some());
+        let app = file.and_then(|f| collect(f).ok().flatten());
+        let (errs, text) = run_frames(&mut s, app.as_ref());
+        for e in &errs {
+            crate::errln!("Error: {e}");
+        }
+        if !errs.is_empty() {
+            return 1;
+        }
+        crate::out(&text);
         0
+    }
+
+    /// The first screen of the app in `text`, in a fresh simulator that has none of the user's
+    /// installed apps (`plisp mcp`). Err: the app's errors.
+    pub fn screen_text(text: &str) -> Result<String, String> {
+        let app = super::from_text(text)?;
+        let s = CalcSimApp::new_embed(true);
+        s.embed_inbox().borrow_mut().push_back(EmbedIn::Attach);
+        let mut s = s;
+        let (errs, screen) = run_frames(&mut s, Some(&app));
+        if errs.is_empty() {
+            Ok(screen)
+        } else {
+            Err(errs.join("\n"))
+        }
     }
 
     /// `plisp device install` puts an app in the menu of the next `plisp sim` (feature `sim`:

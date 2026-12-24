@@ -47,8 +47,14 @@ pub fn refusal(needs: &Needs, device: &Device<'_>) -> Option<String> {
             if gone.len() > 3 && names.chars().count() > 60 {
                 names = format!("{} and {} more", gone[..3].join(", "), gone.len() - 3);
             }
+            // The unbranded build (PLI-75) does not name the brand.
+            let who = if cfg!(feature = "unbranded") {
+                "firmware"
+            } else {
+                "p'lisp"
+            };
             return Some(format!(
-                "This app needs a newer p'lisp: {names}. Update your calculator."
+                "This app needs a newer {who}: {names}. Update your calculator."
             ));
         }
     }
@@ -130,7 +136,10 @@ mod tests {
         };
         assert_eq!(
             refusal(&bad, &d).unwrap(),
-            "This app needs a newer p'lisp: update-vals, zipmap. Update your calculator."
+            format!(
+                "This app needs a newer {}: update-vals, zipmap. Update your calculator.",
+                if cfg!(feature = "unbranded") { "firmware" } else { "p'lisp" }
+            )
         );
         let bad = Needs { core: None, ..bad };
         assert_eq!(

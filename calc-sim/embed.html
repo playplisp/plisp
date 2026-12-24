@@ -8,6 +8,8 @@
        iframe and talks to it with postMessage only. Query: ?host=<origin> (an allowed origin
        gets the first `ready` unasked), ?keys=0 (hide the drawn keypad and wheel), ?theme=<id>
        (the site theme, before the first paint; embed API minor 4).
+       ?book=sample (Reader and the sample book in the menu, PLI-360; a page to try it by touch:
+       ?view=screen&book=sample).
        No inline script and no inline style: it is served under script-src 'self'
        'wasm-unsafe-eval'. Trunk copies this file as it is (index.html: copy-file). -->
   <link rel="stylesheet" href="./embed.css">

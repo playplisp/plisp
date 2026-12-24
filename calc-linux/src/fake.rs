@@ -1,6 +1,6 @@
 //! Doubles for the rig's USB side (CADR-0033): a unit that flashes, reports its chip, answers on
 //! its serial port and takes an OTP write, as `hosted::Ports` and `hosted::Runner`.
-use crate::hosted::{Pending, Port, Ports, Runner};
+use crate::hosted::{Pending, Port, Ports, Runner, ToolAction};
 use calc_core::services::HostError;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -13,12 +13,12 @@ pub struct FakeUnit {
     pub fail_flash: bool,
     /// What a line sent to its serial port gets back (`None`: silence).
     pub answer: fn(&str) -> Option<String>,
-    /// Every command run, in order.
-    pub ran: Vec<Vec<String>>,
+    /// Every tool action run, in order.
+    pub ran: Vec<ToolAction>,
     pub fused: Vec<String>,
     /// A flash that runs until it is killed (STOP mid-flash).
     pub hold_flash: bool,
-    /// Commands killed by STOP.
+    /// Actions killed by STOP.
     pub killed: usize,
 }
 
@@ -40,32 +40,28 @@ impl Default for FakeUnit {
 pub struct Unit(pub Rc<RefCell<FakeUnit>>);
 
 impl Unit {
-    /// What `argv` does to the unit: picotool's load, info and otp, and anything else succeeds.
-    fn run(&self, argv: &[String]) -> (bool, String) {
+    /// What `action` does to the unit: PICOBOOT flash, chip-id and otp, and commands succeed.
+    fn run(&self, action: &ToolAction) -> (bool, String) {
         let mut u = self.0.borrow_mut();
-        u.ran.push(argv.to_vec());
+        u.ran.push(action.clone());
         let chip = u.chip.clone();
         let info = chip
             .as_ref()
-            .map(|c| format!("Device Information\n chipid: {c}\n"));
-        match (
-            argv.first().map(String::as_str),
-            argv.get(1).map(String::as_str),
-        ) {
-            (Some("picotool"), Some("load")) if u.fail_flash => (
-                false,
-                "No accessible RP-series devices in BOOTSEL mode".into(),
-            ),
-            (Some("picotool"), Some("load" | "info")) => {
+            .map(|c| format!("family: rp2350\nchipid: {c}\n"));
+        match action {
+            ToolAction::Flash { .. } if u.fail_flash => {
+                (false, "no RP2040/RP2350 PICOBOOT device found".into())
+            }
+            ToolAction::Flash { .. } | ToolAction::ChipId => {
                 info.map_or((false, "no device".into()), |i| (true, i))
             }
-            (Some("picotool"), Some("otp")) => {
+            ToolAction::Otp { .. } => {
                 if let Some(c) = chip {
                     u.fused.push(c);
                 }
                 (true, "OTP rows written".into())
             }
-            _ => (true, String::new()),
+            ToolAction::Command(_) => (true, String::new()),
         }
     }
 }
@@ -91,15 +87,15 @@ impl Pending for Held {
 }
 
 impl Runner for Unit {
-    fn start(&mut self, argv: Vec<String>) -> Box<dyn Pending> {
-        if self.0.borrow().hold_flash && argv.get(1).map(String::as_str) == Some("load") {
-            self.0.borrow_mut().ran.push(argv);
+    fn start(&mut self, action: ToolAction) -> Box<dyn Pending> {
+        if self.0.borrow().hold_flash && matches!(action, ToolAction::Flash { .. }) {
+            self.0.borrow_mut().ran.push(action);
             return Box::new(Held(self.clone()));
         }
-        Box::new(Done(Some(self.run(&argv))))
+        Box::new(Done(Some(self.run(&action))))
     }
-    fn run_now(&mut self, argv: Vec<String>) -> (bool, String) {
-        self.run(&argv)
+    fn run_now(&mut self, action: ToolAction) -> (bool, String) {
+        self.run(&action)
     }
 }
 

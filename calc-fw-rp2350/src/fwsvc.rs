@@ -267,7 +267,7 @@ impl Services for FlashServices {
             None => (None, None),
         };
         DeviceInfo {
-            model: "Pocket".into(),
+            model: calc_core::services::MODEL_NAME.into(),
             serial: self.serial.clone(),
             firmware_version: env!("CARGO_PKG_VERSION").into(),
             build_hash: env!("CALC_BUILD_HASH").into(),

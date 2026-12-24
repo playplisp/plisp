@@ -48,6 +48,10 @@ store1-littlefs = ["dep:littlefs2"]
 fw1-savestorm = [] # FW-1 power-pull test build only (PPL1-T2, docs/plans/fw1-prep.md §2); never in a release
 # CONTRACTS §19.13: play a 1 s 440 Hz pulse and a short song at boot (SND1-T12 implements it).
 sound-selftest = []
+# Firmware for people who build their own clone (PLI-75): no "p'lisp" in the boot animation, About,
+# doc text, `(thank)` or the USB name. Build it with `--features unbranded` and check the image with
+# `python3 tools/unbranded_scan.py <image.bin>`. Off, the normal image is unchanged.
+unbranded = ["calc-core/unbranded", "calc-device/unbranded"]
 # Bytes on UART RX are key presses: the test aid of FW-1 section 3. Never in a release: RX is on a solder
 # pad of the calc board (ASK-0105), so noise or a probe would type.
 uart-keys = []

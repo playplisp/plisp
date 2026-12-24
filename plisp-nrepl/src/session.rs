@@ -88,6 +88,20 @@ impl<S> Sessions<S> {
         self.open.iter().any(|e| e.client == client)
     }
 
+    /// Close every session of `client`; their states (a connection that went away).
+    pub fn close_client(&mut self, client: &str) -> Vec<S> {
+        let mut closed = Vec::new();
+        let mut i = 0;
+        while i < self.open.len() {
+            if self.open[i].client == client {
+                closed.push(self.open.remove(i).state);
+            } else {
+                i += 1;
+            }
+        }
+        closed
+    }
+
     /// Close every session unused for `idle_ms`; their states.
     pub fn close_idle(&mut self, now_ms: u64) -> Vec<S> {
         let mut closed = Vec::new();

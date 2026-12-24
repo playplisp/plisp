@@ -13,3 +13,5 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 plisp-embed = { path = "../../plisp-embed" }
+# Only for `Metered`, the allocator wrapper that makes `heap_cap` work. Same features as plisp-embed uses.
+calc-core = { path = "../../calc-core", default-features = false }

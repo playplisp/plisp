@@ -6,7 +6,6 @@
   (:require [plisp.app :refer [defapp]]
             [plisp.view :as v]))
 
-;; Numbers are whole 1/10000s, so every tool does the same arithmetic.
 (def one 10000)
 (def map-ms 400)
 (def log-size 20)
@@ -31,7 +30,6 @@
    20809 16502 13087 10378 8230 6527 5176 4105 3255 2582 2047 1624 1288 1021 810 642 509 404 320 254
    201 160 127 100 80 63 50])
 
-;; ---- the arithmetic
 
 (defn- div-round
   "a / b rounded half away from zero; b > 0."
@@ -105,13 +103,11 @@
 
 (defn- from-unit [p imp?] (if imp? (:imp p) (:met p)))
 
-;; ---- SHIFT: held, it shows the key map
 
 (defn- shift-down [m now] (assoc m :sh {:at now}))
 (defn showing-map? [m]
   (let [sh (:sh m)] (boolean (and sh (>= (- (:now m) (:at sh)) map-ms)))))
 
-;; ---- the model
 ;; :sel the pair, :imp? typing on the imperial side, :start the side it starts on,
 ;; :in the typed text, :log the kept ones [sel imp? q], :at the one looked at, :kept just kept.
 
@@ -202,15 +198,16 @@
   (let [sh (:sh m)]
     (if (and sh (not (showing-map? m))) {:timer (+ (:at sh) map-ms)} {})))
 
-;; ---- drawing
 
 (def key-map
   ["0-9 .  TYPE  -  SIGN" "TURN ( )  OTHER PAIR" "SPC  SWAP SIDES" "M+  START THIS SIDE"
    "CLICK KEEP, UP: LIST" "DEL  BACK"])
 
+(defn- ed [s] (if (>= (:h s) v/min-h) 3 0))
+
 (defn- draw-map [scr]
-  (into [[:clear] [:fill 0 0 (:w scr) 11] [:text (quot (:w scr) 2) 1 "KEYS" {:align :center :ink :white}]]
-        (map-indexed (fn [i s] [:text 1 (+ 13 (* 8 i)) s {:font :small}]) key-map)))
+  (into [[:clear] [:fill (ed scr) (ed scr) (- (:w scr) (* 2 (ed scr))) 11] [:text (quot (:w scr) 2) (inc (ed scr)) "KEYS" {:align :center :ink :white}]]
+        (map-indexed (fn [i s] [:text (inc (ed scr)) (+ 13 (ed scr) (* 8 i)) s {:font :small}]) key-map)))
 
 (defn draw [m scr]
   (if (showing-map? m)
@@ -225,18 +222,19 @@
                      (:kept m) "kept: turn up = list"
                      :else "hold SHIFT for keys")
           mid (v/x scr :center 0)
-          right (v/x scr :right 0 1)
-          foot-y (v/y scr :bottom 7 2)
-          y1 (quot (- foot-y 23) 2)]
+          e (ed scr)
+          right (v/x scr :right 0 (max 1 e))
+          foot-y (v/y scr :bottom 7 (+ 2 e))
+          y1 (+ e (quot (- foot-y 23 e) 2))]
       (cond-> [[:clear]
-               [:text 1 0 (str (inc sel) "/" (count pairs)) {:font :small}]
-               [:text mid 0 top {:align :center}]
-               [:line 0 11 right 11]
+               [:text (max 1 e) e (str (inc sel) "/" (count pairs)) {:font :small}]
+               [:text mid e top {:align :center}]
+               [:line e (+ 11 e) (- (:w scr) 1 e) (+ 11 e)]
                [:text right y1 (str typed " " (from-unit p imp?)) {:align :right}]
                [:text right (+ y1 16) (answer-text p imp? q) {:align :right}]
                [:text mid foot-y foot {:align :center :font :small}]]
-        (and (not looking) (= imp? (:start m))) (conj [:text right 0 "M+" {:font :small :align :right}])
-        (or (:kept m) looking) (conj [:invert 0 (+ y1 14) (:w scr) 13])))))
+        (and (not looking) (= imp? (:start m))) (conj [:text right e "M+" {:font :small :align :right}])
+        (or (:kept m) looking) (conj [:invert e (+ y1 14) (- (:w scr) e e) 13])))))
 
 (defn demo
   [m cx]

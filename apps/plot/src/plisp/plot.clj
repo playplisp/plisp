@@ -261,8 +261,15 @@
 (def start-fns
   [{:kind :sq :a S :b S} {:kind :sin :a S :b S} {:kind :cube :a S :b S} nil])
 
+(defn- fit
+  "The room the app draws in on `screen`: the screen less `e` dots all round, where `e` is 0 at 128 x 64 and 3
+  once the screen is the 200 x 120 panel's size."
+  [screen]
+  (let [w (:w screen W) h (:h screen H) e (if (>= h pv/min-h) 3 0)]
+    {:w (- w (* 2 e)) :h (- h (* 2 e)) :e e}))
+
 (defn init [cx]
-  [(fresh {:scr-w (:w (:screen cx) W) :scr-h (:h (:screen cx) H)
+  [(fresh {:scr-w (:w (fit (:screen cx))) :scr-h (:h (fit (:screen cx))) :scr-e (:e (fit (:screen cx)))
            :screen :trace :fns start-fns :on #{0 1} :view (view -4000 4000 -2000 6000) :prev []
            :cx 1250 :fn 0 :row 0 :preset 1 :trow 0 :find nil :msg nil :sh nil :now (:now cx)})
    []])
@@ -431,8 +438,8 @@
 (defn update-fn
   "One event. A screen of another size (in `(:screen cx)`) is sampled again first."
   [m ev cx]
-  (let [{:keys [w h]} (:screen cx)
-        m (if (and w h (not= [w h] [(:scr-w m) (:scr-h m)])) (fresh (assoc m :scr-w w :scr-h h)) m)]
+  (let [{:keys [w h e]} (when (:screen cx) (fit (:screen cx)))
+        m (if (and w h (not= [w h] [(:scr-w m) (:scr-h m)])) (fresh (assoc m :scr-w w :scr-h h :scr-e e)) m)]
     [(step (assoc m :now (:now cx)) ev) []]))
 
 (defn subscriptions [m]
@@ -580,16 +587,19 @@
 (defn draw
   "The screen, laid out on the size the model was sampled for (`:scr-w` x `:scr-h`, from `(:screen cx)`)."
   [m _screen]
-  (let [scr {:w (:scr-w m W) :h (:scr-h m H)}]
-    (if (showing-map? m)
-      (draw-map scr)
-      (case (:screen m)
-        :fns (draw-fns m scr)
-        :plot (draw-plot m)
-        :trace (draw-trace m)
-        :table (draw-table m scr)
-        :view (draw-view m scr)
-        [[:clear]]))))
+  (let [scr {:w (:scr-w m W) :h (:scr-h m H)}
+        e (:scr-e m 0)
+        cmds (if (showing-map? m)
+               (draw-map scr)
+               (case (:screen m)
+                 :fns (draw-fns m scr)
+                 :plot (draw-plot m)
+                 :trace (draw-trace m)
+                 :table (draw-table m scr)
+                 :view (draw-view m scr)
+                 [[:clear]]))]
+    ;; on a big screen the drawing sits `e` dots in from the edge
+    (if (pos? e) [(first cmds) (into [:group {:at [e e]}] (rest cmds))] cmds)))
 
 ;; ---- the demo: trace, zoom about the cursor, find the peak of sin x, then Plot and View
 

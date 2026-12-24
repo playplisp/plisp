@@ -685,9 +685,10 @@
    "( ) CLICK  LOAD FIELD" "DEL  DROP LOAD" "PLOT: 4 6 MOVE, R JUMP"])
 
 (defn- draw-map [lay]
-  (let [fit (max 1 (quot (- (:h lay) 10) 9))]
-    (into [[:clear] [:fill 0 0 (:w lay) 9] [:text (quot (:w lay) 2) 1 "KEYS" {:align :center :ink :white :font :small}]]
-          (map-indexed (fn [i s] [:text 1 (+ 11 (* 9 i)) (clip s (:cols lay)) {:font :small}]) (take fit key-map)))))
+  (let [e (if (>= (:h lay) 100) 3 0)
+        fit (max 1 (quot (- (:h lay) 10 e e) 9))]
+    (into [[:clear] [:fill e e (- (:w lay) e e) 9] [:text (quot (:w lay) 2) (inc e) "KEYS" {:align :center :ink :white :font :small}]]
+          (map-indexed (fn [i s] [:text (inc e) (+ 11 e (* 9 i)) (clip s (:cols lay)) {:font :small}]) (take fit key-map)))))
 
 (defn draw [m screen]
   (let [lay (layout (or screen (:scr m)))]

@@ -17,8 +17,15 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::fmt::Write;
 
+#[cfg(feature = "shadow")]
+mod long;
+
+#[cfg(not(feature = "shadow"))]
 #[global_allocator]
 static HEAP: Metered<std::alloc::System> = Metered::new(std::alloc::System);
+#[cfg(feature = "shadow")]
+#[global_allocator]
+static HEAP: Metered<long::Probe> = Metered::new(long::Probe::new());
 
 /// (id, name, files in load order, app var).
 type Game = (
@@ -28,7 +35,7 @@ type Game = (
     &'static str,
 );
 
-const GAMES: &[Game] = &[
+pub(crate) const GAMES: &[Game] = &[
     (
         "plisp/snake",
         "Snake",
@@ -197,7 +204,7 @@ pub extern "C" fn bench_installed(on: u32) {
     calc_core::image::APPS_OFF.store(on != 0, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn source(g: &Game) -> &'static AppSource {
+pub(crate) fn source(g: &Game) -> &'static AppSource {
     let files: Vec<Cow<'static, str>> = g
         .2
         .iter()
@@ -228,7 +235,7 @@ fn source(g: &Game) -> &'static AppSource {
     }))
 }
 
-fn app_error(app: &ClojureApp) -> Option<String> {
+pub(crate) fn app_error(app: &ClojureApp) -> Option<String> {
     match app.view() {
         AppView::Draw(cmds) => cmds
             .iter()

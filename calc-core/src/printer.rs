@@ -567,6 +567,7 @@ fn step(coll: &mut Value, at: &mut usize) -> Option<Option<Item>> {
             }
             // A chunk's items, then its rest (CADR-0175).
             Value::Obj(_) if cur.as_chunk().is_some() => {
+                #[allow(clippy::expect_used, reason = "audited: the case is ruled out just above")]
                 let c = cur.as_chunk().expect("checked");
                 if let Some(v) = c.items.get(*at) {
                     *at += 1;

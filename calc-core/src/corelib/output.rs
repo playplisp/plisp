@@ -60,7 +60,11 @@ macro_rules! row {
 
 /// The founding run's easter egg: `(thank "you")` gives this line with `{}` replaced by `'you'`.
 /// Shared, so the backers card can match it word for word.
+#[cfg(not(feature = "unbranded"))]
 pub const THANKS: &str = "Thank '{}' for supporting p'lisp's founding run!";
+/// The unbranded build (PLI-75) keeps the egg but not the name.
+#[cfg(feature = "unbranded")]
+pub const THANKS: &str = "Thank '{}' for your support!";
 
 /// `(thank)`: "Thank you for supporting …"; `(thank "Ada")`: "Thank 'Ada' for …";
 /// `(thank "Ada" "Bo" "Cy")`: "Thank 'Ada', 'Bo' and 'Cy' for …". Each name shows as `print` shows

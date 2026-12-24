@@ -16,6 +16,9 @@ sha2 = { version = "0.10", default-features = false }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 toml = { version = "0.8", default-features = false, features = ["parse"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+plisp-bud = { path = "../plisp-bud", default-features = false, features = ["picoboot"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 gpiocdev = { version = "0.7", optional = true }
 

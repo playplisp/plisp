@@ -37,22 +37,41 @@ pub trait Pending {
     fn kill(&mut self) {}
 }
 
-/// Runs commands for tools (a thread per command on the rig; at once in the harness).
+/// A resolved tool invocation passed to [`Runner`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolAction {
+    /// A subprocess command (`zip`, etc.).
+    Command(Vec<String>),
+    /// Pure-Rust PICOBOOT UF2 flash (verify + reboot, returns `chipid: 0x...`).
+    Flash { image_path: PathBuf },
+    /// Pure-Rust PICOBOOT chip identification (returns `chipid: 0x...`).
+    ChipId,
+    /// Guarded pure-Rust PICOBOOT OTP row write from `rows_path` (`otp-rows.json`).
+    Otp { rows_path: PathBuf },
+}
+
+/// Runs actions for tools (child process or PICOBOOT worker thread on the rig; at once in the harness).
 pub trait Runner {
-    fn start(&mut self, argv: Vec<String>) -> Box<dyn Pending>;
+    fn start(&mut self, action: ToolAction) -> Box<dyn Pending>;
     /// Run to the end now (the guard's chip check).
-    fn run_now(&mut self, argv: Vec<String>) -> (bool, String);
+    fn run_now(&mut self, action: ToolAction) -> (bool, String);
 }
 
 /// What a tool does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolKind {
-    /// A command: `{key}` in the template is replaced by that option's value.
+    /// A subprocess command: `{key}` in the template is replaced by that option's value.
     Command(Vec<String>),
-    /// The flash command: as `Command`, and on success the chip it reports is "flashed here".
-    Flash(Vec<String>),
-    /// The guarded OTP write (`{chip}` is the `:chip` option, which must be the chip seen).
-    Otp(Vec<String>),
+    /// Pure-Rust PICOBOOT UF2 flash: `{key}` in `image_template` is replaced by that option's
+    /// value, and on success the chip it reports (`chipid: 0x...`) is "flashed here".
+    Flash { image_template: String },
+    /// A flash by an external script (the bench rig, WS-RT-25): same guard and "flashed here"
+    /// rules as `Flash`, but a subprocess names the board by id (`{chip}`).
+    FlashCommand(Vec<String>),
+    /// Pure-Rust PICOBOOT chip identification (reports `chipid: 0x...`).
+    ChipId,
+    /// Guarded pure-Rust PICOBOOT OTP row write (`rows_path` points to `otp-rows.json`).
+    Otp { rows_path: PathBuf },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,17 +83,17 @@ pub struct Tool {
     pub code: Option<String>,
 }
 
-/// The rig's tool table. Data, so WS-FW and WS-FK set flags and images without a rebuild. Its
-/// tools carry no error code: the station app picks one from `codes.toml` (`crate::codes`).
+/// The rig's tool table. Data, so WS-FW and WS-FK set image templates and paths without a rebuild.
+/// Its tools carry no error code: the station app picks one from `codes.toml` (`crate::codes`).
 pub fn default_tools() -> BTreeMap<String, Tool> {
     let v = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
     let mut t = BTreeMap::new();
     t.insert(
         "flash".into(),
         Tool {
-            kind: ToolKind::Flash(v(
-                "picotool load -v -x /var/lib/plisp-rig/images/{image}.uf2 -f",
-            )),
+            kind: ToolKind::Flash {
+                image_template: "/var/lib/plisp-rig/images/{image}.uf2".into(),
+            },
             options: vec![("image".into(), Some(vec!["F".into(), "T1".into()]))],
             code: None,
         },
@@ -82,7 +101,7 @@ pub fn default_tools() -> BTreeMap<String, Tool> {
     t.insert(
         "chip-id".into(),
         Tool {
-            kind: ToolKind::Command(v("picotool info -d -f")),
+            kind: ToolKind::ChipId,
             options: vec![],
             code: None,
         },
@@ -90,7 +109,9 @@ pub fn default_tools() -> BTreeMap<String, Tool> {
     t.insert(
         "otp".into(),
         Tool {
-            kind: ToolKind::Otp(v("picotool otp load /etc/plisp-rig/otp-rows.json -f")),
+            kind: ToolKind::Otp {
+                rows_path: PathBuf::from("/etc/plisp-rig/otp-rows.json"),
+            },
             options: vec![("chip".into(), None)],
             code: None,
         },
@@ -116,7 +137,7 @@ pub fn bench_tools() -> BTreeMap<String, Tool> {
     t.insert(
         "flash".into(),
         Tool {
-            kind: ToolKind::Flash(v(
+            kind: ToolKind::FlashCommand(v(
                 "/usr/local/lib/plisp-rig/bench-flash-uf2.sh {chip} /var/lib/plisp-rig/images/{image}.uf2",
             )),
             options: vec![
@@ -137,7 +158,7 @@ pub fn bench_tools() -> BTreeMap<String, Tool> {
     t
 }
 
-/// The chip ID in `picotool info` output (`chipid: 0x...`).
+/// The chip ID in PICOBOOT tool output (`chipid: 0x...`).
 pub fn chip_in(text: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
@@ -535,7 +556,10 @@ impl Host {
     ) -> Result<HostDone, HostError> {
         let tool = self.tools.get(name).cloned().ok_or(HostError::NoSuch)?;
         // One flash or OTP write at a time, whichever app asks.
-        let guarded = matches!(tool.kind, ToolKind::Flash(_) | ToolKind::Otp(_));
+        let guarded = matches!(
+            tool.kind,
+            ToolKind::Flash { .. } | ToolKind::FlashCommand(_) | ToolKind::Otp { .. }
+        );
         if guarded && self.stopped {
             return Err(HostError::Refused);
         }
@@ -560,39 +584,48 @@ impl Host {
             vals.insert(k, v.to_string());
         }
         vals.insert("app", app_dir_name(app));
-        let fill = |t: &[String]| -> Result<Vec<String>, HostError> {
-            t.iter()
-                .map(|a| {
-                    let mut a = a.clone();
-                    while let Some(s) = a.find('{') {
-                        let e = a[s..].find('}').ok_or(HostError::BadArg)? + s;
-                        let v = vals.get(&a[s + 1..e]).ok_or(HostError::BadArg)?;
-                        a.replace_range(s..=e, v);
-                    }
-                    Ok(a)
-                })
-                .collect()
+        let fill_str = |t: &str| -> Result<String, HostError> {
+            let mut a = t.to_string();
+            while let Some(s) = a.find('{') {
+                let e = a[s..].find('}').ok_or(HostError::BadArg)? + s;
+                let v = vals.get(&a[s + 1..e]).ok_or(HostError::BadArg)?;
+                a.replace_range(s..=e, v);
+            }
+            Ok(a)
         };
-        let (argv, flash) = match &tool.kind {
-            ToolKind::Command(t) => (fill(t)?, false),
-            ToolKind::Flash(t) => {
-                let argv = fill(t)?;
+        let fill_argv = |t: &[String]| -> Result<Vec<String>, HostError> {
+            t.iter().map(|s| fill_str(s)).collect()
+        };
+        let (action, flash) = match &tool.kind {
+            ToolKind::Command(t) => (ToolAction::Command(fill_argv(t)?), false),
+            ToolKind::Flash { image_template } => {
+                let image_path = PathBuf::from(fill_str(image_template)?);
                 // A new flash forgets the old one: only its own success makes a chip "flashed here".
                 self.seen = None;
-                (argv, true)
+                (ToolAction::Flash { image_path }, true)
             }
-            ToolKind::Otp(t) => {
+            ToolKind::FlashCommand(t) => {
+                let argv = fill_argv(t)?;
+                self.seen = None;
+                (ToolAction::Command(argv), true)
+            }
+            ToolKind::ChipId => (ToolAction::ChipId, false),
+            ToolKind::Otp { rows_path } => {
                 let chip = vals.get("chip").ok_or(HostError::BadArg)?.clone();
                 self.otp_guard(&chip, lines, pins)?;
-                let argv = fill(t)?;
                 // One write per flash and test: the guard is used up.
                 self.seen = None;
-                (argv, false)
+                (
+                    ToolAction::Otp {
+                        rows_path: rows_path.clone(),
+                    },
+                    false,
+                )
             }
         };
         let id = self.next_job;
         self.next_job = self.next_job.wrapping_add(1).max(1);
-        let pending = self.runner.start(argv);
+        let pending = self.runner.start(action);
         self.jobs.push(Job {
             app: app.to_string(),
             id,
@@ -627,8 +660,8 @@ impl Host {
         {
             return Err(HostError::Refused);
         }
-        let info = match self.tools.get("chip-id").map(|t| t.kind.clone()) {
-            Some(ToolKind::Command(argv)) => argv,
+        let info = match self.tools.get("chip-id").map(|t| &t.kind) {
+            Some(ToolKind::ChipId) => ToolAction::ChipId,
             _ => return Err(HostError::Refused),
         };
         let (ok, out) = self.runner.run_now(info);
@@ -648,7 +681,8 @@ fn floor(s: &str, n: usize) -> usize {
     n
 }
 
-/// Commands as child processes (the rig): STOP can kill them.
+/// Commands as child processes and PICOBOOT actions on worker threads (the rig): STOP can
+/// kill child processes and cooperatively cancel in-flight PICOBOOT transfers.
 pub struct ThreadRunner;
 
 struct ChildPending {
@@ -707,44 +741,243 @@ fn run_argv(argv: &[String]) -> (bool, String) {
     }
 }
 
-impl Runner for ThreadRunner {
-    fn start(&mut self, argv: Vec<String>) -> Box<dyn Pending> {
-        use std::process::{Command, Stdio};
-        let Some((cmd, rest)) = argv.split_first() else {
-            return Box::new(ChildPending {
-                child: None,
-                out: None,
-                err: None,
-                failed: Some("no command".into()),
-            });
-        };
-        match Command::new(cmd)
-            .args(rest)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        {
-            Ok(mut c) => {
-                let out = drain(c.stdout.take());
-                let err = drain(c.stderr.take());
-                Box::new(ChildPending {
-                    child: Some(c),
-                    out,
-                    err,
-                    failed: None,
-                })
-            }
-            Err(e) => Box::new(ChildPending {
-                child: None,
-                out: None,
-                err: None,
-                failed: Some(format!("{cmd}: {e}")),
-            }),
+fn start_command(argv: Vec<String>) -> Box<dyn Pending> {
+    use std::process::{Command, Stdio};
+    let Some((cmd, rest)) = argv.split_first() else {
+        return Box::new(ChildPending {
+            child: None,
+            out: None,
+            err: None,
+            failed: Some("no command".into()),
+        });
+    };
+    match Command::new(cmd)
+        .args(rest)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(mut c) => {
+            let out = drain(c.stdout.take());
+            let err = drain(c.stderr.take());
+            Box::new(ChildPending {
+                child: Some(c),
+                out,
+                err,
+                failed: None,
+            })
+        }
+        Err(e) => Box::new(ChildPending {
+            child: None,
+            out: None,
+            err: None,
+            failed: Some(format!("{cmd}: {e}")),
+        }),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct WorkerPending {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    rx: std::sync::mpsc::Receiver<(bool, String)>,
+    killed: bool,
+    done: bool,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl WorkerPending {
+    fn spawn(
+        f: impl FnOnce(&std::sync::atomic::AtomicBool) -> (bool, String) + Send + 'static,
+    ) -> Self {
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_cancel = std::sync::Arc::clone(&cancel);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let res = f(&worker_cancel);
+            let _ = tx.send(res);
+        });
+        Self {
+            cancel,
+            rx,
+            killed: false,
+            done: false,
         }
     }
-    fn run_now(&mut self, argv: Vec<String>) -> (bool, String) {
-        run_argv(&argv)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Pending for WorkerPending {
+    fn poll(&mut self) -> Option<(bool, String)> {
+        if self.killed || self.done {
+            return None;
+        }
+        match self.rx.try_recv() {
+            Ok(res) => {
+                self.done = true;
+                Some(res)
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.done = true;
+                Some((false, "PICOBOOT worker stopped unexpectedly".into()))
+            }
+        }
+    }
+    fn kill(&mut self) {
+        self.killed = true;
+        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn format_flash_output(info: &plisp_bud::ChipInfo) -> String {
+    let mut out = if info.revision.is_empty() {
+        format!("family: {}\n", info.family)
+    } else {
+        format!("family: {} {}\n", info.family, info.revision)
+    };
+    if let Some(chip_line) = info.format_chip_id_line() {
+        out.push_str(&chip_line);
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn format_chip_id_output(info: &plisp_bud::ChipInfo) -> Result<String, String> {
+    let Some(chip_line) = info.format_chip_id_line() else {
+        return Err(format!("{} reported no chip ID", info.family));
+    };
+    let mut out = if info.revision.is_empty() {
+        format!("family: {}\n", info.family)
+    } else {
+        format!("family: {} {}\n", info.family, info.revision)
+    };
+    out.push_str(&chip_line);
+    out.push('\n');
+    Ok(out)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_picoboot_with<P: plisp_bud::PicobootOps>(
+    action: &ToolAction,
+    cancel: &std::sync::atomic::AtomicBool,
+    open: impl FnOnce() -> Result<P, plisp_bud::BudError>,
+) -> (bool, String) {
+    use std::sync::atomic::Ordering;
+    if cancel.load(Ordering::Relaxed) {
+        return (false, "PICOBOOT cancelled".into());
+    }
+    match action {
+        ToolAction::Flash { image_path } => {
+            let uf2 = match fs::read(image_path) {
+                Ok(b) => b,
+                Err(e) => return (false, format!("{}: {e}", image_path.display())),
+            };
+            if cancel.load(Ordering::Relaxed) {
+                return (false, "PICOBOOT cancelled".into());
+            }
+            let mut ops = match open() {
+                Ok(o) => o,
+                Err(e) => return (false, e.to_string()),
+            };
+            let mut progress = |_| {};
+            match ops.flash_uf2(&uf2, true, true, cancel, &mut progress) {
+                Ok(info) => (true, format_flash_output(&info)),
+                Err(e) => (false, e.to_string()),
+            }
+        }
+        ToolAction::ChipId => {
+            let mut ops = match open() {
+                Ok(o) => o,
+                Err(e) => return (false, e.to_string()),
+            };
+            match ops.chip_id() {
+                Ok(info) => match format_chip_id_output(&info) {
+                    Ok(out) => (true, out),
+                    Err(msg) => (false, msg),
+                },
+                Err(e) => (false, e.to_string()),
+            }
+        }
+        ToolAction::Otp { rows_path } => {
+            let json = match fs::read(rows_path) {
+                Ok(b) => b,
+                Err(e) => return (false, format!("{}: {e}", rows_path.display())),
+            };
+            let spec = match plisp_bud::OtpRowSpec::parse_json(&json) {
+                Ok(s) => s,
+                Err(e) => return (false, e.to_string()),
+            };
+            if cancel.load(Ordering::Relaxed) {
+                return (false, "PICOBOOT cancelled".into());
+            }
+            let mut ops = match open() {
+                Ok(o) => o,
+                Err(e) => return (false, e.to_string()),
+            };
+            match ops.write_otp_rows(&spec, cancel) {
+                Ok(()) => (
+                    true,
+                    format!("OTP rows written ({} rows)\n", spec.rows.len()),
+                ),
+                Err(e) => (false, e.to_string()),
+            }
+        }
+        ToolAction::Command(_) => (false, "not a PICOBOOT action".into()),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_picoboot_action(
+    action: &ToolAction,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> (bool, String) {
+    run_picoboot_with(action, cancel, || {
+        plisp_bud::rp_picoboot::RpPicobootFlasher::open(None)
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ImmediatePending(Option<(bool, String)>);
+
+#[cfg(target_arch = "wasm32")]
+impl Pending for ImmediatePending {
+    fn poll(&mut self) -> Option<(bool, String)> {
+        self.0.take()
+    }
+    fn kill(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Runner for ThreadRunner {
+    fn start(&mut self, action: ToolAction) -> Box<dyn Pending> {
+        match action {
+            ToolAction::Command(argv) => start_command(argv),
+            #[cfg(not(target_arch = "wasm32"))]
+            picoboot_action => Box::new(WorkerPending::spawn(move |cancel| {
+                run_picoboot_action(&picoboot_action, cancel)
+            })),
+            #[cfg(target_arch = "wasm32")]
+            _ => Box::new(ImmediatePending(Some((
+                false,
+                "PICOBOOT is not supported on wasm32".into(),
+            )))),
+        }
+    }
+    fn run_now(&mut self, action: ToolAction) -> (bool, String) {
+        match action {
+            ToolAction::Command(argv) => run_argv(&argv),
+            #[cfg(not(target_arch = "wasm32"))]
+            picoboot_action => {
+                let never_cancel = std::sync::atomic::AtomicBool::new(false);
+                run_picoboot_action(&picoboot_action, &never_cancel)
+            }
+            #[cfg(target_arch = "wasm32")]
+            _ => (false, "PICOBOOT is not supported on wasm32".into()),
+        }
     }
 }
 
@@ -823,7 +1056,7 @@ mod tests {
     fn the_bench_table_reads_the_id_read_only_and_flashes_by_id() {
         let t = bench_tools();
         let flash = match &t["flash"].kind {
-            ToolKind::Flash(a) => a.join(" "),
+            ToolKind::FlashCommand(a) => a.join(" "),
             k => panic!("{k:?}"),
         };
         assert!(flash.contains("{chip}") && !flash.contains("picotool") && !flash.contains(" -f"));
@@ -835,7 +1068,7 @@ mod tests {
         }
         // Nothing in the table runs picotool at all.
         for tool in t.values() {
-            if let ToolKind::Command(a) | ToolKind::Flash(a) | ToolKind::Otp(a) = &tool.kind {
+            if let ToolKind::Command(a) | ToolKind::FlashCommand(a) = &tool.kind {
                 assert!(!a.iter().any(|x| x.contains("picotool")), "{a:?}");
             }
         }
@@ -927,10 +1160,10 @@ mod tests {
         }
     }
     impl Runner for Forever {
-        fn start(&mut self, _: Vec<String>) -> Box<dyn Pending> {
+        fn start(&mut self, _: ToolAction) -> Box<dyn Pending> {
             Box::new(Never)
         }
-        fn run_now(&mut self, _: Vec<String>) -> (bool, String) {
+        fn run_now(&mut self, _: ToolAction) -> (bool, String) {
             (false, String::new())
         }
     }
@@ -993,7 +1226,11 @@ mod tests {
     #[test]
     fn a_real_command_ends_with_its_output_and_stop_kills_a_long_one() {
         let mut r = ThreadRunner;
-        let mut p = r.start(vec!["sh".into(), "-c".into(), "echo hi".into()]);
+        let mut p = r.start(ToolAction::Command(vec![
+            "sh".into(),
+            "-c".into(),
+            "echo hi".into(),
+        ]));
         let t = std::time::Instant::now();
         let got = loop {
             if let Some(x) = p.poll() {
@@ -1003,7 +1240,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         };
         assert_eq!(got, (true, "hi\n".to_string()));
-        let mut p = r.start(vec!["sleep".into(), "30".into()]);
+        let mut p = r.start(ToolAction::Command(vec!["sleep".into(), "30".into()]));
         let t = std::time::Instant::now();
         p.kill();
         assert!(
@@ -1012,9 +1249,178 @@ mod tests {
         );
         assert_eq!(p.poll(), None, "a killed command reports nothing");
         assert!(
-            r.start(vec!["no-such-command-xyz".into()])
+            r.start(ToolAction::Command(vec!["no-such-command-xyz".into()]))
                 .poll()
                 .is_some_and(|(ok, _)| !ok)
         );
+    }
+
+    #[test]
+    fn default_tools_use_structured_picoboot_actions_and_zip_command() {
+        let tools = default_tools();
+        assert_eq!(
+            tools["flash"].kind,
+            ToolKind::Flash {
+                image_template: "/var/lib/plisp-rig/images/{image}.uf2".into()
+            }
+        );
+        assert_eq!(tools["chip-id"].kind, ToolKind::ChipId);
+        assert_eq!(
+            tools["otp"].kind,
+            ToolKind::Otp {
+                rows_path: PathBuf::from("/etc/plisp-rig/otp-rows.json")
+            }
+        );
+        assert!(matches!(tools["zip"].kind, ToolKind::Command(ref argv) if argv[0] == "zip"));
+        for tool in tools.values() {
+            if let ToolKind::Command(argv) = &tool.kind {
+                assert!(!argv.iter().any(|a| a.contains("picotool")));
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn picoboot_actions_format_chip_id_validate_otp_and_support_stop_cancellation() {
+        use plisp_bud::{
+            BudError, BudErrorCode, ChipInfo, Family, OtpRowSpec, PicobootOps, Progress,
+        };
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        struct MockPicoboot {
+            info: ChipInfo,
+            written_otp: Arc<Mutex<Vec<OtpRowSpec>>>,
+            flashed_bytes: Arc<Mutex<Vec<u8>>>,
+        }
+
+        impl PicobootOps for MockPicoboot {
+            fn chip_id(&mut self) -> Result<ChipInfo, BudError> {
+                Ok(self.info.clone())
+            }
+            fn flash_uf2(
+                &mut self,
+                uf2: &[u8],
+                verify: bool,
+                reboot: bool,
+                cancel: &AtomicBool,
+                _progress: &mut dyn FnMut(Progress),
+            ) -> Result<ChipInfo, BudError> {
+                assert!(verify && reboot, "rig flash always verifies and reboots");
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(BudError::new(BudErrorCode::Cancelled, "cancelled"));
+                }
+                *self.flashed_bytes.lock().unwrap() = uf2.to_vec();
+                Ok(self.info.clone())
+            }
+            fn write_otp_rows(
+                &mut self,
+                spec: &OtpRowSpec,
+                cancel: &AtomicBool,
+            ) -> Result<(), BudError> {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(BudError::new(BudErrorCode::Cancelled, "cancelled"));
+                }
+                self.written_otp.lock().unwrap().push(spec.clone());
+                Ok(())
+            }
+        }
+
+        let d = std::env::temp_dir().join(format!("calc-linux-picoboot-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let uf2_path = d.join("F.uf2");
+        fs::write(&uf2_path, b"dummy-uf2-payload").unwrap();
+        let otp_path = d.join("otp-rows.json");
+        fs::write(
+            &otp_path,
+            br#"{"rows":[{"row":"0x0040","value":"0x1234"}]}"#,
+        )
+        .unwrap();
+        let bad_otp_path = d.join("bad-otp.json");
+        fs::write(&bad_otp_path, br#"{"rows":[{"row":9999,"value":1}]}"#).unwrap();
+
+        let written_otp = Arc::new(Mutex::new(Vec::new()));
+        let flashed_bytes = Arc::new(Mutex::new(Vec::new()));
+        let mk_ops = || {
+            Ok(MockPicoboot {
+                info: ChipInfo {
+                    family: Family::Rp2350,
+                    revision: "A2".into(),
+                    chip_id: Some("0xe48bff57bb2b6a2f".into()),
+                    mac: None,
+                    flash_bytes: Some(4 << 20),
+                    psram_bytes: Some(0),
+                },
+                written_otp: Arc::clone(&written_otp),
+                flashed_bytes: Arc::clone(&flashed_bytes),
+            })
+        };
+
+        let cancel = AtomicBool::new(false);
+        let (ok, out) = run_picoboot_with(&ToolAction::ChipId, &cancel, mk_ops);
+        assert!(ok, "{out}");
+        assert_eq!(chip_in(&out).as_deref(), Some("0xe48bff57bb2b6a2f"));
+
+        let (ok, out) = run_picoboot_with(
+            &ToolAction::Flash {
+                image_path: uf2_path.clone(),
+            },
+            &cancel,
+            mk_ops,
+        );
+        assert!(ok, "{out}");
+        assert_eq!(chip_in(&out).as_deref(), Some("0xe48bff57bb2b6a2f"));
+        assert_eq!(&*flashed_bytes.lock().unwrap(), b"dummy-uf2-payload");
+
+        let (ok, out) = run_picoboot_with(
+            &ToolAction::Otp {
+                rows_path: otp_path,
+            },
+            &cancel,
+            mk_ops,
+        );
+        assert!(ok, "{out}");
+        assert_eq!(written_otp.lock().unwrap().len(), 1);
+
+        // Invalid OTP JSON fails closed before opening USB.
+        let opened = Arc::new(AtomicBool::new(false));
+        let opened_clone = Arc::clone(&opened);
+        let (ok, _out) = run_picoboot_with(
+            &ToolAction::Otp {
+                rows_path: bad_otp_path,
+            },
+            &cancel,
+            move || {
+                opened_clone.store(true, Ordering::SeqCst);
+                mk_ops()
+            },
+        );
+        assert!(!ok);
+        assert!(!opened.load(Ordering::SeqCst));
+
+        // WorkerPending::kill() sets the AtomicBool cancel flag and reports nothing.
+        let saw_cancel = Arc::new(AtomicBool::new(false));
+        let saw_cancel_worker = Arc::clone(&saw_cancel);
+        let mut pending = WorkerPending::spawn(move |c| {
+            let start = std::time::Instant::now();
+            while !c.load(Ordering::Relaxed) {
+                if start.elapsed().as_secs() >= 5 {
+                    return (true, "timed out".into());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            saw_cancel_worker.store(true, Ordering::SeqCst);
+            (false, "cancelled".into())
+        });
+        assert_eq!(pending.poll(), None);
+        pending.kill();
+        assert_eq!(pending.poll(), None, "a killed worker reports nothing");
+        let start = std::time::Instant::now();
+        while !saw_cancel.load(Ordering::SeqCst) {
+            assert!(start.elapsed().as_secs() < 5, "worker must see cancel");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+
+        fs::remove_dir_all(&d).ok();
     }
 }

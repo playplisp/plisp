@@ -373,6 +373,10 @@ pub fn pow_room_bits(bn: &BigInt, bd: &BigInt, m: u64, dec: bool, neg: bool) -> 
 /// device-equivalent measurement under-counts them by a few bytes each.
 const POW_ALLOWANCE_BITS: u64 = 128 * 8;
 
+/// The scratch of one `Value::decimal` strip step beyond the number and its quotient: `10^c`
+/// for c up to `STRIP_CHUNK` (about 3.3 bits a digit), its squarings in `pow`, and the remainder.
+const STRIP_SCRATCH_BITS: u64 = 16 * crate::value::STRIP_CHUNK as u64;
+
 /// `pow_room_bits` for a digit width `dw` (32 or 64), so a test can evaluate the device's
 /// estimate on a 64-bit host. `dec`: the result goes through `Value::decimal_or_ratio`; `neg`:
 /// the exponent is negative (the numerator's power becomes the denominator).
@@ -398,16 +402,13 @@ pub fn pow_room_bits_dw(bn: &BigInt, bd: &BigInt, m: u64, dec: bool, neg: bool, 
         let cap = crate::value::MAX_DECIMAL_SCALE as u64;
         let dbits = if neg { rn } else { rd };
         let t = 4 * dbits.min(cap);
-        peak = peak.max(8 * (rn + rd + t));
-        // `Value::decimal` then strips the c trailing decimal zeros of the unscaled part, one
-        // `pow(10, c)` and a division at a time. c is at most the unscaled part's binary
-        // trailing zeros: the powers' (m times the base parts') plus the factor's, whose
-        // 2s/5s number at most the scale. It builds 10^c with the parts live (a base with
-        // binary trailing zeros, e.g. 2, 16, 20, is where this term is the largest).
-        let tz = |b: &BigInt| b.trailing_zeros().unwrap_or(0);
-        let c = m * tz(bn).max(tz(bd)) + dbits.min(cap);
-        let ten = BigInt::from(10);
-        peak = peak.max(rn + rd + pow_peak_bits(&ten, power_bits_ub(&ten, c), c, dw));
+        // A whole base to a positive power has the denominator 1: gcd and the product copy the
+        // numerator a few times and no more (measured 2.0 x the parts' sum, so K = 4).
+        let k = if whole && !neg { 4 } else { 8 };
+        peak = peak.max(k * (rn + rd + t));
+        // `Value::decimal` then strips trailing decimal zeros in chunks of `STRIP_CHUNK`
+        // digits: the unscaled part (at most rn + t bits), its quotient, and a small 10^c.
+        peak = peak.max(rn + rd + 2 * (rn + t) + STRIP_SCRATCH_BITS);
     }
     peak + POW_ALLOWANCE_BITS
 }
@@ -573,11 +574,10 @@ pub fn pow_decimal_room_bits(u: &BigInt, scale: i64, m: u64, neg: bool) -> u64 {
     let dw = DIGIT_BITS;
     let p = power_bits_ub(u, m);
     let mut pos = pow_peak_bits(u, p, m, dw);
-    // `Value::decimal` strips trailing decimal zeros: it builds 10^c for c up to the result's
-    // binary trailing zeros (m times u's) before it divides, with the result live.
+    // `Value::decimal` strips trailing decimal zeros in chunks: the number, its quotient and a
+    // small 10^c (`STRIP_CHUNK`), with the result live.
     let ten = BigInt::from(10);
-    let c = m * u.trailing_zeros().unwrap_or(0);
-    pos = pos.max(p + pow_peak_bits(&ten, power_bits_ub(&ten, c), c, dw));
+    pos = pos.max(2 * p + STRIP_SCRATCH_BITS);
     if !neg {
         // `pow(u, m)`, then `Value::decimal` (strips zeros: small against the pow).
         return pos + POW_ALLOWANCE_BITS;
@@ -594,7 +594,8 @@ pub fn pow_decimal_room_bits(u: &BigInt, scale: i64, m: u64, neg: bool) -> u64 {
     let reach = if scale < 0 { p + ps } else { ps.max(p) };
     let t = 4 * reach.min(crate::value::MAX_DECIMAL_SCALE as u64);
     pos.max(p + pow_peak_bits(&ten, t10, ps, dw))
-        .max(8 * (p + t))
+        // A negative scale also holds the denominator's `10^ps` (`t10` bits) with the parts.
+        .max(8 * (p + t + if scale < 0 { t10 } else { 0 }))
         + POW_ALLOWANCE_BITS
 }
 

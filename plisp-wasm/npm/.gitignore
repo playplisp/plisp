@@ -1,3 +1,4 @@
 plisp.wasm
 node_modules/
 *.tgz
+THIRD-PARTY-LICENSES.txt

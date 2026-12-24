@@ -73,7 +73,7 @@ fdm_fit = 0; fdm_lead = 0.2;   // the lead-in was 0.6 until the maintainer's thi
 // chamfer up to where its round edge turns past 45 degrees, so the first layers' squash (elephant's foot) does not show and the
 // round no longer hangs out over the bed. false (the default) is the mould's shape: the flat back and its rounds are unchanged.
 fdm_edges = false; fdm_reveal = 0.4; fdm_reveal_back = 0.25;
-flange = 0.5; flange_t = 0.8; socket_d = 3.7; socket_h = 0.15;   // socket: 0.15 deep on the 0.6 mm of plunger above the cover, so a pressed key clears the cover
+flange = 0.55; flange_t = 0.8; socket_d = 3.7; socket_h = 0.15;   // socket: 0.15 deep on the 0.6 mm of plunger above the cover, so a pressed key clears the cover
 cap_above = 1.5; legend_h = 0.6;
 // theme "midnight"
 C_WHEEL = "#1B1B1E";   // the part's own black dial
@@ -85,7 +85,8 @@ key_col = [[C_SHIFT, C_CLEAR, C_CLEAR, C_FN, C_FN, C_FN], [C_NUM, C_NUM, C_NUM, 
 // Panel: its outline, window and the window's offset come from hw/screen/panel.json, the one source (panel.scad is
 // what hw/screen/panel.py makes of it). win_y is the window's centre; the module sits win_dx, win_dy off it.
 include <panel.scad>
-panel_y0 = row0_y + row0_h / 2 + flange + 0.1;   // the module's lower edge: as near the top key row as its flange lets it
+panel_flange = 0.5;   // the flange the module's place was set with: the flange grew to 0.55 (2026-12-24) and the module, the window, the wheel and the ridge stay where they were; the clearance is now 0.05
+panel_y0 = row0_y + row0_h / 2 + panel_flange + 0.1;   // the module's lower edge: as near the top key row as its flange lets it
 win_y = panel_y0 + panel_h / 2 + win_dy;
 panel_cx = board_w / 2 - win_dx; panel_cy = win_y - win_dy;   // the module's centre
 // The black frame is the same width all round the image (the maintainer, 2026-11-27: "It looks thick and lopsided").
@@ -364,9 +365,12 @@ cable_loop = [9.5, 1.9]; cable_x = 40; cable_room = 0.25;
 module cable_relief() translate([0, 0, travel]) hull() for (q = [0, 1]) translate([0, 0, z_bt + q * (panel_gap + cable_room)]) linear_extrude(eps) projection() cable_box(cable_room + kd(panel_gap + cable_room) * (1 - q));
 module cable_box(grow = 0) translate([cable_x - cable_loop[0] / 2 - grow, panel_cy - panel_h / 2 - cable_loop[1] - grow, z_bt - eps]) cube([cable_loop[0] + 2 * grow, cable_loop[1] + grow + 0.5, panel_gap + eps + grow]);
 key_fillet = 0.4;   // 0.33 x key_wall: the roots of the stem and of the hollow's roof (shell.scad m_fillet)
-key_draft = 1.1; key_wall = 1.2; key_roof = 1.0; stem_wall = 0.4; stem_bore = 2.0; legend_inlay = true;   // draft 1.1: a margin over the rule's 1.0; stem_wall: the lip round the socket, so the tube is 1.25 thick and the core's steel between stem and wall stays over 1 mm on the top row legend_inlay = true;
+key_draft = 1.1; key_wall = 1.2; key_roof = 1.0; stem_wall = 0.4; stem_bore = 2.3; legend_inlay = true;   // draft 1.1: a margin over the rule's 1.0; stem_wall: the lip round the socket, so the tube is 1.10 thick at its foot and the core's steel between stem and wall stays over 1 mm on the top row legend_inlay = true;
 function kd(h) = h * tan(key_draft);
-key_hollow_h = key_top_h - dish_d - legend_h - key_roof;   // the hollow's roof: key_roof under the deepest inlay
+key_hollow_deeper = 0.5;   // the moulded keys have no inlay, so their roof was 1.9 mm over a 1.2 mm wall (a sink mark risk, the maintainer 2026-12-24): 0.5 deeper
+key_core_r = 0.6;          // the hollow's corner radius in plan (it was cap_r - key_wall = 0.15, a near-sharp corner on the core steel; the maintainer 2026-12-24)
+key_hollow_h = key_top_h - dish_d - legend_h - key_roof + (legend_inlay ? 0 : key_hollow_deeper);   // the hollow's roof: key_roof under the deepest inlay (the inlay print), or the thinner roof of a moulded key
+module core_2d(r, d) offset(key_core_r) square([kw(r) + 2 * d - 2 * key_core_r, kh(r) + 2 * d - 2 * key_core_r], center = true);
 module drafted(r, z0, z1, d0) hull() for (z = [z0, z1]) translate([0, 0, z]) linear_extrude(eps) key_2d(r, d0 - kd(z - z0));
 module key_top(r, c) {
     difference() {
@@ -380,8 +384,8 @@ module key_top(r, c) {
         }
         difference() {   // the hollow, leaning in toward its roof, less the stem, leaning out toward its root
             // its roof's edge round, key_fillet (the maintainer, 2026-11-29: fillets at every root), as the back's floor meets its wall
-            hull() { translate([0, 0, -eps]) linear_extrude(eps) key_2d(r, -key_wall);
-                for (a = [0:30:90]) let (z = key_hollow_h - key_fillet * (1 - cos(a))) translate([0, 0, z - eps]) linear_extrude(eps) key_2d(r, -key_wall - kd(z) - key_fillet * (1 - sin(a))); }
+            hull() { translate([0, 0, -eps]) linear_extrude(eps) core_2d(r, -key_wall);
+                for (a = [0:30:90]) let (z = key_hollow_h - key_fillet * (1 - cos(a))) translate([0, 0, z - eps]) linear_extrude(eps) core_2d(r, -key_wall - kd(z) - key_fillet * (1 - sin(a))); }
             cylinder(d1 = socket_d + 2 * stem_wall, d2 = socket_d + 2 * stem_wall + 2 * kd(key_hollow_h + 1), h = key_hollow_h + 1);
             // and the stem's root, where it hangs from the roof
             let (d = socket_d + 2 * stem_wall + 2 * kd(key_hollow_h)) for (i = [0:2]) hull() for (a = [30 * i, 30 * i + 30]) let (t = key_fillet * (1 - cos(a)), e = key_fillet * (1 - sin(a)))

@@ -118,8 +118,10 @@ fn the_utility_apps_stretch_to_the_whole_screen_at_200x120_and_160x120() {
                 "{name} is not boxed at {w}x{h}: {cmds:?}"
             );
             let right = cmds.iter().filter_map(right_end).max().unwrap_or(0);
+            // The apps stretch to the screen but keep the outer 2 dots clear (test apps_fit_screen):
+            // they end within 4 dots of the right edge (3 dots of margin).
             assert!(
-                right == w || right == w - 1,
+                right >= w - 4 && right <= w,
                 "{name} reaches the right edge of {w}x{h} (ends at {right}): {cmds:?}"
             );
         }

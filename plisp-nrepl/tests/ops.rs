@@ -599,7 +599,8 @@ fn completions_and_lookup() {
 
     let r = c.send("alice", "lookup", Some(&s), &[("sym", "nope")]);
     assert!(has(&r[0], "no-info"));
-    assert_eq!(r[0].get(&b"info"[..]), Some(&Value::Dict(Dict::new())));
+    // No `info` key: CIDER takes any dict there, even an empty one, for a symbol it found.
+    assert_eq!(r[0].get(&b"info"[..]), None);
     let r = c.send("alice", "lookup", Some(&s), &[]);
     assert!(has(&r[0], "error"));
 }
@@ -611,4 +612,13 @@ fn an_unknown_op_names_itself() {
     assert_one_done(&r);
     assert!(has(&r[0], "error") && has(&r[0], "unknown-op"));
     assert_eq!(text(&r[0], "op"), "stdin");
+}
+
+#[test]
+fn classpath_is_empty_because_plisp_has_none() {
+    // vim-fireplace asks for the classpath on connect; without this op it evaluates `System/getProperty`.
+    let mut c = Core::new(4);
+    let r = c.send("alice", "classpath", Some(""), &[]);
+    assert_one_done(&r);
+    assert_eq!(r[0].get(&b"classpath"[..]), Some(&Value::List(Vec::new())));
 }

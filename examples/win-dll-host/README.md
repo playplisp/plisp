@@ -13,7 +13,7 @@ Status: tested under wine 9.0 on Linux with a small C program standing in for th
   a native function to a script. Add more with `Plisp::register` (see `mod_init` in `src/lib.rs`).
 - A script loads from disk, keeps state in an atom, and `(on-tick dt)` runs once per frame with a double.
 - Reload: load a second script and it redefines `on-tick`; the state stays.
-- Limits: 1,000,000 steps per call (change `STEP_BUDGET`). A runaway loop returns code 2 and the instance keeps working. A script
+- Limits: 1,000,000 steps per call (change `STEP_BUDGET`) and a 64 MB heap (change `HEAP_CAP`). A runaway loop returns code 2 and the instance keeps working. A script
   error returns 1 with the message.
 - 70,000 ticks in a row pass; no Rust panic crosses the C boundary; a NULL pointer gives -1.
 
@@ -40,16 +40,19 @@ Copy `src/lib.rs` and `Cargo.toml` into your plugin crate and change the path de
 
 ```
 plisp-embed = { git = "https://github.com/playplisp/plisp", rev = "<commit>" }
+calc-core = { git = "https://github.com/playplisp/plisp", rev = "<commit>", default-features = false }  # for `Metered` (the heap cap)
 ```
 
 Notes for a real plugin:
 
-- There is no memory cap. `heap_cap` needs calc-core's heap meter, and that meter also applies the calculator's soft limit (about 216 KB)
-  to every call (measured: with the meter, a 4000-item vector works and a 5000-item vector fails, whatever the cap). That is wrong for a desktop mod, so this example
-  leaves the meter out and `heap_cap` at 0. Only the step budget stops a runaway script. A script that allocates a lot in one builtin call
-  may use a lot of memory before the budget stops it (not tested). A usable cap needs a change in `plisp-embed`.
+- Memory cap: 64 MB (`HEAP_CAP` in `src/lib.rs`). A script that holds more gets code 4 and the instance keeps working. The cap works
+  because the plugin installs calc-core's `Metered` allocator as the global allocator (3 lines at the top of `src/lib.rs`); `heap_cap` is
+  refused without it. On a desktop host the cap is the only memory limit: the calculator's 216 KB soft limit does not apply to an instance.
+  A 100,000-item vector fits; a script that doubles a string until it fills memory returns 4 after about 26 steps. The step budget counts one step per item a builtin handles, so a slow fill stops on steps (code 2) before the 64 MB cap. The cap counts the instance's own allocations, not the rest of your process.
+  Memory a host function keeps (a cache, a `Vec` in a closure) counts against the cap too. If it pushes the instance over the cap, every
+  call returns 4 until the host frees it or calls `Plisp::set_heap_cap`; `Plisp::error` says so. Keep host state outside calls, or size the cap for it.
 - One p'lisp instance belongs to one thread. Call every export from the thread that called `mod_init`.
 - `on-tick` is looked up in the namespace the last script left current.
 - Do not call `mod_init` or `mod_shutdown` from inside the log callback.
-- `plisp-embed` is not on crates.io. Use the git dependency.
+- `plisp-embed` is not on crates.io yet (dry-run publish passes for `calc-core`, `plisp-nrepl`, `plisp-embed`, `plisp-capi`). Use the git dependency until it is published.
 - Hosts that are not Rust (C, C++) use `plisp-capi` and `plisp.h`, the same engine behind a C ABI.

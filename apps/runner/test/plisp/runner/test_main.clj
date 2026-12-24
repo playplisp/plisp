@@ -18,7 +18,7 @@
     plisp.runner-game.rules-test plisp.runner-game.view-test
     plisp.rps.rules-test plisp.rps.view-test
     plisp.pet.menu-test plisp.pet.view-test plisp.pet.app-test
-    plisp.tally-test plisp.timer-test plisp.converter-test plisp.bits-test plisp.plot-test plisp.steps-test plisp.beam-test plisp.classic-test plisp.rpn-test])
+    plisp.tally-test plisp.timer-test plisp.converter-test plisp.bits-test plisp.plot-test plisp.steps-test plisp.beam-test plisp.classic-test plisp.rpn-test plisp.bookreader-test])
 
 (defn transcript-files
   "Every transcript the gate runs, sorted, as absolute paths. Globbed from the repo root, so
