@@ -29,12 +29,23 @@ pub enum Cmd {
     /// `plisp nrepl-server [PORT]`: the port, 0 for any.
     NreplServer(u16),
     Device(crate::device::Device),
+    /// `plisp build --target avr FILE` (PLI-107).
+    Build(crate::build_cmd::BuildArgs),
     Help(Option<String>),
     Version,
 }
 
 pub const COMMANDS: &[&str] = &[
-    "check", "device", "devices", "help", "mcp", "nrepl-server", "sim", "upgrade", "version",
+    "build",
+    "check",
+    "device",
+    "devices",
+    "help",
+    "mcp",
+    "nrepl-server",
+    "sim",
+    "upgrade",
+    "version",
 ];
 /// Commands the design has and this build does not.
 const PLANNED: &[&str] = &["doc"];
@@ -157,6 +168,61 @@ pub fn parse(argv: &[String]) -> Result<(Flags, Cmd), String> {
                 }
             }
             (f, Cmd::Sim(file))
+        }
+        "build" => {
+            let (mut target, mut file) = (None, None);
+            let (mut board, mut out, mut simulate, mut f_cpu) = (None, None, false, None);
+            let mut j = 0;
+            while j < tail.len() {
+                let x = tail[j].as_str();
+                match x {
+                    "--target" | "--board" | "--out" | "-o" | "--f-cpu" => {
+                        let Some(v) = tail.get(j + 1) else {
+                            return Err(format!("{x} needs a value, for example {x} avr."));
+                        };
+                        match x {
+                            "--target" => target = Some(v.clone()),
+                            "--board" => board = Some(v.clone()),
+                            "--f-cpu" => f_cpu = Some(v.clone()),
+                            _ => out = Some(v.clone()),
+                        }
+                        j += 1;
+                    }
+                    "--simulate" => simulate = true,
+                    _ if x.starts_with('-') => {
+                        return Err(format!("unknown option {x} for build."));
+                    }
+                    _ if file.is_some() => return Err("build takes one file.".into()),
+                    _ => file = Some(x.to_string()),
+                }
+                j += 1;
+            }
+            let Some(target) = target else {
+                return Err(
+                    "build needs a target, for example plisp build --target avr blink.clj".into(),
+                );
+            };
+            if !crate::build_cmd::TARGETS.contains(&target.as_str()) {
+                return Err(format!(
+                    "build has no target {target}. The target that exists is: {}.",
+                    crate::build_cmd::TARGETS.join(", ")
+                ));
+            }
+            let Some(file) = file else {
+                return Err(
+                    "build needs a file, for example plisp build --target avr blink.clj".into(),
+                );
+            };
+            (
+                f,
+                Cmd::Build(crate::build_cmd::BuildArgs {
+                    file,
+                    board,
+                    out,
+                    simulate,
+                    f_cpu,
+                }),
+            )
         }
         "mcp" => {
             let mut worker = false;
@@ -456,12 +522,12 @@ Options:
       --headless       load an app with no window
       --device-limits  run with the memory of the calculator
       --quiet          no banner
-  -h, --help           show this help
-  -v, --version        show the version
+  -h, --help, -v, --version   show this help, or the version
 
 Commands:
   sim [FILE]           open the simulator
   check FILE           list what p'lisp does not support
+  build --target avr   firmware for an Arduino Uno (plisp help build)
   mcp                  let an AI assistant run p'lisp (plisp help mcp)
   upgrade [--check]    install the newest release (or only look)
   nrepl-server [PORT]  nREPL for editors, on this computer only
@@ -477,6 +543,24 @@ Usage: plisp check FILE...
 
 Reads each file and lists what p'lisp does not support. Runs nothing.
 Exit 0 when nothing was found, 1 when something was.
+"
+        .into(),
+        Some("build") => "\
+Usage: plisp build --target avr FILE [--board ID] [--out DIR] [--f-cpu HZ] [--simulate]
+
+Turns a small p'lisp program into firmware for an Arduino Uno (ATmega328P). It
+writes firmware.hex in build/avr/NAME/ (or --out). It never flashes a board.
+The program defines tick, which runs over and over (like Arduino's loop), and
+optionally setup, which runs once first. Both are (defn ^:aot/micro NAME [] ...).
+The Uno has whole numbers only, no lists, strings or recursion; the build says
+which line breaks that and what to write instead, and when the program needs
+more flash or RAM than the board has.
+
+  --f-cpu HZ   the board's clock: 16000000 (default, Uno) or 8000000
+  --simulate   run the firmware in the simulator (simavr) against NAME.sim.edn,
+               which says what the pins are fed and what they must do
+Needs: Babashka (bb), avr-gcc 14 or newer, and for --simulate gcc with the
+simavr and libelf development packages. Examples: examples/avr/.
 "
         .into(),
         Some("mcp") => "\

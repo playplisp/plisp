@@ -29,6 +29,10 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 
+[profile.wasm-size]
+inherits = "release"
+debug = 0
+
 [profile.wasm-release]
 inherits = "release"
 opt-level = 3

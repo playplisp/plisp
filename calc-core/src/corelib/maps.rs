@@ -254,7 +254,10 @@ fn assoc_pairs(cx: &mut Cx<'_>, coll: &mut Value, kvs: &mut [Value]) -> Result<V
     match coll {
         Value::Nil | Value::Map(_) => {
             let mut out = match coll {
-                Value::Map(m) => m.copy_with_room(pairs)?,
+                Value::Map(m) => {
+                    cx.charge(m.entries().len())?;
+                    m.copy_with_room(pairs)?
+                }
                 _ => MapData::with_capacity(pairs)?,
             };
             for kv in kvs.chunks_mut(2) {
@@ -265,6 +268,7 @@ fn assoc_pairs(cx: &mut Cx<'_>, coll: &mut Value, kvs: &mut [Value]) -> Result<V
             super::meta::carry(coll, Ok(out.into_value()))
         }
         Value::Vector(s) => {
+            cx.charge(s.items().len())?;
             let mut out = mem::with_capacity(s.items().len().saturating_add(pairs))?;
             out.extend(s.items().iter().cloned());
             for kv in kvs.chunks_mut(2) {
@@ -334,6 +338,7 @@ fn dissoc(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                 let cur: &MapData = out.as_ref().unwrap_or(m);
                 if let Some(i) = find_entry(Some(cx), cur, k)? {
                     if out.is_none() {
+                        cx.charge(m.entries().len())?;
                         out = Some(m.copy_with_room(0)?);
                     }
                     if let Some(v) = out.as_mut() {
@@ -395,7 +400,10 @@ fn merge(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         return Ok(Value::Nil);
     }
     let mut out: MapData = match &args[0] {
-        Value::Map(m) => m.copy_with_room(0)?,
+        Value::Map(m) => {
+            cx.charge(m.entries().len())?;
+            m.copy_with_room(0)?
+        }
         Value::Nil => MapData::with_capacity(0)?,
         other => return cast(other, "clojure.lang.IPersistentMap"),
     };

@@ -446,6 +446,8 @@ pub unsafe extern "C" fn plisp_nrepl_start(p: *mut Instance, port: u16, out: *mu
     // more: CIDER opens two sessions per REPL, Calva two or three, and a second editor or a test suite adds more.
     let mut cfg = Config::new(Auth::Loopback);
     cfg.max_sessions = 64;
+    // TCP never delivers a message twice, and every editor numbers its messages from 1: keep no old replies to send again.
+    cfg.dedupe = 0;
     let mut server = Server::new(cfg, Eval { inst: p }, NoAudit);
     server.enable(epoch());
     let n = Box::new(plisp_nrepl { server, tcp, port, start: Instant::now(), inst: p });

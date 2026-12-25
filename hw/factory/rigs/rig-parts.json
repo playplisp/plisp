@@ -97,8 +97,8 @@
     {
      "name": "20 W USB-C PD charger, Chinese plug",
      "zh": "20 W USB-C PD 电源适配器（国标插头）",
-     "spec": "any, with 9 V",
-     "zh_spec": "任意，需支持 9 V",
+     "spec": "any USB-C charger starts the rig; 18 W or more (9 V, 2 A) runs it fully",
+     "zh_spec": "任意 USB-C 充电器均可启动；18 W 以上（9 V 2 A）可全功能运行",
      "qty": 1,
      "low": 5,
      "high": 8,
@@ -233,8 +233,8 @@
     {
      "name": "20 W USB-C PD charger, Chinese plug",
      "zh": "20 W USB-C PD 电源适配器（国标插头）",
-     "spec": "any, with 9 V",
-     "zh_spec": "任意，需支持 9 V",
+     "spec": "any USB-C charger starts the rig; 18 W or more (9 V, 2 A) runs it fully",
+     "zh_spec": "任意 USB-C 充电器均可启动；18 W 以上（9 V 2 A）可全功能运行",
      "qty": 1,
      "low": 5,
      "high": 8,

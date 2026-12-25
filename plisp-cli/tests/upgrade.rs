@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 const ASSET: &str = if cfg!(target_arch = "aarch64") && cfg!(target_os = "macos") {
     "plisp-macos-arm64"
@@ -163,7 +163,7 @@ fn install(name: &str, sub: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let exe = d.join("plisp");
-    std::fs::copy(env!("CARGO_BIN_EXE_plisp"), &exe).unwrap();
+    copy_exe(Path::new(env!("CARGO_BIN_EXE_plisp")), &exe, None);
     exe
 }
 
@@ -184,7 +184,7 @@ fn upgrade(exe: &Path, srv: Option<&Server>, key: &Key, args: &[&str]) -> Run {
         "PLISP_UPGRADE_HOST",
         srv.map_or("http://127.0.0.1:9", |s| s.url.as_str()),
     );
-    let o = spawn_retry(&mut c);
+    let o = run_output(&mut c);
     Run {
         out: String::from_utf8_lossy(&o.stdout).into(),
         err: String::from_utf8_lossy(&o.stderr).into(),
@@ -192,21 +192,57 @@ fn upgrade(exe: &Path, srv: Option<&Server>, key: &Key, args: &[&str]) -> Run {
     }
 }
 
-/// Another test thread can fork while a copy of the binary is still open for writing: "text file busy".
-fn spawn_retry(c: &mut Command) -> std::process::Output {
-    for _ in 0..50 {
-        match c.output() {
-            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
-                std::thread::sleep(std::time::Duration::from_millis(20))
+/// Why "text file busy" happens, and why a retry is not the fix. Linux refuses to run a file while any process holds it
+/// open for writing. A fork copies every open file (the copy closes at exec). So when one test thread is copying the
+/// binary and another thread forks a child, the child briefly holds the half-written file; on a loaded machine that child
+/// can wait for the CPU for seconds before it execs, and the first thread's run of its copy fails for that long.
+/// The fix is to never fork while a copy is open: copies take this lock for writing, and every spawn takes it for reading
+/// only while the child is being started (`spawn` returns after the child has exec'd). Waiting and reading output happen
+/// outside the lock, so tests still run in parallel.
+static FORK_VS_WRITE: RwLock<()> = RwLock::new(());
+
+/// Copy `src` to `dst` as an executable, with no fork possible while `dst` is open for writing.
+/// `slow` makes the copy last (20 chunks, a pause after each) and says "open" on the channel once `dst` is open for
+/// writing: the regression test forks then. The pause count does not depend on the size of the binary.
+fn copy_exe(
+    src: &Path,
+    dst: &Path,
+    slow: Option<(std::time::Duration, std::sync::mpsc::Sender<()>)>,
+) {
+    let _w = FORK_VS_WRITE.write().unwrap_or_else(|e| e.into_inner());
+    match slow {
+        None => {
+            std::fs::copy(src, dst).unwrap();
+        }
+        Some((pause, open)) => {
+            let data = std::fs::read(src).unwrap();
+            let mut f = std::fs::File::create(dst).unwrap();
+            open.send(()).unwrap();
+            for chunk in data.chunks(data.len() / 20 + 1) {
+                f.write_all(chunk).unwrap();
+                std::thread::sleep(pause);
             }
-            r => return r.unwrap(),
+            drop(f);
+            std::fs::set_permissions(dst, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
         }
     }
-    c.output().unwrap()
+}
+
+/// Run a command to the end and collect its output. The child is started under the read lock (see FORK_VS_WRITE).
+fn run_output(c: &mut Command) -> std::process::Output {
+    c.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let child = {
+        let _r = FORK_VS_WRITE.read().unwrap_or_else(|e| e.into_inner());
+        c.spawn().unwrap()
+    };
+    child.wait_with_output().unwrap()
 }
 
 fn version_of(exe: &Path) -> String {
-    let o = spawn_retry(Command::new(exe).arg("--version"));
+    let o = run_output(Command::new(exe).arg("--version"));
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
@@ -451,7 +487,7 @@ fn a_package_manager_copy_is_told_the_right_command() {
 #[test]
 fn upgrade_takes_only_check() {
     let exe = install("args", "bin");
-    let o = spawn_retry(Command::new(&exe).args(["upgrade", "--force"]));
+    let o = run_output(Command::new(&exe).args(["upgrade", "--force"]));
     assert_eq!(o.status.code(), Some(2));
 }
 
@@ -520,7 +556,7 @@ fn a_build_with_no_release_key_installs_nothing() {
             .args(args)
             .env("PLISP_UPGRADE_PUBKEY", "none")
             .env("PLISP_UPGRADE_HOST", &s.url);
-        let o = spawn_retry(&mut c);
+        let o = run_output(&mut c);
         let all = format!(
             "{}{}",
             String::from_utf8_lossy(&o.stdout),
@@ -542,4 +578,46 @@ fn a_build_with_no_release_key_installs_nothing() {
             .iter()
             .all(|p| !p.ends_with(".tar.gz"))
     );
+}
+
+/// The race behind the old "text file busy" failures, made certain instead of rare. One thread copies the binary slowly;
+/// another thread starts a child that stays between fork and exec for 2 seconds (a stand-in for a child waiting for a
+/// busy CPU). Without the fork/copy lock the child holds the half-written file, and running the finished copy fails for
+/// those 2 seconds. With it, the child cannot be forked while the copy is open.
+#[test]
+fn a_child_forked_during_a_copy_cannot_make_the_copy_busy() {
+    use std::os::unix::process::CommandExt;
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("upgrade-race");
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let dst = d.join("plisp");
+    let (open_tx, open_rx) = std::sync::mpsc::channel();
+    let slow = std::thread::spawn({
+        let dst = dst.clone();
+        move || {
+            copy_exe(
+                Path::new(env!("CARGO_BIN_EXE_plisp")),
+                &dst,
+                Some((std::time::Duration::from_millis(40), open_tx)),
+            )
+        }
+    });
+    // The copy says when the file is open: fork the slow child then (it is under way for about 800 ms).
+    open_rx.recv().unwrap();
+    let forker = std::thread::spawn(|| {
+        let mut c = Command::new("true");
+        // Runs in the child after fork and before exec.
+        unsafe {
+            c.pre_exec(|| {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                Ok(())
+            })
+        };
+        run_output(&mut c)
+    });
+    slow.join().unwrap();
+    // One try, right after the copy is closed. A spawn that finds the file busy panics here (no retry).
+    let o = run_output(Command::new(&dst).arg("--version"));
+    forker.join().unwrap();
+    assert!(o.status.success());
 }

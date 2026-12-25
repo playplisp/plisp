@@ -15,6 +15,15 @@ apps = []
 # built-in's name and arglists, and says in place of the text that this build leaves it out
 # (docs/design/runtime-size.md §4). Names and arglists always stay.
 docs = []
+# Leaves plisp.turns and plisp.live (the link-cable game libraries, about 34 KB of flash) out of the
+# image. Off (the default), nothing changes. A program that names either library then gets a plain
+# error ("not in this image") and no heap or flash is spent on them. Added for the nRF52840, whose
+# bootloader leaves less app space than p'lisp needs (ports/nrf52840/README.md).
+omit-link-games = []
+# The same for `plisp.game` (about 43 KB image) and `plisp.view` (about 26 KB image): an app that
+# requires one gets the same plain "not in this image" error.
+omit-game = []
+omit-view = []
 # Firmware for people who build their own clone (PLI-75): the user sees no "p'lisp" name. The doc
 # text and the embedded prelude say "the device" instead, `(thank)` drops the founding-run line, and
 # About's last page lists the licences. Internal names (`plisp.*` namespaces, `plisp/` app ids) stay.

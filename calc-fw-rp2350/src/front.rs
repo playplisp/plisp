@@ -5,6 +5,7 @@
 //! screen, as on any calculator. The demo comes back when the keys have been still for a while.
 use crate::deck::{Closed, Touch};
 use crate::keytest::KeyTest;
+use crate::mute::StartHold;
 use crate::tca8418::KeyEvent;
 use calc_core::editor::AUTO_OFF_MS;
 use calc_core::wheel::Gesture;
@@ -35,16 +36,19 @@ pub struct Front {
     pub test: KeyTest,
     /// The deck has passed the key test, now or before.
     pub tested: bool,
+    /// 0 held while the board starts.
+    pub start: StartHold,
     until: u64,
 }
 
 impl Front {
     pub fn new(tested: bool) -> Self {
-        Front { mode: Mode::Demo, test: KeyTest::default(), tested, until: 0 }
+        Front { mode: Mode::Demo, test: KeyTest::default(), tested, start: StartHold::default(), until: 0 }
     }
 
     /// The contacts closed now and since the last call. Returns the new ones, for the log.
     pub fn contacts(&mut self, now_ms: u64, now: Closed, closed: Closed) -> Closed {
+        let (now, closed) = self.start.contacts(now_ms, now, closed);
         let new = self.test.update(now_ms, now, closed);
         if new != 0 {
             self.show_test(now_ms);
@@ -76,6 +80,11 @@ impl Front {
 
     /// True when the shell gets `act`. Changes to [`Mode::Hand`] when it is the first of the person's.
     pub fn takes(&mut self, now_ms: u64, act: Act) -> bool {
+        if let Act::Key(KeyEvent::Down(k) | KeyEvent::Up(k)) = act
+            && self.start.keeps(now_ms, k, act == Act::Key(KeyEvent::Down(k)))
+        {
+            return false;
+        }
         let press = !matches!(
             act,
             Act::Key(KeyEvent::Up(_)) | Act::Wheel(Gesture::PressEnd | Gesture::LongPressRelease { .. })
@@ -108,11 +117,13 @@ impl Front {
 mod tests {
     use super::*;
     use crate::deck::{C, DOWN, Deck, ENTER, SCAN_MS, UP};
+    use crate::mute::{self, HOLD_MS, STUCK_MS};
     use crate::reel::Reel;
     use calc_core::app::AppId;
     use calc_core::eval_service::Evaluator;
     use calc_core::services::MemoryServices;
     use calc_core::shell::Shell;
+    use calc_core::view::SoundToast;
     use calc_core::wheel::{FRAME_MS, Side};
     use calc_device::{DisplayCaps, press_input, release_input, render_shell_status_caps};
     use std::vec::Vec;
@@ -130,7 +141,19 @@ mod tests {
 
     impl Board {
         fn new(tested: bool) -> Self {
-            let mut svc = MemoryServices::default();
+            Self::start(tested, MemoryServices::default())
+        }
+
+        /// The board off and on again: what it saved is all that is left.
+        fn restart(self) -> Self {
+            Self::start(self.front.tested, self.svc)
+        }
+
+        fn gain(&mut self) -> u16 {
+            mute::gain(self.front.mode, self.shell.is_off(), &mut self.svc)
+        }
+
+        fn start(tested: bool, mut svc: MemoryServices) -> Self {
             calc_device::calc_app::bring_over(&mut svc);
             let make = calc_device::calc_app::make;
             let mut shell = Shell::with_calculator(make());
@@ -153,6 +176,9 @@ mod tests {
                     let now = self.deck.closed();
                     self.front.contacts(self.t, now, now & !self.was);
                     self.was = now;
+                    if self.front.start.take_mute() {
+                        mute::mute(&mut self.shell, &mut self.svc);
+                    }
                     if self.front.frame(self.t, self.shell.is_off()) {
                         self.reel.skip();
                     }
@@ -312,9 +338,139 @@ mod tests {
         b.tap(9);
         b.hold(1 << C, 2_500);
         b.hold(0, HAND_MS + 5_000);
-        assert_eq!((b.front.mode, b.shell.is_off()), (Mode::Hand, true));
+        assert_eq!((b.front.mode, b.shell.is_off(), b.gain()), (Mode::Hand, true, 0));
+        // The host can mute it while it is off, and it stays off.
+        mute::toggle(&mut b.shell, &mut b.svc);
+        assert!(b.shell.is_off());
         b.tap(12);
-        assert!(!b.shell.is_off());
+        assert_eq!((b.shell.is_off(), b.gain()), (false, 0));
+        mute::toggle(&mut b.shell, &mut b.svc);
+        assert!(b.gain() > 0);
+    }
+
+    /// The contacts of SHIFT and 0.
+    const SHIFT: u32 = 0;
+    fn zero() -> u32 {
+        (0..C).find(|n| crate::deck::key(*n) == Some(calc_core::Key::Digit(0))).unwrap()
+    }
+
+    #[test]
+    fn the_demo_is_quiet_and_the_person_hears_the_app() {
+        let mut b = Board::new(true);
+        for _ in 0..60 {
+            b.hold(0, 500);
+            assert_eq!((b.front.mode, b.gain()), (Mode::Demo, 0));
+        }
+        b.tap(12);
+        assert!(b.gain() > 0);
+        b.hold(0, HAND_MS + 1_000);
+        assert_eq!((b.front.mode, b.gain()), (Mode::Demo, 0));
+    }
+
+    #[test]
+    fn shift_and_0_mute_and_a_restart_keeps_it() {
+        let shift_0 = |b: &mut Board| {
+            b.hold(1 << SHIFT, 80);
+            b.hold(1 << SHIFT | 1 << zero(), 80);
+            b.hold(0, 400);
+        };
+        let mut b = Board::new(true);
+        b.hold(0, 8_000);
+        b.tap(12);
+        shift_0(&mut b);
+        assert_eq!((b.front.mode, b.gain()), (Mode::Hand, 0));
+        let mut b = b.restart();
+        b.hold(0, 8_000);
+        b.tap(12);
+        assert_eq!((b.front.mode, b.gain()), (Mode::Hand, 0));
+        shift_0(&mut b);
+        assert!(b.gain() > 0);
+        let mut b = b.restart();
+        b.hold(0, 8_000);
+        b.tap(12);
+        assert!(b.gain() > 0);
+    }
+
+    #[test]
+    fn a_0_held_at_the_start_mutes_and_a_restart_keeps_it() {
+        // Twice: a board that is muted stays muted.
+        let mut b = Board::new(true);
+        for _ in 0..2 {
+            b.hold(1 << zero(), HOLD_MS + 500);
+            assert_eq!(b.front.mode, Mode::Demo);
+            b.hold(0, 100);
+            assert_eq!(b.front.mode, Mode::Demo);
+            assert_eq!(b.shell.status().sound_toast, Some(SoundToast::Muted));
+            b.hold(0, 8_000);
+            b.tap(12);
+            assert_eq!((b.front.mode, b.gain()), (Mode::Hand, 0));
+            b = b.restart();
+        }
+        b.hold(0, 8_000);
+        b.tap(12);
+        assert_eq!((b.front.mode, b.gain()), (Mode::Hand, 0));
+        // The 0 key itself still works.
+        b.tap(zero());
+        assert!(!b.shell.demo_on());
+    }
+
+    #[test]
+    fn a_new_deck_can_be_muted_too() {
+        let mut b = Board::new(false);
+        b.hold(1 << zero(), HOLD_MS + 500);
+        b.hold(0, 1_000);
+        assert_eq!(b.front.mode, Mode::Demo);
+        b.front.mode = Mode::Hand;
+        assert_eq!(b.gain(), 0);
+    }
+
+    #[test]
+    fn a_stuck_0_a_tap_or_a_chord_does_not_mute() {
+        for (raw, ms) in [
+            (1 << zero(), STUCK_MS + 5_000),
+            (1 << zero(), 200),
+            (1 << zero() | 1 << 12, HOLD_MS + 500),
+        ] {
+            let mut b = Board::new(true);
+            b.hold(raw, ms);
+            b.hold(0, 8_000);
+            b.tap(12);
+            assert!(b.front.mode == Mode::Hand && b.gain() > 0, "{raw:x} {ms}");
+        }
+    }
+
+    /// The deck reports a 0 that closes just after the start as a key too: that press is not for the app.
+    #[test]
+    fn a_0_that_closes_just_after_the_start_is_kept_from_the_app() {
+        let mut b = Board::new(true);
+        b.hold(0, 200);
+        b.hold(1 << zero(), HOLD_MS + 500);
+        assert_eq!(b.front.mode, Mode::Demo);
+        b.hold(0, 400);
+        assert_eq!(b.front.mode, Mode::Demo);
+        assert!(!mute::sound_on(&mut b.svc));
+    }
+
+    #[test]
+    fn a_mute_lets_go_of_shift_and_0() {
+        let mut b = Board::new(true);
+        b.hold(0, 8_000);
+        b.hold(1 << ENTER, 1_000);
+        b.hold(0, 300);
+        b.launch("plisp/flap");
+        mute::toggle(&mut b.shell, &mut b.svc);
+        assert!(!mute::sound_on(&mut b.svc));
+        b.tap(zero());
+        assert!(!mute::sound_on(&mut b.svc), "SHIFT is still down");
+    }
+
+    #[test]
+    fn a_stuck_0_reaches_the_key_test() {
+        let mut b = Board::new(false);
+        b.hold(1 << zero(), STUCK_MS - 500);
+        assert_eq!(b.front.mode, Mode::Demo);
+        b.hold(1 << zero(), 1_000);
+        assert_eq!(b.front.mode, Mode::Test);
     }
 
     #[test]

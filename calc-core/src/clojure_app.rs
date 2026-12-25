@@ -36,14 +36,30 @@ use core::cell::Cell;
 /// functions the evaluator lacks, in the evaluator's own subset.
 pub const PRELUDE: &str = include_str!("clojure_app_prelude.clj");
 /// `plisp.game`, the game helpers (`docs/design/game-macros.md` §5), for apps that require it.
+#[cfg(not(feature = "omit-game"))]
 pub const GAME: &str = include_str!(concat!(env!("OUT_DIR"), "/plisp_game.clj"));
+/// Left out of this build (`omit-game`): empty, so no text is linked.
+#[cfg(feature = "omit-game")]
+pub const GAME: &str = "";
 /// `plisp.turns`, turn games over the link (CADR-0183), for apps that require it.
+#[cfg(not(feature = "omit-link-games"))]
 pub const TURNS: &str = include_str!("plisp_turns.clj");
+/// Left out of this build (`omit-link-games`): empty, so no text is linked.
+#[cfg(feature = "omit-link-games")]
+pub const TURNS: &str = "";
 /// `plisp.live`, real-time games over the link (CADR-0183), for apps that require it.
+#[cfg(not(feature = "omit-link-games"))]
 pub const LIVE: &str = include_str!("plisp_live.clj");
+/// Left out of this build (`omit-link-games`): empty, so no text is linked.
+#[cfg(feature = "omit-link-games")]
+pub const LIVE: &str = "";
 /// `plisp.view`, layout on a screen of any size (CADR-0197), for apps that require it. Its one
 /// source is calc-core/src/plisp/view.clj (plisp-ref/ keeps a tested copy for the bb app runner).
+#[cfg(not(feature = "omit-view"))]
 pub const VIEW: &str = include_str!("plisp/view.clj");
+/// Left out of this build (`omit-view`): empty, so no text is linked.
+#[cfg(feature = "omit-view")]
+pub const VIEW: &str = "";
 /// The built-in libraries, by name, in the order of their code images (`image::libs`).
 pub const LIBS: [(&str, &str); 5] = [
     ("prelude", PRELUDE),
@@ -2201,6 +2217,20 @@ fn load(src: &AppSource, now: u64) -> Result<(Env, Value, Named, Budget, Shake),
     // plisp.game (and plisp.turns, plisp.live) when it names it, and of each library only the
     // definitions its text needs.
     let names = |lib: &str| src.files.iter().any(|f| f.contains(lib));
+    for (lib, left_out, feature) in [
+        ("plisp.turns", cfg!(feature = "omit-link-games"), "omit-link-games"),
+        ("plisp.live", cfg!(feature = "omit-link-games"), "omit-link-games"),
+        ("plisp.game", cfg!(feature = "omit-game"), "omit-game"),
+        ("plisp.view", cfg!(feature = "omit-view"), "omit-view"),
+    ] {
+        if left_out && names(lib) {
+            return Err(format!(
+                "{lib} is not in this image: this build leaves it out to fit the board's flash. \
+                 To include it, build the firmware without the `{feature}` feature \
+                 (ports/nrf52840/README.md)."
+            ));
+        }
+    }
     let libs: Vec<&'static str> = LIBS
         .iter()
         .enumerate()
@@ -3428,6 +3458,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "omit-link-games"))] // the app requires plisp.live
     fn a_live_edit_can_use_a_game_helper_the_app_did_not() {
         // Paddle loads only the plisp.game helpers it names; an edit that calls another one
         // (g/opposite, a grid helper) loads it then.
@@ -3452,6 +3483,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "omit-link-games"))] // the app requires plisp.live
     fn a_macro_of_one_live_edit_expands_in_the_next() {
         // CADR-0171: the host keeps the edits' macros for the app it runs.
         let mut svc = MemoryServices::default();
@@ -3985,6 +4017,7 @@ mod tests {
     /// taps. Paddle: hold a top key, press a bottom key, let go of the top one: it keeps moving
     /// down; let go of the bottom one too: it stops.
     #[test]
+    #[cfg(not(feature = "omit-link-games"))] // the app requires plisp.live
     fn plisp_game_keeps_the_newest_held_key_when_another_is_let_go() {
         let mut svc = MemoryServices::default();
         let mut app = ClojureApp::installed(paddle());
@@ -4080,7 +4113,22 @@ mod tests {
     /// Paddle, the first app on plisp.game: the ready screen, a click starts, the ball moves,
     /// top-half and bottom-half keys move the paddle, the wheel steps it, and the frame is
     /// inverted (light on dark).
+    /// `omit-link-games`: an app that requires a left-out library fails to load, in plain words that
+    /// say how to include it, and one that does not is unaffected.
+    #[cfg(feature = "omit-link-games")]
     #[test]
+    fn a_left_out_link_library_says_so_in_plain_words() {
+        let mut svc = MemoryServices::default();
+        let mut app = ClojureApp::installed(paddle());
+        launch_past_help(&mut app, &mut svc);
+        assert!(app.failed());
+        let t = app.error_text();
+        assert!(t.contains("plisp.live is not in this image"), "{t}");
+        assert!(t.contains("omit-link-games"), "{t}");
+    }
+
+    #[test]
+    #[cfg(not(feature = "omit-link-games"))] // the app requires plisp.live
     fn paddle_runs_on_the_game_helpers() {
         let mut svc = MemoryServices::default();
         let mut app = ClojureApp::installed(paddle());

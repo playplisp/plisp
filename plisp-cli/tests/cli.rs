@@ -458,6 +458,58 @@ fn startup_refuses_main_clj_and_bad_names() {
     );
 }
 
+#[test]
+fn build_explains_its_usage_mistakes() {
+    let d = dir(
+        "build-usage",
+        &[("blink.clj", "(defn ^:aot/micro tick [] 0)")],
+    );
+    let r = plisp(&d, &["build", "blink.clj"], "");
+    assert_eq!(r.code, 2);
+    assert!(r.stderr.contains("build needs a target"), "{}", r.stderr);
+    let r = plisp(&d, &["build", "--target", "rp2040", "blink.clj"], "");
+    assert_eq!(r.code, 2);
+    assert!(
+        r.stderr.contains("The target that exists is: avr"),
+        "{}",
+        r.stderr
+    );
+    let r = plisp(&d, &["build", "--target", "avr"], "");
+    assert_eq!(r.code, 2);
+    assert!(r.stderr.contains("build needs a file"), "{}", r.stderr);
+    let r = plisp(
+        &d,
+        &["build", "--target", "avr", "--bogus", "blink.clj"],
+        "",
+    );
+    assert_eq!(r.code, 2);
+    assert!(
+        r.stderr.contains("unknown option --bogus for build"),
+        "{}",
+        r.stderr
+    );
+    let r = plisp(&d, &["help", "build"], "");
+    assert_eq!(r.code, 0);
+    assert!(r.stdout.contains("never flashes a board"), "{}", r.stdout);
+}
+
+#[test]
+fn build_outside_the_source_folder_says_where_to_run_it() {
+    let d = dir(
+        "build-nosrc",
+        &[("blink.clj", "(defn ^:aot/micro tick [] 0)")],
+    );
+    let c = Command::new(env!("CARGO_BIN_EXE_plisp"))
+        .args(["build", "--target", "avr", "blink.clj"])
+        .current_dir(&d)
+        .env("PLISP_REPO", &d)
+        .output()
+        .unwrap();
+    assert_eq!(c.status.code(), Some(1));
+    let e = String::from_utf8_lossy(&c.stderr);
+    assert!(e.contains("needs the p'lisp source folder"), "{e}");
+}
+
 /// Kills the child if a test fails before it stops it.
 #[cfg(unix)]
 struct Kill(std::process::Child);
@@ -481,7 +533,10 @@ fn start_server(d: &Path) -> (Kill, u16) {
         .unwrap();
     let k = Kill(child);
     for _ in 0..200 {
-        if let Some(port) = std::fs::read_to_string(d.join(".nrepl-port")).ok().and_then(|t| t.trim().parse::<u16>().ok()) {
+        if let Some(port) = std::fs::read_to_string(d.join(".nrepl-port"))
+            .ok()
+            .and_then(|t| t.trim().parse::<u16>().ok())
+        {
             return (k, port);
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -514,20 +569,32 @@ fn nrepl_server_serves_an_editor_and_stops_on_ctrl_c() {
     let _ = std::fs::remove_file(d.join(".nrepl-port"));
     let (mut k, port) = start_server(&d);
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
     s.write_all(b"d2:id1:12:op5:clonee").unwrap();
     assert!(read_until(&mut s, "new-session").contains("new-session"));
     s.write_all(b"d4:code7:(+ 1 2)2:id1:22:op4:evale").unwrap();
     let got = read_until(&mut s, "done");
     assert!(got.contains("5:value1:3"), "eval answer: {got}");
     // An endless loop: Ctrl-C stops it at once, not when the step budget ends.
-    s.write_all(b"d4:code17:(loop [] (recur))2:id1:32:op4:evale").unwrap();
+    s.write_all(b"d4:code17:(loop [] (recur))2:id1:32:op4:evale")
+        .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));
     let t = std::time::Instant::now();
-    assert!(Command::new("kill").args(["-INT", &k.0.id().to_string()]).status().unwrap().success());
+    assert!(
+        Command::new("kill")
+            .args(["-INT", &k.0.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
     let status = k.0.wait().unwrap();
     assert_eq!(status.code(), Some(0));
-    assert!(t.elapsed() < std::time::Duration::from_secs(5), "took {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(5),
+        "took {:?}",
+        t.elapsed()
+    );
     assert!(!d.join(".nrepl-port").exists(), ".nrepl-port left behind");
 }
 
@@ -540,8 +607,18 @@ fn nrepl_server_refuses_a_second_start_in_one_folder() {
     let (_k, port) = start_server(&d);
     let o = plisp(&d, &["nrepl-server"], "");
     assert_eq!(o.code, 1, "{}", o.stderr);
-    assert!(o.stderr.contains(&format!("already runs in this folder, on port {port}")), "{}", o.stderr);
-    assert_eq!(std::fs::read_to_string(d.join(".nrepl-port")).unwrap().trim(), port.to_string());
+    assert!(
+        o.stderr
+            .contains(&format!("already runs in this folder, on port {port}")),
+        "{}",
+        o.stderr
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.join(".nrepl-port"))
+            .unwrap()
+            .trim(),
+        port.to_string()
+    );
 }
 
 #[test]

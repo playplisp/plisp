@@ -170,7 +170,12 @@ enum Acc {
 
 impl Acc {
     /// Start from `coll`; `extra` is how many items are about to be added (a size hint).
-    fn new(coll: &Value, extra: usize) -> Result<Acc> {
+    fn new(cx: &mut Cx<'_>, coll: &Value, extra: usize) -> Result<Acc> {
+        // Starting from a held collection copies it: that is work, charged as steps (`Cx::charge`).
+        // (A list is not copied here: `finish` copies it and charges for it.)
+        if !matches!(coll, Value::List(_)) {
+            cx.charge(size_hint(coll))?;
+        }
         Ok(match coll {
             Value::Nil | Value::List(_) => Acc::List {
                 base: coll.clone(),
@@ -207,7 +212,7 @@ impl Acc {
         Ok(())
     }
 
-    fn finish(self) -> Result<Value> {
+    fn finish(self, cx: &mut Cx<'_>) -> Result<Value> {
         match self {
             Acc::List { base, added } => {
                 if added.is_empty() {
@@ -217,6 +222,9 @@ impl Acc {
                     Value::List(s) => s.items(),
                     _ => &[],
                 };
+                // A list is a `Vec`: adding to the front copies the old items (`(reduce conj () xs)` is
+                // quadratic), so the copy is charged as steps.
+                cx.charge(old.len())?;
                 let mut out = mem::with_capacity(added.len().saturating_add(old.len()))?;
                 out.extend(added.into_iter().rev());
                 out.extend(old.iter().cloned());
@@ -354,12 +362,12 @@ fn conj(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         let v = take(&mut head[0]);
         return added.map(|()| v);
     }
-    let mut acc = Acc::new(&args[0], args.len() - 1)?;
+    let mut acc = Acc::new(cx, &args[0], args.len() - 1)?;
     for a in args[1..].iter_mut() {
         cx.step()?;
         acc.add(cx, take(a))?;
     }
-    super::meta::carry(&args[0], acc.finish())
+    super::meta::carry(&args[0], acc.finish(cx))
 }
 
 /// `(into)`, `(into to)`, `(into to from)`: `(reduce conj to from)`, walking `from` item by item.
@@ -368,12 +376,12 @@ fn into(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         [] => Value::vector(Vec::new()),
         [to] => Ok(take(to)),
         [to, from] => {
-            let mut acc = Acc::new(to, size_hint(from))?;
+            let mut acc = Acc::new(cx, to, size_hint(from))?;
             let mut w = Walk::new(cx, take(from))?;
             while let Some(item) = w.next_item(cx)? {
                 acc.add(cx, item)?;
             }
-            super::meta::carry(to, acc.finish())
+            super::meta::carry(to, acc.finish(cx))
         }
         // `(into to xform from)`: `(transduce xform conj to from)` (CORE-7 B7).
         [_, _, _] => super::collmore::call_src(
@@ -634,6 +642,7 @@ fn disj(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
                 let cur: &SetData = out.as_ref().unwrap_or(s);
                 if let Some(i) = find_item(Some(cx), cur, k)? {
                     if out.is_none() {
+                        cx.charge(s.items().len())?;
                         out = Some(s.copy_with_room(0)?);
                     }
                     if let Some(v) = out.as_mut() {
@@ -667,7 +676,7 @@ fn peek(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 
 /// `(pop coll)`: a vector without its last item, a list without its first. `nil` stays `nil`; an
 /// empty vector or list is an error, as in Clojure.
-fn pop(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+fn pop(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let [c] = args else {
         return Err(arity_err("pop", args.len()));
     };
@@ -675,11 +684,17 @@ fn pop(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
         Value::Nil => Ok(Value::Nil),
         Value::Vector(s) => match s.items().split_last() {
             None => err("Can't pop empty vector".to_string()),
-            Some((_, init)) => super::meta::carry(c, Value::vector(copy_items(init, 0)?)),
+            Some((_, init)) => {
+                cx.charge(init.len())?;
+                super::meta::carry(c, Value::vector(copy_items(init, 0)?))
+            }
         },
         Value::List(s) => match s.items().split_first() {
             None => err("Can't pop empty list".to_string()),
-            Some((_, tail)) => Value::list(copy_items(tail, 0)?),
+            Some((_, tail)) => {
+                cx.charge(tail.len())?;
+                Value::list(copy_items(tail, 0)?)
+            }
         },
         other => cast(other, "clojure.lang.IPersistentStack"),
     }
@@ -719,7 +734,7 @@ fn take_last(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
 }
 
 /// `(subvec v start)`, `(subvec v start end)`: a copy of the slice (the end is exclusive).
-fn subvec(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
+fn subvec(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     let n = args.len();
     if n != 2 && n != 3 {
         return Err(arity_err("subvec", n));
@@ -741,6 +756,7 @@ fn subvec(_cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
             "Index {start}..{end} out of bounds for length {len}"
         ));
     }
+    cx.charge(end as usize - start as usize)?;
     Value::vector(copy_items(&s.items()[start as usize..end as usize], 0)?)
 }
 

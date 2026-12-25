@@ -31,6 +31,9 @@ pub mod deck;
 /// Who has the screen of the demo image: the demo, the key test or the person at the keys (feature `demo-reel`).
 #[cfg(feature = "demo-reel")]
 pub mod front;
+/// When the demo image makes sound (feature `demo-reel`).
+#[cfg(feature = "demo-reel")]
+pub mod mute;
 /// The demo reel (feature `demo-reel`): random apps play themselves.
 #[cfg(feature = "demo-reel")]
 pub mod reel;

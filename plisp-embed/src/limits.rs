@@ -100,6 +100,19 @@ impl Limits {
         env.set_hooks(cancel, busy);
     }
 
+    /// Has the host asked for a stop? For a host function that waits: the code runs no steps meanwhile, so no cancel check comes.
+    /// True means the running call is stopped as `Status::Interrupted`, and the function should return at once.
+    pub fn interrupt_wanted(&self) -> bool {
+        if self.count.reason.get().is_some() {
+            return true;
+        }
+        let asked = self.flag.swap(false, Ordering::AcqRel) || self.count.poll.borrow().as_ref().is_some_and(|f| f());
+        if asked {
+            self.count.reason.set(Some(Status::Interrupted));
+        }
+        asked
+    }
+
     /// True when this call was stopped by an interrupt or the step budget (so the error is not the code's own).
     pub fn stopped(&self) -> bool {
         self.count.reason.get().is_some()

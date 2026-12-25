@@ -75,8 +75,25 @@ include!("image_libs.rs");
 /// The built-in images, in the order of `clojure_app::LIBS`: the prelude, plisp.game, plisp.turns,
 /// plisp.live, plisp.view.
 pub fn libs() -> [&'static Image; 5] {
-    [&PRELUDE_IMAGE, &GAME_IMAGE, &TURNS_IMAGE, &LIVE_IMAGE, &VIEW_IMAGE]
+    // A library this build leaves out has an empty slot, so its image is never linked.
+    #[cfg(not(feature = "omit-game"))]
+    let game = &GAME_IMAGE;
+    #[cfg(feature = "omit-game")]
+    let game = &NO_IMAGE;
+    #[cfg(not(feature = "omit-link-games"))]
+    let (turns, live) = (&TURNS_IMAGE, &LIVE_IMAGE);
+    #[cfg(feature = "omit-link-games")]
+    let (turns, live) = (&NO_IMAGE, &NO_IMAGE);
+    #[cfg(not(feature = "omit-view"))]
+    let view = &VIEW_IMAGE;
+    #[cfg(feature = "omit-view")]
+    let view = &NO_IMAGE;
+    [&PRELUDE_IMAGE, game, turns, live, view]
 }
+
+/// The image of a library this build leaves out (`omit-link-games`): no forms at all.
+#[cfg(any(feature = "omit-link-games", feature = "omit-game", feature = "omit-view"))]
+static NO_IMAGE: Image = Image { forms: &[], nodes: &[], pairs: &[], clears: &[] };
 
 /// FNV-1a over `text` without its CR bytes, so a CRLF checkout finds the same image.
 pub fn hash(text: &str) -> u64 {

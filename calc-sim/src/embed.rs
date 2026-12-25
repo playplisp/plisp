@@ -370,9 +370,9 @@ const ALLOWED: [&str; 2] = ["https://playplisp.com", "https://www.playplisp.com"
 
 /// True when a message from `origin` (the browser's `MessageEvent.origin`, no path, no trailing
 /// slash) may come from the sim's parent: playplisp.com (with or without `www.`), and `http://localhost` / `http://127.0.0.1` on any
-/// port for development and tests, and a site PR preview ([`preview_origin`]).
+/// port for development and tests, a site PR preview ([`preview_origin`]), and the room's test Worker ([`ROOM_PREVIEW_ORIGIN`]).
 pub fn origin_allowed(origin: &str) -> bool {
-    if ALLOWED.contains(&origin) || preview_origin(origin) {
+    if ALLOWED.contains(&origin) || preview_origin(origin) || origin == ROOM_PREVIEW_ORIGIN {
         return true;
     }
     ["http://localhost", "http://127.0.0.1"].iter().any(|base| {
@@ -384,6 +384,11 @@ pub fn origin_allowed(origin: &str) -> bool {
         })
     })
 }
+
+/// The two-player room's own test Worker (workflow room-preview, PR 1409 and 1413). One exact
+/// address, so its `/together` page can talk to the embed. Cloudflare makes no preview alias for a Worker with a
+/// Durable Object, so it cannot use the `pr-<N>` form below (docs/plans/contract-requests/WS-FW-room-embed-origin.md).
+pub const ROOM_PREVIEW_ORIGIN: &str = "https://playplisp-room-preview.preview.invalid";
 
 /// A PR preview of the site (web.yml uploads one per PR): exactly
 /// `https://pr-<digits>-playplisp-preview.preview.invalid`, so a preview's page can
@@ -3062,6 +3067,7 @@ mod tests {
             "http://localhost:8080",
             "http://127.0.0.1:5173",
             "https://pr-104-playplisp-preview.preview.invalid",
+            "https://playplisp-room-preview.preview.invalid",
         ] {
             assert!(origin_allowed(ok), "{ok}");
         }
@@ -3079,6 +3085,9 @@ mod tests {
             "https://evil-playplisp-preview.preview.invalid",
             "https://pr-1-playplisp-preview.preview.invalid.evil.example",
             "http://pr-1-playplisp-preview.preview.invalid",
+            "https://playplisp-room-preview.preview.invalid.evil.example",
+            "http://playplisp-room-preview.preview.invalid",
+            "https://x-playplisp-room-preview.preview.invalid",
             "null",
             "",
         ] {

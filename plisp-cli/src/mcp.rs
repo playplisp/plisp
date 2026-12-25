@@ -47,8 +47,8 @@ const PROTOCOLS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const ORIENTATION: &str = "\
 p'lisp is a small Clojure for a pocket calculator. Most of clojure.core works (maps, vectors, seqs, \
-atoms, let, loop, fn, macros with defmacro). It has no files, network, threads, refs, agents, \
-records, protocols or multimethods, and no Java interop. Numbers: integers are 64-bit with \
+atoms, records, protocols, multimethods, let, loop, fn, macros with defmacro). It has no files, \
+network, threads, refs, agents or Java interop. Numbers: integers are 64-bit with \
 promotion to big integers, and 1.5 is an exact decimal, not a double.\n\
 Tools: plisp_eval runs code in a session that keeps definitions between calls; plisp_reset starts \
 a fresh session; plisp_docs gives the doc of a name or searches names; plisp_screen shows the \

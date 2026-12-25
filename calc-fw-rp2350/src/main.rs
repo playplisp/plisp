@@ -1211,6 +1211,8 @@ async fn main(_spawner: Spawner) {
     // For the `MENU` / `APP` lines (§8).
     let mut last_menu = shell.menu_open();
     let mut last_app = shell.current_id();
+    #[cfg(feature = "demo-reel")]
+    let mut sound_was = calc_fw_rp2350::mute::sound_on(&mut svc);
 
     // The panel is lit; auto-off (the editor's `off` state) turns it off until any key.
     // (FRANKENPLISP: a blank picture.)
@@ -1247,12 +1249,21 @@ async fn main(_spawner: Spawner) {
             shell.tick(&mut svc);
             #[cfg(feature = "demo-reel")]
             {
-                use calc_fw_rp2350::front::Mode;
+                use calc_fw_rp2350::{front::Mode, mute};
                 front_tick(&mut front, &mut reel, &shell, &mut svc, &mut tx);
+                if front.start.take_mute() {
+                    say(&mut tx, "MUTE 0 was held at the start");
+                    mute::mute(&mut shell, &mut svc);
+                }
+                let gain = mute::gain(front.mode, shell.is_off(), &mut svc);
+                if sound::set_gain(gain) {
+                    say(&mut tx, if gain == 0 { "SPEAKER off" } else { "SPEAKER on" });
+                }
                 let command = usb::command();
                 match command {
                     Some(b's') => log_screen(),
                     Some(b'k') => front.force_test(now_ms),
+                    Some(b'm') => mute::toggle(&mut shell, &mut svc),
                     Some(b'n' | b'b' | b'p') => front.mode = Mode::Demo,
                     _ => {}
                 }
@@ -1274,8 +1285,14 @@ async fn main(_spawner: Spawner) {
             }
             // Staged preference changes are written after the same idle time as the editor's
             // state, or when the device goes off (not inside the gesture that changed them).
-            let off = shell.is_off();
-            svc.with(|s| s.flush_prefs_if_due(now_ms, off));
+            let at_once = shell.is_off();
+            // A mute is written in the frame after it: the plug may be pulled as soon as it is quiet.
+            #[cfg(feature = "demo-reel")]
+            let at_once = {
+                let sound = calc_fw_rp2350::mute::sound_on(&mut svc);
+                at_once | (core::mem::replace(&mut sound_was, sound) != sound)
+            };
+            svc.with(|s| s.flush_prefs_if_due(now_ms, at_once));
             dirty = true;
         }
         let errs = fwsvc::SAVE_ERRORS.load(Ordering::Relaxed);

@@ -15,6 +15,11 @@
 //! with `&Plisp`, and turns the result back. No thread-local is needed here, so the crate stays `no_std`.
 //! Both sides are `Fn`: a function that keeps state uses a `Cell` or `RefCell`, which keeps re-entry sound.
 //!
+//! **Native stack.** Recursion is limited by a count, not by the stack: a thread with less than about 224 KB
+//! (release) or 2 MB (debug) of native stack aborts on a deeply recursive script instead of returning an
+//! error. Run eval on a thread of at least 1 MB (release) or 8 MB (debug); measurements and an example are in
+//! this crate's README.
+//!
 //! **Stub (LIB1-T0).** The shapes here are what the LIB1 lanes build against; bodies are `todo!()`.
 //! Owners: `limits.rs` LIB1-T3, `val.rs` LIB1-T5, this file LIB1-T7 (integration).
 //! Seam: `docs/integration-contracts/rt-host-contract.md`.
@@ -257,6 +262,11 @@ impl Plisp {
         if let Some((ns, n)) = saved {
             i.env.restore_ns(ns, n);
         }
+        // Code that caught the stop and then ended still ended because of it: the host must hear that, or it leaves motors running.
+        let r = match r {
+            Ok(_) if outer && i.limits.stopped() => Err(calc_core::Error::Eval("cancelled".into())),
+            r => r,
+        };
         match r {
             Ok(v) => {
                 self.set_err(String::new());
@@ -409,6 +419,17 @@ impl Plisp {
     /// must not call back into the instance. When it returns true the call stops with `Status::Interrupted`.
     pub fn set_poll(&self, poll: Option<OutPoll>) {
         self.inner.limits.set_poll(poll);
+    }
+
+    /// For a host function that waits: true when a stop was asked for (by `Interrupter` or the poll). The function should then
+    /// return `Err(Status::Interrupted)` at once; the call ends as interrupted.
+    pub fn interrupt_wanted(&self) -> bool {
+        self.inner.limits.interrupt_wanted()
+    }
+
+    /// True once the running call has been told to stop and is on its way out (code that catches errors can still run a few steps).
+    pub fn stopping(&self) -> bool {
+        self.inner.limits.stopped()
     }
 
     /// A handle any thread may use to stop this instance's running call (`plisp_interrupter_get`).

@@ -6,7 +6,7 @@
 use calc_audio::{Command, Engine, SFX_BASE, SONG_BYTES, Timed};
 use calc_core::app::AppSound;
 use core::cell::RefCell;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use embassy_executor::InterruptExecutor;
 use embassy_rp::gpio::Output;
 use embassy_rp::interrupt::{InterruptExt, Priority};
@@ -26,9 +26,8 @@ bind_interrupts!(struct Irqs {
 const RATE: u32 = 22_050;
 /// Stereo frames a buffer: 23 ms.
 const FRAMES: usize = 512;
-/// The loudness the maintainer chose on the board: 65 on the scale of `(chip/song text vol)`, where 69
-/// is the engine's full gain (`ports/rp2350/src/music.rs`).
-const GAIN: u16 = (65 * 0x8000 / 69) as u16;
+/// What [`set_gain`] asked for. Off until the main loop has read the saved preference.
+static GAIN: AtomicU16 = AtomicU16::new(0);
 
 static EXECUTOR: InterruptExecutor = InterruptExecutor::new();
 static ENGINE: ConstStaticCell<Engine> = ConstStaticCell::new(Engine::new(RATE));
@@ -91,6 +90,14 @@ pub fn play(sound: AppSound) {
     });
 }
 
+/// The engine's gain from the next buffer on (`calc_fw_rp2350::mute::gain`). 0 also turns the amp off. True when it
+/// is new.
+pub fn set_gain(gain: u16) -> bool {
+    let was = GAIN.load(Ordering::Relaxed);
+    GAIN.store(gain, Ordering::Relaxed);
+    was != gain
+}
+
 /// `(sounds started, longest render of a 23 ms buffer in µs)` since the last call.
 pub fn stats() -> (u32, u32) {
     (STARTED.swap(0, Ordering::Relaxed), LONGEST.swap(0, Ordering::Relaxed))
@@ -98,7 +105,7 @@ pub fn stats() -> (u32, u32) {
 
 /// Gives the engine what was asked for. The engine takes `Timed::now` commands at once, so
 /// nothing waits in its ring. True when a sound starts.
-fn take_asked(eng: &mut Engine) -> bool {
+fn take_asked(eng: &mut Engine, gain: u16) -> bool {
     ASKED.lock(|a| {
         let mut a = a.borrow_mut();
         let mut push = |c| {
@@ -113,7 +120,7 @@ fn take_asked(eng: &mut Engine) -> bool {
         for (addr, value) in [(0x26, 0x80), (0x24, 0x77), (0x25, 0xFF)] {
             push(Command::Reg { addr, value });
         }
-        push(Command::HostMaster { gain: GAIN });
+        push(Command::HostMaster { gain });
         let mut load = |base: usize, bytes: &[u8]| {
             for (n, chunk) in bytes.chunks(16).enumerate() {
                 let mut data = [0u8; 16];
@@ -145,9 +152,9 @@ fn take_asked(eng: &mut Engine) -> bool {
 /// stands still until an app asks for a sound: most apps have none, and it takes CPU time.
 const QUIET: u32 = 200;
 
-fn render(eng: &mut Engine, out: &mut [u32; FRAMES], quiet: &mut u32) {
+fn render(eng: &mut Engine, out: &mut [u32; FRAMES], quiet: &mut u32, gain: u16) {
     let from = Instant::now();
-    if take_asked(eng) {
+    if take_asked(eng, gain) {
         *quiet = 0;
     }
     if *quiet >= QUIET {
@@ -166,7 +173,7 @@ fn render(eng: &mut Engine, out: &mut [u32; FRAMES], quiet: &mut u32) {
     LONGEST.fetch_max(from.elapsed().as_micros() as u32, Ordering::Relaxed);
 }
 
-/// Turns the amp on and starts the engine. `sd` is the amp's shutdown pin, low until now.
+/// Starts the engine. `sd` is the amp's shutdown pin, low until there is a gain.
 pub fn start(
     pio: Peri<'static, PIO0>,
     dma: Peri<'static, DMA_CH0>,
@@ -189,12 +196,19 @@ pub fn start(
 async fn run(mut out: PioI2sOut<'static, PIO0, 0>, mut sd: Output<'static>) {
     let eng = ENGINE.take();
     let [mut playing, mut next] = BUFFERS.take().each_mut();
-    sd.set_high();
     let mut quiet = QUIET;
+    let mut gain = 0;
     loop {
+        let asked = GAIN.load(Ordering::Relaxed);
+        if asked != gain {
+            gain = asked;
+            sd.set_level((gain != 0).into());
+            eng.push(Timed::now(Command::HostMaster { gain })).ok();
+            quiet = 0; // a song that stood still goes on
+        }
         // The next buffer is rendered while the DMA sends this one.
         let sent = out.write(playing);
-        render(eng, next, &mut quiet);
+        render(eng, next, &mut quiet, gain);
         sent.await;
         core::mem::swap(&mut playing, &mut next);
     }

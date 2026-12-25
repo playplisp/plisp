@@ -168,6 +168,15 @@ impl<'e> Cx<'e> {
         tick(self.env)
     }
 
+    /// Charge a copy of `items` items to the step count, `COPY_PER_STEP` (64) items to a step. A built-in that
+    /// copies a whole collection to add one item does `items` units of work in what counts as one step, so
+    /// a loop of such calls (`(reduce conj () xs)`) outran any step budget (quadratic time, found by the
+    /// hostile-input fuzz sweep). Charging the copy makes that loop end at the budget, as a loop of
+    /// `items`-step bodies does.
+    pub fn charge(&mut self, items: usize) -> Result<()> {
+        tick_n(self.env, items / COPY_PER_STEP)
+    }
+
     /// A handle `units` deeper (64 B each), for Rust frames that sit between this handle and its
     /// next `call` without passing through `eval_in`: the force path (`COST_FORCE`) and `=`'s
     /// walk (`COST_EQUIV_FORCE`, `COST_EQUIV_LEVEL`). Past `MAX_EVAL_DEPTH` it is
@@ -216,6 +225,31 @@ fn step_hooks(env: &Env, n: u32) -> Result<()> {
         if let Some(b) = busy {
             b();
         }
+    }
+    Ok(())
+}
+
+/// Items copied per step that `Cx::charge` counts.
+pub const COPY_PER_STEP: usize = 64;
+
+/// `n` steps at once: the low flag, then the counter, and one poll of the hooks for each multiple of
+/// `CANCEL_EVERY` it passes (so the budget counts them exactly as `n` calls of `tick` would).
+pub(crate) fn tick_n(env: &Env, n: usize) -> Result<()> {
+    if n == 0 {
+        return Ok(());
+    }
+    if mem::low() {
+        return Err(Error::OutOfMemory);
+    }
+    let old = u64::from(env.hooks().steps.get());
+    let new = old.wrapping_add(n as u64);
+    env.hooks().steps.set(new as u32);
+    let every = u64::from(CANCEL_EVERY);
+    let mut at = old / every;
+    let to = new / every;
+    while at < to {
+        at += 1;
+        step_hooks(env, (at * every) as u32)?;
     }
     Ok(())
 }

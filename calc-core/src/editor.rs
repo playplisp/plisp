@@ -2841,6 +2841,9 @@ fn key_token(t: &str) -> Option<Key> {
     }
 }
 
+/// The most encoder events one `CW3`-style token may repeat.
+const MAX_ENCODER_REPEAT: usize = 10_000;
+
 /// `CW`, `CCW`, `PRESS`, optionally followed by a repeat count (`CW3`).
 fn encoder_token(t: &str, out: &mut Vec<Input>) -> bool {
     for (name, ev) in [
@@ -2853,8 +2856,9 @@ fn encoder_token(t: &str, out: &mut Vec<Input>) -> bool {
                 1
             } else if rest.chars().all(|c| c.is_ascii_digit()) {
                 match rest.parse::<usize>() {
-                    Ok(n) => n,
-                    Err(_) => return false,
+                    // A repeat count is a few hundred at most; `CW99999999999` must not ask for 10^11 inputs.
+                    Ok(n) if n <= MAX_ENCODER_REPEAT => n,
+                    _ => return false,
                 }
             } else {
                 return false;

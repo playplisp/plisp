@@ -421,7 +421,13 @@ fn reverse(cx: &mut Cx<'_>, args: &mut [Value]) -> Result<Value> {
     if args.len() != 1 {
         return Err(arity_err("reverse", args.len()));
     }
-    call_src(cx, "(fn* [coll] (reduce conj () coll))", args)
+    // Not `(reduce conj () coll)`: adding to the front of a list copies it, so that was quadratic.
+    let mut items = match take(&mut args[0]) {
+        Value::Nil => Vec::new(),
+        coll => seq::to_vec(cx, coll)?,
+    };
+    items.reverse();
+    Value::list(items)
 }
 
 /// How `sort` compares two items: `compare`, or the caller's comparator. A comparator that

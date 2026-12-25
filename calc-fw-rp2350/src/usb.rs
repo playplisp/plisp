@@ -3,7 +3,7 @@
 //! executor: it answers while the main loop is busy with an app.
 //!
 //! The same ids and serial number as `ports/rp2350`, so the same host tools find the board.
-//! One-byte commands: `n` next app, `s` the screen as hex, `b` the speed comparison of `main.rs`,
+//! One-byte commands: `n` next app, `m` sound off or on (saved), `s` the screen as hex, `b` the speed comparison of `main.rs`,
 //! `p` the profiles (feature `profile`).
 use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};

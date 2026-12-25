@@ -12,6 +12,7 @@ mod args;
 mod board_cmd;
 mod boards;
 mod bud_cmd;
+mod build_cmd;
 mod check;
 mod device;
 mod mcp;
@@ -111,6 +112,7 @@ fn main() -> ExitCode {
             }
             0
         }
+        Cmd::Build(b) => build_cmd::run(&b),
         Cmd::Check(files) => check_files(&files),
         Cmd::Upgrade { check } => upgrade::run(check),
         Cmd::Device(d) => device::run(&d),
